@@ -10,6 +10,7 @@ const WIDE_TABLES_CLASS = "minutiae-wide-tables";
 export default class MinutiaePlugin extends Plugin {
   settings: MinutiaeSettings = DEFAULT_SETTINGS;
   refreshSplitExplorer: () => void = () => {};
+  followActiveFile: () => void = () => {};
 
   async onload() {
     await this.loadSettings();
@@ -26,7 +27,13 @@ export default class MinutiaePlugin extends Plugin {
       createCodeBlockSelectExtension(() => this.settings.codeBlockSelectAll),
     );
     registerNoteTypeBadges(this, () => this.settings.noteTypeBadge);
-    this.refreshSplitExplorer = registerSplitExplorer(this, () => this.settings.splitExplorer);
+    const splitExplorer = registerSplitExplorer(
+      this,
+      () => this.settings.splitExplorer,
+      () => this.settings.followActiveFile,
+    );
+    this.refreshSplitExplorer = splitExplorer.refresh;
+    this.followActiveFile = splitExplorer.followActiveFile;
 
     const statusBarItem = this.addStatusBarItem();
     statusBarItem.setText("✨ Minutiae");

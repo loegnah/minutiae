@@ -8,6 +8,7 @@ export interface MinutiaeSettings {
   noteTypeBadge: boolean;
   wideTables: boolean;
   splitExplorer: boolean;
+  followActiveFile: boolean;
 }
 
 export const DEFAULT_SETTINGS: MinutiaeSettings = {
@@ -16,6 +17,7 @@ export const DEFAULT_SETTINGS: MinutiaeSettings = {
   noteTypeBadge: true,
   wideTables: true,
   splitExplorer: true,
+  followActiveFile: true,
 };
 
 export class MinutiaeSettingTab extends PluginSettingTab {
@@ -80,6 +82,18 @@ export class MinutiaeSettingTab extends PluginSettingTab {
         toggle.setValue(this.plugin.settings.splitExplorer).onChange(async (value) => {
           this.plugin.settings.splitExplorer = value;
           this.plugin.refreshSplitExplorer();
+          this.plugin.followActiveFile();
+          await this.plugin.saveSettings();
+        }),
+      );
+
+    new Setting(containerEl)
+      .setName("Follow active file")
+      .setDesc("Reveal the active file in the file explorer whenever it changes.")
+      .addToggle((toggle) =>
+        toggle.setValue(this.plugin.settings.followActiveFile).onChange(async (value) => {
+          this.plugin.settings.followActiveFile = value;
+          this.plugin.followActiveFile();
           await this.plugin.saveSettings();
         }),
       );

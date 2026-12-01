@@ -56,6 +56,18 @@ export function filterFilesForFolder<
     });
 }
 
+export function resolveFollowedFolder(
+  filePath: string,
+  selectedFolderPath: string | null | undefined,
+): string | null {
+  const selected = normalizeFolderPath(selectedFolderPath);
+  const isInSelectedScope =
+    selected === null ? !filePath.includes("/") : filePath.startsWith(`${selected}/`);
+  if (isInSelectedScope) return selected;
+  const lastSlash = filePath.lastIndexOf("/");
+  return lastSlash === -1 ? null : filePath.slice(0, lastSlash);
+}
+
 export function resolveRecentFiles<T extends { path: string }>(
   files: readonly T[],
   recentPaths: readonly string[],
@@ -79,12 +91,22 @@ export function resolveRecentFiles<T extends { path: string }>(
   return result;
 }
 
-export function registerSplitExplorer(plugin: Plugin, isEnabled: () => boolean): () => void {
-  if (typeof document === "undefined") return () => {};
+export interface SplitExplorerHandle {
+  refresh: () => void;
+  followActiveFile: () => void;
+}
+
+export function registerSplitExplorer(
+  plugin: Plugin,
+  isEnabled: () => boolean,
+  isFollowEnabled: () => boolean,
+): SplitExplorerHandle {
+  if (typeof document === "undefined") return { refresh: () => {}, followActiveFile: () => {} };
   const { app } = plugin;
   let selectedFolderPath: string | null = null;
   let topRatio = 36;
   let bottomRatio = 26;
+  let shouldScrollToActiveFile = false;
 
   const syncSelectionClasses = (root: ParentNode) => {
     root
@@ -100,10 +122,23 @@ export function registerSplitExplorer(plugin: Plugin, isEnabled: () => boolean):
       });
   };
 
+  type ExplorerFolderItem = {
+    collapsed?: boolean;
+    setCollapsed?: (collapsed: boolean, animate: boolean) => Promise<void>;
+  };
+
   type FileExplorerView = {
     onFileContextMenu?: (evt: MouseEvent, file: TFile) => void;
     startRenameFile?: (target?: unknown) => void;
+    revealActiveFile?: () => void;
+    fileItems?: Record<string, ExplorerFolderItem | undefined>;
+    tree?: { infinityScroll?: { scrollIntoView: (item: unknown, margin?: number) => void } };
   };
+
+  const getExplorerView = () =>
+    app.workspace.getLeavesOfType("file-explorer")[0]?.view as unknown as
+      | FileExplorerView
+      | undefined;
 
   // The native explorer's inline rename targets `.nav-file`s we hide, so route it to the OS/rename modal.
   let patchedViews = new WeakSet<object>();
@@ -131,9 +166,7 @@ export function registerSplitExplorer(plugin: Plugin, isEnabled: () => boolean):
   };
 
   const openFileContextMenu = (evt: MouseEvent, file: TFile) => {
-    const view = app.workspace.getLeavesOfType("file-explorer")[0]?.view as unknown as
-      | FileExplorerView
-      | undefined;
+    const view = getExplorerView();
     if (!view?.onFileContextMenu) return;
     patchRenameOnce(view);
     view.onFileContextMenu(evt, file);
@@ -358,7 +391,42 @@ export function registerSplitExplorer(plugin: Plugin, isEnabled: () => boolean):
       .querySelectorAll<HTMLElement>('.workspace-leaf-content[data-type="file-explorer"]')
       .forEach((leafContent) => {
         renderExplorerPane(leafContent, filtered, recentFiles, activePath);
+        if (shouldScrollToActiveFile) {
+          leafContent
+            .querySelector<HTMLElement>(
+              `:scope > .${SPLIT_CONTAINER_CLASS}:not(.${RECENT_CONTAINER_CLASS}) .nav-file-title.is-active`,
+            )
+            ?.scrollIntoView({ block: "nearest" });
+        }
       });
+    shouldScrollToActiveFile = false;
+  };
+
+  const revealFolderInTree = async (view: FileExplorerView, folderPath: string) => {
+    const segments = folderPath.split("/");
+    for (let depth = 1; depth < segments.length; depth++) {
+      const ancestor = view.fileItems?.[segments.slice(0, depth).join("/")];
+      if (ancestor?.collapsed) await ancestor.setCollapsed?.(false, false);
+    }
+    const folderItem = view.fileItems?.[folderPath];
+    if (folderItem) view.tree?.infinityScroll?.scrollIntoView(folderItem, 4);
+  };
+
+  const followActiveFile = () => {
+    if (!isFollowEnabled()) return;
+    const activeFile = app.workspace.getActiveFile();
+    if (!activeFile) return;
+    const view = getExplorerView();
+
+    if (!isEnabled()) {
+      view?.revealActiveFile?.();
+      return;
+    }
+
+    selectedFolderPath = resolveFollowedFolder(activeFile.path, selectedFolderPath);
+    shouldScrollToActiveFile = true;
+    if (view && selectedFolderPath !== null) void revealFolderInTree(view, selectedFolderPath);
+    schedule();
   };
 
   let scheduled = false;
@@ -514,7 +582,12 @@ export function registerSplitExplorer(plugin: Plugin, isEnabled: () => boolean):
     cleanup();
   });
 
-  plugin.registerEvent(app.workspace.on("file-open", schedule));
+  plugin.registerEvent(
+    app.workspace.on("file-open", () => {
+      schedule();
+      followActiveFile();
+    }),
+  );
   plugin.registerEvent(app.workspace.on("layout-change", schedule));
   plugin.registerEvent(app.vault.on("create", schedule));
   plugin.registerEvent(app.vault.on("delete", schedule));
@@ -533,5 +606,5 @@ export function registerSplitExplorer(plugin: Plugin, isEnabled: () => boolean):
   );
 
   schedule();
-  return refresh;
+  return { refresh, followActiveFile };
 }

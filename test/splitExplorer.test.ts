@@ -4,6 +4,7 @@ import {
   filterFilesForFolder,
   getRelativeSubfolder,
   normalizeFolderPath,
+  resolveFollowedFolder,
   resolveRecentFiles,
 } from "../src/feature/splitExplorer";
 
@@ -95,6 +96,19 @@ describe("getRelativeSubfolder", () => {
     expect(getRelativeSubfolder("Projects/alpha.md", "Projects")).toBeNull();
     expect(getRelativeSubfolder("Projects/App/main.md", "Projects")).toBe("App");
     expect(getRelativeSubfolder("Archive/2025/Q1/note.md", "Archive")).toBe("2025/Q1");
+  });
+});
+
+describe("resolveFollowedFolder", () => {
+  it("keeps the selected folder while the active file is listed under it", () => {
+    expect(resolveFollowedFolder("Projects/App/main.md", "Projects")).toBe("Projects");
+    expect(resolveFollowedFolder("root-a.md", null)).toBeNull();
+  });
+
+  it("switches to the parent folder when the active file is outside the selected folder", () => {
+    expect(resolveFollowedFolder("Projects/App/main.md", null)).toBe("Projects/App");
+    expect(resolveFollowedFolder("Projects-Extra/other.md", "Projects")).toBe("Projects-Extra");
+    expect(resolveFollowedFolder("root-a.md", "Projects")).toBeNull();
   });
 });
 
