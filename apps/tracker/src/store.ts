@@ -1,0 +1,838 @@
+import type { App, TFile } from "obsidian";
+
+import {
+  type EntityType,
+  type Initiative,
+  type InitiativeStatus,
+  type Issue,
+  type IssuePriority,
+  type IssueStatus,
+  type Project,
+  type ProjectStatus,
+  type TrackerSnapshot,
+  buildEntityFileName,
+  nextEntityId,
+  normalizeInitiativeStatus,
+  normalizeIssuePriority,
+  normalizeIssueStatus,
+  normalizeLabels,
+  normalizePrefix,
+  normalizeProjectStatus,
+  parseEntityFromFrontmatter,
+} from "./model";
+import {
+  ORDER_STEP,
+  compareIssuesManual,
+  compareOrderedManual,
+  computeKanbanDrop,
+  computeOrderedDrop,
+} from "./query";
+
+export interface VaultFileEntry {
+  path: string;
+  basename: string;
+  mtime: number;
+  frontmatter: Record<string, unknown> | null;
+}
+
+export interface TrackerVaultAdapter {
+  listMarkdownFiles(): VaultFileEntry[];
+  exists(path: string): boolean;
+  ensureFolder(folderPath: string): Promise<void>;
+  createFile(path: string, content: string): Promise<VaultFileEntry>;
+  updateFrontmatter(path: string, updater: (fm: Record<string, unknown>) => void): Promise<void>;
+  deleteFile(path: string): Promise<void>;
+  openFile(path: string, newLeaf?: boolean): Promise<void>;
+}
+
+export interface TrackerStoreConfig {
+  rootFolder: string;
+  issuePrefix: string;
+}
+
+export interface CreateInitiativeInput {
+  title: string;
+  status?: InitiativeStatus;
+  description?: string;
+  body?: string;
+}
+
+export interface UpdateInitiativePatch {
+  title?: string;
+  status?: InitiativeStatus;
+  description?: string;
+}
+
+export interface CreateProjectInput {
+  title: string;
+  status?: ProjectStatus;
+  initiativeId?: string | null;
+  description?: string;
+  body?: string;
+}
+
+export interface UpdateProjectPatch {
+  title?: string;
+  status?: ProjectStatus;
+  initiativeId?: string | null;
+  description?: string;
+  order?: number;
+}
+
+export interface CreateIssueInput {
+  title: string;
+  status?: IssueStatus;
+  priority?: IssuePriority;
+  labels?: string[];
+  projectId?: string | null;
+  body?: string;
+}
+
+export interface UpdateIssuePatch {
+  title?: string;
+  status?: IssueStatus;
+  priority?: IssuePriority;
+  labels?: string[];
+  projectId?: string | null;
+  order?: number;
+}
+
+export interface MoveIssuePlacement {
+  targetIndex?: number;
+  beforeIssueId?: string | null;
+  afterIssueId?: string | null;
+}
+
+export interface MoveProjectPlacement {
+  targetIndex?: number;
+  beforeProjectId?: string | null;
+  afterProjectId?: string | null;
+}
+
+const FOLDER_BY_TYPE: Record<EntityType, string> = {
+  initiative: "Initiatives",
+  project: "Projects",
+  issue: "Issues",
+};
+
+const YAML_UNSAFE_PATTERN = /(^[\s-?:,[\]{}#&*!|>'"%@`]|[:#\n\r\t]|^\s*$|\s$)/;
+const YAML_LITERAL_PATTERN = /^(true|false|null|~|[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?)$/i;
+
+export function normalizeVaultPath(path: string): string {
+  return path
+    .replace(/\\/g, "/")
+    .replace(/\/+/g, "/")
+    .replace(/^\/+|\/+$/g, "")
+    .trim();
+}
+
+export function isFileInRootFolder(filePath: string, rootFolder: string): boolean {
+  const normalizedRoot = normalizeVaultPath(rootFolder);
+  if (!normalizedRoot) return true;
+  const normalizedFile = normalizeVaultPath(filePath);
+  return normalizedFile.startsWith(`${normalizedRoot}/`);
+}
+
+function formatYamlScalar(value: string | number | boolean): string {
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  if (YAML_UNSAFE_PATTERN.test(value) || YAML_LITERAL_PATTERN.test(value)) {
+    return JSON.stringify(value);
+  }
+  return value;
+}
+
+export function serializeFrontmatterNote(
+  frontmatter: Record<string, unknown>,
+  body?: string,
+): string {
+  const lines: string[] = ["---"];
+  for (const [key, value] of Object.entries(frontmatter)) {
+    if (value === undefined || value === null) continue;
+    if (Array.isArray(value)) {
+      if (value.length === 0) {
+        lines.push(`${key}: []`);
+      } else {
+        lines.push(`${key}:`);
+        for (const item of value) {
+          if (typeof item === "string" || typeof item === "number" || typeof item === "boolean") {
+            lines.push(`  - ${formatYamlScalar(item)}`);
+          }
+        }
+      }
+      continue;
+    }
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+      lines.push(`${key}: ${formatYamlScalar(value)}`);
+    }
+  }
+  lines.push("---");
+
+  const trimmedBody = body?.trimEnd() ?? "";
+  if (trimmedBody.length > 0) {
+    return `${lines.join("\n")}\n\n${trimmedBody}\n`;
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+function compareById(a: { id: string }, b: { id: string }): number {
+  return a.id.localeCompare(b.id, undefined, { numeric: true, sensitivity: "base" });
+}
+
+function isMarkdownFile(file: unknown): file is TFile {
+  return (
+    !!file &&
+    typeof file === "object" &&
+    "extension" in file &&
+    (file as { extension: unknown }).extension === "md"
+  );
+}
+
+export function createObsidianVaultAdapter(app: App): TrackerVaultAdapter {
+  const resolveMarkdownFile = (path: string): TFile => {
+    const found = app.vault.getAbstractFileByPath(normalizeVaultPath(path));
+    if (!isMarkdownFile(found)) {
+      throw new Error(`Markdown file not found: ${path}`);
+    }
+    return found;
+  };
+
+  return {
+    listMarkdownFiles(): VaultFileEntry[] {
+      return app.vault.getMarkdownFiles().map((file) => ({
+        path: normalizeVaultPath(file.path),
+        basename: file.basename,
+        mtime: file.stat.mtime,
+        frontmatter:
+          (app.metadataCache.getFileCache(file)?.frontmatter as
+            | Record<string, unknown>
+            | undefined) ?? null,
+      }));
+    },
+
+    exists(path: string): boolean {
+      return app.vault.getAbstractFileByPath(normalizeVaultPath(path)) !== null;
+    },
+
+    async ensureFolder(folderPath: string): Promise<void> {
+      const normalized = normalizeVaultPath(folderPath);
+      if (!normalized) return;
+      const segments = normalized.split("/");
+      let current = "";
+      for (const segment of segments) {
+        current = current ? `${current}/${segment}` : segment;
+        if (!app.vault.getAbstractFileByPath(current)) {
+          await app.vault.createFolder(current);
+        }
+      }
+    },
+
+    async createFile(path: string, content: string): Promise<VaultFileEntry> {
+      const normalized = normalizeVaultPath(path);
+      const created = await app.vault.create(normalized, content);
+      return {
+        path: normalizeVaultPath(created.path),
+        basename: created.basename,
+        mtime: created.stat.mtime,
+        frontmatter: null,
+      };
+    },
+
+    async updateFrontmatter(
+      path: string,
+      updater: (fm: Record<string, unknown>) => void,
+    ): Promise<void> {
+      const file = resolveMarkdownFile(path);
+      await app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+        updater(fm);
+      });
+    },
+
+    async deleteFile(path: string): Promise<void> {
+      const file = resolveMarkdownFile(path);
+      await app.fileManager.trashFile(file);
+    },
+
+    async openFile(path: string, newLeaf = true): Promise<void> {
+      const file = resolveMarkdownFile(path);
+      const leaf = app.workspace.getLeaf(newLeaf ? "tab" : false);
+      await leaf.openFile(file);
+    },
+  };
+}
+
+export class TrackerStore {
+  private snapshot: TrackerSnapshot = { initiatives: [], projects: [], issues: [] };
+  private readonly listeners = new Set<(snapshot: TrackerSnapshot) => void>();
+  private config: TrackerStoreConfig;
+
+  constructor(
+    private readonly adapter: TrackerVaultAdapter,
+    config: TrackerStoreConfig,
+  ) {
+    this.config = {
+      rootFolder: normalizeVaultPath(config.rootFolder),
+      issuePrefix: normalizePrefix(config.issuePrefix, "ISS"),
+    };
+  }
+
+  getConfig(): TrackerStoreConfig {
+    return { ...this.config };
+  }
+
+  setConfig(config: TrackerStoreConfig): void {
+    this.config = {
+      rootFolder: normalizeVaultPath(config.rootFolder),
+      issuePrefix: normalizePrefix(config.issuePrefix, "ISS"),
+    };
+    this.refresh();
+  }
+
+  getSnapshot(): TrackerSnapshot {
+    return this.snapshot;
+  }
+
+  subscribe(listener: (snapshot: TrackerSnapshot) => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  refresh(): TrackerSnapshot {
+    const initiatives: Initiative[] = [];
+    const projects: Project[] = [];
+    const issues: Issue[] = [];
+
+    for (const file of this.adapter.listMarkdownFiles()) {
+      if (!isFileInRootFolder(file.path, this.config.rootFolder)) continue;
+      const entity = parseEntityFromFrontmatter(file, file.frontmatter);
+      if (!entity) continue;
+      if (entity.type === "initiative") initiatives.push(entity);
+      else if (entity.type === "project") projects.push(entity);
+      else issues.push(entity);
+    }
+
+    initiatives.sort(compareById);
+    projects.sort(compareById);
+    issues.sort(compareIssuesManual);
+
+    this.snapshot = { initiatives, projects, issues };
+    this.emit();
+    return this.snapshot;
+  }
+
+  private emit(): void {
+    for (const listener of this.listeners) {
+      listener(this.snapshot);
+    }
+  }
+
+  private getFolderForType(type: EntityType): string {
+    const sub = FOLDER_BY_TYPE[type];
+    return this.config.rootFolder ? `${this.config.rootFolder}/${sub}` : sub;
+  }
+
+  private allocateUniquePath(folder: string, fileName: string): string {
+    const base = fileName.endsWith(".md") ? fileName.slice(0, -3) : fileName;
+    let candidate = `${folder}/${base}.md`;
+    let suffix = 2;
+    while (this.adapter.exists(candidate)) {
+      candidate = `${folder}/${base} (${suffix}).md`;
+      suffix += 1;
+    }
+    return candidate;
+  }
+
+  private nextTailOrderForStatus<T extends { status: string; order: number | null }>(
+    items: readonly T[],
+    status: string,
+  ): number {
+    let maxOrder = 0;
+    for (const item of items) {
+      if (item.status !== status || item.order === null) continue;
+      if (item.order > maxOrder) maxOrder = item.order;
+    }
+    return maxOrder + ORDER_STEP;
+  }
+
+  async createInitiative(input: CreateInitiativeInput): Promise<Initiative> {
+    const title = input.title.trim();
+    if (!title) throw new Error("Initiative title cannot be empty.");
+
+    const id = nextEntityId(
+      "INI",
+      this.snapshot.initiatives.map((item) => item.id),
+    );
+    const status = normalizeInitiativeStatus(input.status ?? "active");
+    const description = input.description?.trim() ?? "";
+
+    const folder = this.getFolderForType("initiative");
+    await this.adapter.ensureFolder(folder);
+    const filePath = this.allocateUniquePath(folder, buildEntityFileName(id, title));
+
+    const frontmatter: Record<string, unknown> = {
+      type: "initiative",
+      id,
+      title,
+      status,
+    };
+    if (description) frontmatter.description = description;
+
+    const created = await this.adapter.createFile(
+      filePath,
+      serializeFrontmatterNote(frontmatter, input.body),
+    );
+    const initiative: Initiative = {
+      type: "initiative",
+      id,
+      title,
+      status,
+      description,
+      filePath: created.path,
+      basename: created.basename,
+      mtime: created.mtime,
+    };
+    this.snapshot = {
+      ...this.snapshot,
+      initiatives: [...this.snapshot.initiatives, initiative].sort(compareById),
+    };
+    this.emit();
+    return initiative;
+  }
+
+  async updateInitiative(id: string, patch: UpdateInitiativePatch): Promise<Initiative | null> {
+    const existing = this.snapshot.initiatives.find((item) => item.id === id);
+    if (!existing) return null;
+
+    const nextTitle =
+      patch.title !== undefined ? patch.title.trim() || existing.title : existing.title;
+    const nextStatus =
+      patch.status !== undefined ? normalizeInitiativeStatus(patch.status) : existing.status;
+    const nextDescription =
+      patch.description !== undefined ? patch.description.trim() : existing.description;
+
+    await this.adapter.updateFrontmatter(existing.filePath, (fm) => {
+      fm.type = "initiative";
+      fm.id = existing.id;
+      fm.title = nextTitle;
+      fm.status = nextStatus;
+      if (nextDescription) fm.description = nextDescription;
+      else delete fm.description;
+    });
+
+    const updated: Initiative = {
+      ...existing,
+      title: nextTitle,
+      status: nextStatus,
+      description: nextDescription,
+      mtime: Date.now(),
+    };
+    this.snapshot = {
+      ...this.snapshot,
+      initiatives: this.snapshot.initiatives
+        .map((item) => (item.id === id ? updated : item))
+        .sort(compareById),
+    };
+    this.emit();
+    return updated;
+  }
+
+  async createProject(input: CreateProjectInput): Promise<Project> {
+    const title = input.title.trim();
+    if (!title) throw new Error("Project title cannot be empty.");
+
+    const id = nextEntityId(
+      "PRJ",
+      this.snapshot.projects.map((item) => item.id),
+    );
+    const status = normalizeProjectStatus(input.status ?? "planned");
+    const initiativeRef = input.initiativeId?.trim() || null;
+    const description = input.description?.trim() ?? "";
+    const order = this.nextTailOrderForStatus(this.snapshot.projects, status);
+
+    const folder = this.getFolderForType("project");
+    await this.adapter.ensureFolder(folder);
+    const filePath = this.allocateUniquePath(folder, buildEntityFileName(id, title));
+
+    const frontmatter: Record<string, unknown> = {
+      type: "project",
+      id,
+      title,
+      status,
+      order,
+    };
+    if (initiativeRef) frontmatter.initiative = initiativeRef;
+    if (description) frontmatter.description = description;
+
+    const created = await this.adapter.createFile(
+      filePath,
+      serializeFrontmatterNote(frontmatter, input.body),
+    );
+    const project: Project = {
+      type: "project",
+      id,
+      title,
+      status,
+      initiativeRef,
+      description,
+      order,
+      filePath: created.path,
+      basename: created.basename,
+      mtime: created.mtime,
+    };
+    this.snapshot = {
+      ...this.snapshot,
+      projects: [...this.snapshot.projects, project].sort(compareById),
+    };
+    this.emit();
+    return project;
+  }
+
+  async updateProject(id: string, patch: UpdateProjectPatch): Promise<Project | null> {
+    const existing = this.snapshot.projects.find((item) => item.id === id);
+    if (!existing) return null;
+
+    const nextTitle =
+      patch.title !== undefined ? patch.title.trim() || existing.title : existing.title;
+    const nextStatus =
+      patch.status !== undefined ? normalizeProjectStatus(patch.status) : existing.status;
+    const nextInitiativeRef =
+      patch.initiativeId !== undefined
+        ? patch.initiativeId?.trim() || null
+        : existing.initiativeRef;
+    const nextDescription =
+      patch.description !== undefined ? patch.description.trim() : existing.description;
+    const nextOrder =
+      patch.order !== undefined
+        ? patch.order
+        : nextStatus !== existing.status
+          ? this.nextTailOrderForStatus(this.snapshot.projects, nextStatus)
+          : existing.order;
+
+    await this.adapter.updateFrontmatter(existing.filePath, (fm) => {
+      fm.type = "project";
+      fm.id = existing.id;
+      fm.title = nextTitle;
+      fm.status = nextStatus;
+      if (nextInitiativeRef) fm.initiative = nextInitiativeRef;
+      else delete fm.initiative;
+      if (nextDescription) fm.description = nextDescription;
+      else delete fm.description;
+      if (nextOrder !== null) fm.order = nextOrder;
+    });
+
+    const updated: Project = {
+      ...existing,
+      title: nextTitle,
+      status: nextStatus,
+      initiativeRef: nextInitiativeRef,
+      description: nextDescription,
+      order: nextOrder,
+      mtime: Date.now(),
+    };
+    this.snapshot = {
+      ...this.snapshot,
+      projects: this.snapshot.projects
+        .map((item) => (item.id === id ? updated : item))
+        .sort(compareById),
+    };
+    this.emit();
+    return updated;
+  }
+
+  async moveProject(
+    projectId: string,
+    targetStatus: ProjectStatus,
+    placement?: number | MoveProjectPlacement,
+  ): Promise<Project | null> {
+    const existing = this.snapshot.projects.find((item) => item.id === projectId);
+    if (!existing) return null;
+
+    const status = normalizeProjectStatus(targetStatus);
+    const columnProjects = this.snapshot.projects
+      .filter((item) => item.status === status)
+      .sort(compareOrderedManual);
+    const remaining = columnProjects.filter((item) => item.id !== projectId);
+
+    let dropIndex = remaining.length;
+    if (typeof placement === "number") {
+      dropIndex = placement;
+    } else if (placement) {
+      if (placement.beforeProjectId) {
+        const idx = remaining.findIndex((item) => item.id === placement.beforeProjectId);
+        if (idx >= 0) dropIndex = idx;
+      } else if (placement.afterProjectId) {
+        const idx = remaining.findIndex((item) => item.id === placement.afterProjectId);
+        if (idx >= 0) dropIndex = idx + 1;
+      } else if (placement.targetIndex !== undefined) {
+        dropIndex = placement.targetIndex;
+      }
+    }
+
+    const orderUpdates = computeOrderedDrop(columnProjects, projectId, dropIndex);
+    const orderById = new Map(orderUpdates.map((update) => [update.id, update.order]));
+
+    const projectById = new Map(this.snapshot.projects.map((item) => [item.id, item]));
+    try {
+      for (const update of orderUpdates) {
+        const target = projectById.get(update.id);
+        if (!target) continue;
+        await this.adapter.updateFrontmatter(target.filePath, (fm) => {
+          fm.type = "project";
+          fm.id = target.id;
+          if (target.id === projectId) fm.status = status;
+          fm.order = update.order;
+        });
+      }
+    } catch (error) {
+      this.refresh();
+      throw error;
+    }
+
+    const now = Date.now();
+    let movedProject: Project | null = null;
+    const nextProjects = this.snapshot.projects.map((item) => {
+      const newOrder = orderById.get(item.id);
+      if (item.id === projectId) {
+        movedProject = {
+          ...item,
+          status,
+          order: newOrder ?? item.order,
+          mtime: now,
+        };
+        return movedProject;
+      }
+      if (newOrder !== undefined) {
+        return { ...item, order: newOrder, mtime: now };
+      }
+      return item;
+    });
+
+    nextProjects.sort(compareById);
+    this.snapshot = { ...this.snapshot, projects: nextProjects };
+    this.emit();
+    return movedProject;
+  }
+
+  async createIssue(input: CreateIssueInput): Promise<Issue> {
+    const title = input.title.trim();
+    if (!title) throw new Error("Issue title cannot be empty.");
+
+    const id = nextEntityId(
+      this.config.issuePrefix,
+      this.snapshot.issues.map((item) => item.id),
+    );
+    const status = normalizeIssueStatus(input.status ?? "backlog");
+    const priority = normalizeIssuePriority(input.priority ?? "none");
+    const labels = normalizeLabels(input.labels ?? []);
+    const projectRef = input.projectId?.trim() || null;
+    const order = this.nextTailOrderForStatus(this.snapshot.issues, status);
+
+    const folder = this.getFolderForType("issue");
+    await this.adapter.ensureFolder(folder);
+    const filePath = this.allocateUniquePath(folder, buildEntityFileName(id, title));
+
+    const frontmatter: Record<string, unknown> = {
+      type: "issue",
+      id,
+      title,
+      status,
+      priority,
+      labels,
+      order,
+    };
+    if (projectRef) frontmatter.project = projectRef;
+
+    const created = await this.adapter.createFile(
+      filePath,
+      serializeFrontmatterNote(frontmatter, input.body),
+    );
+    const issue: Issue = {
+      type: "issue",
+      id,
+      title,
+      status,
+      priority,
+      labels,
+      projectRef,
+      order,
+      filePath: created.path,
+      basename: created.basename,
+      mtime: created.mtime,
+    };
+    this.snapshot = {
+      ...this.snapshot,
+      issues: [...this.snapshot.issues, issue].sort(compareIssuesManual),
+    };
+    this.emit();
+    return issue;
+  }
+
+  async updateIssue(id: string, patch: UpdateIssuePatch): Promise<Issue | null> {
+    const existing = this.snapshot.issues.find((item) => item.id === id);
+    if (!existing) return null;
+
+    const nextTitle =
+      patch.title !== undefined ? patch.title.trim() || existing.title : existing.title;
+    const nextStatus =
+      patch.status !== undefined ? normalizeIssueStatus(patch.status) : existing.status;
+    const nextPriority =
+      patch.priority !== undefined ? normalizeIssuePriority(patch.priority) : existing.priority;
+    const nextLabels = patch.labels !== undefined ? normalizeLabels(patch.labels) : existing.labels;
+    const nextProjectRef =
+      patch.projectId !== undefined ? patch.projectId?.trim() || null : existing.projectRef;
+    const nextOrder =
+      patch.order !== undefined
+        ? patch.order
+        : nextStatus !== existing.status
+          ? this.nextTailOrderForStatus(this.snapshot.issues, nextStatus)
+          : existing.order;
+
+    await this.adapter.updateFrontmatter(existing.filePath, (fm) => {
+      fm.type = "issue";
+      fm.id = existing.id;
+      fm.title = nextTitle;
+      fm.status = nextStatus;
+      fm.priority = nextPriority;
+      fm.labels = nextLabels;
+      if (nextProjectRef) fm.project = nextProjectRef;
+      else delete fm.project;
+      if (nextOrder !== null) fm.order = nextOrder;
+    });
+
+    const updated: Issue = {
+      ...existing,
+      title: nextTitle,
+      status: nextStatus,
+      priority: nextPriority,
+      labels: nextLabels,
+      projectRef: nextProjectRef,
+      order: nextOrder,
+      mtime: Date.now(),
+    };
+    this.snapshot = {
+      ...this.snapshot,
+      issues: this.snapshot.issues
+        .map((item) => (item.id === id ? updated : item))
+        .sort(compareIssuesManual),
+    };
+    this.emit();
+    return updated;
+  }
+
+  async moveIssue(
+    issueId: string,
+    targetStatus: IssueStatus,
+    placement?: number | MoveIssuePlacement,
+  ): Promise<Issue | null> {
+    const existing = this.snapshot.issues.find((item) => item.id === issueId);
+    if (!existing) return null;
+
+    const status = normalizeIssueStatus(targetStatus);
+    const columnIssues = this.snapshot.issues
+      .filter((item) => item.status === status)
+      .sort(compareIssuesManual);
+    const remaining = columnIssues.filter((item) => item.id !== issueId);
+
+    let dropIndex = remaining.length;
+    if (typeof placement === "number") {
+      dropIndex = placement;
+    } else if (placement) {
+      if (placement.beforeIssueId) {
+        const idx = remaining.findIndex((item) => item.id === placement.beforeIssueId);
+        if (idx >= 0) dropIndex = idx;
+      } else if (placement.afterIssueId) {
+        const idx = remaining.findIndex((item) => item.id === placement.afterIssueId);
+        if (idx >= 0) dropIndex = idx + 1;
+      } else if (placement.targetIndex !== undefined) {
+        dropIndex = placement.targetIndex;
+      }
+    }
+
+    const orderUpdates = computeKanbanDrop(columnIssues, issueId, dropIndex);
+    const orderById = new Map(orderUpdates.map((update) => [update.issueId, update.order]));
+
+    const issueById = new Map(this.snapshot.issues.map((item) => [item.id, item]));
+    try {
+      for (const update of orderUpdates) {
+        const target = issueById.get(update.issueId);
+        if (!target) continue;
+        await this.adapter.updateFrontmatter(target.filePath, (fm) => {
+          fm.type = "issue";
+          fm.id = target.id;
+          if (target.id === issueId) fm.status = status;
+          fm.order = update.order;
+        });
+      }
+    } catch (error) {
+      this.refresh();
+      throw error;
+    }
+
+    const now = Date.now();
+    let movedIssue: Issue | null = null;
+    const nextIssues = this.snapshot.issues.map((item) => {
+      const newOrder = orderById.get(item.id);
+      if (item.id === issueId) {
+        movedIssue = {
+          ...item,
+          status,
+          order: newOrder ?? item.order,
+          mtime: now,
+        };
+        return movedIssue;
+      }
+      if (newOrder !== undefined) {
+        return { ...item, order: newOrder, mtime: now };
+      }
+      return item;
+    });
+
+    nextIssues.sort(compareIssuesManual);
+    this.snapshot = { ...this.snapshot, issues: nextIssues };
+    this.emit();
+    return movedIssue;
+  }
+
+  async deleteEntity(type: EntityType, id: string): Promise<boolean> {
+    if (type === "initiative") {
+      const target = this.snapshot.initiatives.find((item) => item.id === id);
+      if (!target) return false;
+      await this.adapter.deleteFile(target.filePath);
+      this.snapshot = {
+        ...this.snapshot,
+        initiatives: this.snapshot.initiatives.filter((item) => item.id !== id),
+      };
+      this.emit();
+      return true;
+    }
+
+    if (type === "project") {
+      const target = this.snapshot.projects.find((item) => item.id === id);
+      if (!target) return false;
+      await this.adapter.deleteFile(target.filePath);
+      this.snapshot = {
+        ...this.snapshot,
+        projects: this.snapshot.projects.filter((item) => item.id !== id),
+      };
+      this.emit();
+      return true;
+    }
+
+    const target = this.snapshot.issues.find((item) => item.id === id);
+    if (!target) return false;
+    await this.adapter.deleteFile(target.filePath);
+    this.snapshot = {
+      ...this.snapshot,
+      issues: this.snapshot.issues.filter((item) => item.id !== id),
+    };
+    this.emit();
+    return true;
+  }
+
+  async openEntityNote(filePath: string, newLeaf = true): Promise<void> {
+    await this.adapter.openFile(filePath, newLeaf);
+  }
+}

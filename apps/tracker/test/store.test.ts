@@ -1,0 +1,291 @@
+import { describe, expect, it } from "bun:test";
+
+import { getIssuesInScope, groupIssuesByStatus, groupProjectsByStatus } from "../src/query";
+import {
+  TrackerStore,
+  type TrackerVaultAdapter,
+  type VaultFileEntry,
+  isFileInRootFolder,
+  normalizeVaultPath,
+  serializeFrontmatterNote,
+} from "../src/store";
+
+interface MemoryFile {
+  path: string;
+  content: string;
+  frontmatter: Record<string, unknown>;
+  body: string;
+  mtime: number;
+}
+
+function parseSimpleYamlFrontmatter(content: string): {
+  frontmatter: Record<string, unknown>;
+  body: string;
+} {
+  const match = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(content);
+  if (!match) return { frontmatter: {}, body: content };
+  const fm: Record<string, unknown> = {};
+  const lines = match[1].split("\n");
+  let activeArrayKey: string | null = null;
+  for (const line of lines) {
+    const arrayItem = /^\s+-\s+(.*)$/.exec(line);
+    if (arrayItem && activeArrayKey) {
+      const raw = arrayItem[1].trim();
+      const val = raw.startsWith('"') ? (JSON.parse(raw) as string) : raw;
+      (fm[activeArrayKey] as unknown[]).push(val);
+      continue;
+    }
+    activeArrayKey = null;
+    const kv = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line);
+    if (!kv) continue;
+    const [, key, rawValue] = kv;
+    if (rawValue === "") {
+      fm[key] = [];
+      activeArrayKey = key;
+    } else if (rawValue === "[]") {
+      fm[key] = [];
+    } else if (rawValue.startsWith('"')) {
+      fm[key] = JSON.parse(rawValue);
+    } else if (/^-?\d+(\.\d+)?$/.test(rawValue)) {
+      fm[key] = Number(rawValue);
+    } else {
+      fm[key] = rawValue;
+    }
+  }
+  return { frontmatter: fm, body: match[2] };
+}
+
+class MemoryVaultAdapter implements TrackerVaultAdapter {
+  readonly files = new Map<string, MemoryFile>();
+  readonly folders = new Set<string>();
+  readonly opened: { path: string; newLeaf: boolean }[] = [];
+  private clock = 1000;
+
+  private basenameOf(path: string): string {
+    const name = path.split("/").pop() ?? path;
+    return name.endsWith(".md") ? name.slice(0, -3) : name;
+  }
+
+  seedFile(path: string, frontmatter: Record<string, unknown>, body = ""): void {
+    const normalized = normalizeVaultPath(path);
+    this.files.set(normalized, {
+      path: normalized,
+      content: serializeFrontmatterNote(frontmatter, body),
+      frontmatter: { ...frontmatter },
+      body,
+      mtime: ++this.clock,
+    });
+  }
+
+  renameFile(oldPath: string, newPath: string): void {
+    const from = normalizeVaultPath(oldPath);
+    const to = normalizeVaultPath(newPath);
+    const entry = this.files.get(from);
+    if (!entry) throw new Error(`Missing file ${from}`);
+    this.files.delete(from);
+    this.files.set(to, { ...entry, path: to, mtime: ++this.clock });
+  }
+
+  listMarkdownFiles(): VaultFileEntry[] {
+    return Array.from(this.files.values()).map((file) => ({
+      path: file.path,
+      basename: this.basenameOf(file.path),
+      mtime: file.mtime,
+      frontmatter: { ...file.frontmatter },
+    }));
+  }
+
+  exists(path: string): boolean {
+    return this.files.has(normalizeVaultPath(path));
+  }
+
+  async ensureFolder(folderPath: string): Promise<void> {
+    this.folders.add(normalizeVaultPath(folderPath));
+  }
+
+  async createFile(path: string, content: string): Promise<VaultFileEntry> {
+    const normalized = normalizeVaultPath(path);
+    const parsed = parseSimpleYamlFrontmatter(content);
+    const entry: MemoryFile = {
+      path: normalized,
+      content,
+      frontmatter: parsed.frontmatter,
+      body: parsed.body,
+      mtime: ++this.clock,
+    };
+    this.files.set(normalized, entry);
+    return {
+      path: normalized,
+      basename: this.basenameOf(normalized),
+      mtime: entry.mtime,
+      frontmatter: { ...entry.frontmatter },
+    };
+  }
+
+  async updateFrontmatter(
+    path: string,
+    updater: (fm: Record<string, unknown>) => void,
+  ): Promise<void> {
+    const normalized = normalizeVaultPath(path);
+    const file = this.files.get(normalized);
+    if (!file) throw new Error(`File not found: ${normalized}`);
+    updater(file.frontmatter);
+    file.mtime = ++this.clock;
+  }
+
+  async deleteFile(path: string): Promise<void> {
+    this.files.delete(normalizeVaultPath(path));
+  }
+
+  async openFile(path: string, newLeaf = true): Promise<void> {
+    this.opened.push({ path: normalizeVaultPath(path), newLeaf });
+  }
+}
+
+describe("path helpers and YAML serialization", () => {
+  it("scopes files strictly under rootFolder and allows whole vault when empty", () => {
+    expect(isFileInRootFolder("Tracker/Issues/ISS-1.md", "Tracker")).toBe(true);
+    expect(isFileInRootFolder("Tracker-Extra/ISS-2.md", "Tracker")).toBe(false);
+    expect(isFileInRootFolder("Anywhere/ISS-3.md", "")).toBe(true);
+  });
+
+  it("quotes unsafe YAML strings and preserves arrays and body", () => {
+    const note = serializeFrontmatterNote(
+      {
+        type: "issue",
+        id: "ISS-1",
+        title: "Fix: drag & drop",
+        labels: ["frontend", "urgent:now"],
+        order: 1000,
+      },
+      "## Details\nBody text",
+    );
+    expect(note).toContain('title: "Fix: drag & drop"');
+    expect(note).toContain('  - "urgent:now"');
+    expect(note).toContain("## Details\nBody text");
+  });
+});
+
+describe("TrackerStore CRUD and Kanban moves", () => {
+  it("creates initiative -> project -> issues, preserves body and custom frontmatter on update, and survives file renames", async () => {
+    const vault = new MemoryVaultAdapter();
+    vault.seedFile("Notes/Unrelated.md", { type: "issue", id: "EXT-1", title: "Outside root" });
+
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+    expect(store.getSnapshot().issues).toHaveLength(0);
+
+    const ini = await store.createInitiative({ title: "Q2 Roadmap", status: "active" });
+    const prj = await store.createProject({
+      title: "Tracker Core",
+      initiativeId: ini.id,
+      status: "progressing",
+    });
+    const iss1 = await store.createIssue({
+      title: "Build board",
+      status: "todo",
+      priority: "high",
+      labels: ["ui", "kanban"],
+      projectId: prj.id,
+      body: "Original markdown body",
+    });
+
+    // Inject a custom frontmatter field to ensure updates do not clobber user fields.
+    vault.files.get(iss1.filePath)!.frontmatter.customOwner = "loegnah";
+
+    await store.updateIssue(iss1.id, {
+      priority: "urgent",
+      labels: ["ui", "kanban", "p0"],
+    });
+
+    const stored = vault.files.get(iss1.filePath)!;
+    expect(stored.frontmatter.customOwner).toBe("loegnah");
+    expect(stored.body).toBe("\nOriginal markdown body\n");
+    expect(stored.frontmatter.priority).toBe("urgent");
+    expect(stored.frontmatter.labels).toEqual(["ui", "kanban", "p0"]);
+
+    // Rename the project file externally; ID-based link must stay intact after refresh.
+    vault.renameFile(prj.filePath, "Tracker/Projects/Renamed Project File.md");
+    const refreshed = store.refresh();
+    expect(
+      getIssuesInScope(refreshed, { kind: "project", projectId: prj.id }).map((i) => i.id),
+    ).toEqual([iss1.id]);
+    expect(
+      getIssuesInScope(refreshed, { kind: "initiative", initiativeId: ini.id }).map((i) => i.id),
+    ).toEqual([iss1.id]);
+  });
+
+  it("moves issues across statuses and reorders within a column", async () => {
+    const vault = new MemoryVaultAdapter();
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+
+    const a = await store.createIssue({ title: "First", status: "todo" });
+    const b = await store.createIssue({ title: "Second", status: "todo" });
+    const c = await store.createIssue({ title: "Third", status: "backlog" });
+
+    // Move c into todo between a and b.
+    await store.moveIssue(c.id, "todo", 1);
+    let grouped = groupIssuesByStatus(store.getSnapshot().issues);
+    expect(grouped.todo.map((i) => i.id)).toEqual([a.id, c.id, b.id]);
+    expect(grouped.backlog).toEqual([]);
+
+    // Reorder b to top of todo.
+    await store.moveIssue(b.id, "todo", 0);
+    grouped = groupIssuesByStatus(store.getSnapshot().issues);
+    expect(grouped.todo.map((i) => i.id)).toEqual([b.id, a.id, c.id]);
+
+    // Move a to progressing and verify persistence via refresh from vault.
+    await store.moveIssue(a.id, "progressing", 0);
+    const reloaded = store.refresh();
+    const reloadedGrouped = groupIssuesByStatus(reloaded.issues);
+    expect(reloadedGrouped.progressing.map((i) => i.id)).toEqual([a.id]);
+    expect(reloadedGrouped.todo.map((i) => i.id)).toEqual([b.id, c.id]);
+  });
+
+  it("handles deleting a project cleanly by leaving its issues unassigned in inbox", async () => {
+    const vault = new MemoryVaultAdapter();
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+
+    const prj = await store.createProject({ title: "Temp Project" });
+    const iss = await store.createIssue({ title: "Orphaned task", projectId: prj.id });
+
+    expect(await store.deleteEntity("project", prj.id)).toBe(true);
+    expect(getIssuesInScope(store.getSnapshot(), { kind: "inbox" }).map((i) => i.id)).toEqual([
+      iss.id,
+    ]);
+  });
+
+  it("refreshes snapshot from vault when moveIssue fails on a missing file", async () => {
+    const vault = new MemoryVaultAdapter();
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+
+    const iss = await store.createIssue({ title: "Will disappear", status: "todo" });
+    vault.files.delete(iss.filePath);
+
+    await expect(store.moveIssue(iss.id, "done", 0)).rejects.toThrow("File not found");
+    expect(store.getSnapshot().issues).toHaveLength(0);
+  });
+
+  it("moves projects across statuses and reorders within a column", async () => {
+    const vault = new MemoryVaultAdapter();
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+
+    const p1 = await store.createProject({ title: "Ops", status: "ongoing" });
+    const p2 = await store.createProject({ title: "Infra", status: "ongoing" });
+    const p3 = await store.createProject({ title: "Migration", status: "planned" });
+
+    await store.moveProject(p3.id, "ongoing", { beforeProjectId: p2.id });
+    let grouped = groupProjectsByStatus(store.getSnapshot().projects);
+    expect(grouped.ongoing.map((p) => p.id)).toEqual([p1.id, p3.id, p2.id]);
+    expect(grouped.planned).toEqual([]);
+
+    await store.moveProject(p2.id, "progressing", 0);
+    grouped = groupProjectsByStatus(store.refresh().projects);
+    expect(grouped.progressing.map((p) => p.id)).toEqual([p2.id]);
+    expect(grouped.ongoing.map((p) => p.id)).toEqual([p1.id, p3.id]);
+  });
+});

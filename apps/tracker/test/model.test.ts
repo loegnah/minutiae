@@ -1,0 +1,164 @@
+import { describe, expect, it } from "bun:test";
+
+import {
+  ISSUE_PRIORITIES,
+  ISSUE_STATUSES,
+  PROJECT_STATUSES,
+  buildEntityFileName,
+  getLabelColor,
+  nextEntityId,
+  normalizeEntityRef,
+  normalizeIssuePriority,
+  normalizeIssueStatus,
+  normalizeLabels,
+  normalizeProjectStatus,
+  parseEntityFromFrontmatter,
+  sanitizeFileName,
+} from "../src/model";
+
+describe("domain constants", () => {
+  it("defines the exact six issue statuses in workflow order", () => {
+    expect(ISSUE_STATUSES).toEqual([
+      "backlog",
+      "todo",
+      "paused",
+      "progressing",
+      "done",
+      "canceled",
+    ]);
+  });
+
+  it("defines five priority levels starting with none", () => {
+    expect(ISSUE_PRIORITIES).toEqual(["none", "urgent", "high", "medium", "low"]);
+  });
+
+  it("defines the exact six project statuses in workflow order", () => {
+    expect(PROJECT_STATUSES).toEqual([
+      "planned",
+      "paused",
+      "progressing",
+      "ongoing",
+      "completed",
+      "canceled",
+    ]);
+  });
+});
+
+describe("normalization helpers", () => {
+  it("normalizes project statuses and maps legacy/always aliases", () => {
+    expect(normalizeProjectStatus("progressing")).toBe("progressing");
+    expect(normalizeProjectStatus("ongoing")).toBe("ongoing");
+    expect(normalizeProjectStatus("always")).toBe("ongoing");
+    expect(normalizeProjectStatus("active")).toBe("progressing");
+    expect(normalizeProjectStatus("unknown")).toBe("planned");
+  });
+  it("normalizes issue statuses and falls back to backlog", () => {
+    expect(normalizeIssueStatus("Progressing")).toBe("progressing");
+    expect(normalizeIssueStatus("  paused ")).toBe("paused");
+    expect(normalizeIssueStatus("unknown")).toBe("backlog");
+    expect(normalizeIssueStatus(null)).toBe("backlog");
+  });
+
+  it("normalizes priorities and falls back to none", () => {
+    expect(normalizeIssuePriority("URGENT")).toBe("urgent");
+    expect(normalizeIssuePriority("low")).toBe("low");
+    expect(normalizeIssuePriority("p0")).toBe("none");
+  });
+
+  it("normalizes and deduplicates labels from array or comma-separated string", () => {
+    expect(normalizeLabels(["#Frontend", "ux", "frontend", "  "])).toEqual(["Frontend", "ux"]);
+    expect(normalizeLabels("bug, #API, Bug")).toEqual(["bug", "API"]);
+    expect(normalizeLabels(undefined)).toEqual([]);
+  });
+
+  it("unwraps wikilink references with aliases and headings", () => {
+    expect(normalizeEntityRef("PRJ-1")).toBe("PRJ-1");
+    expect(normalizeEntityRef("[[PRJ-1 Core Board]]")).toBe("PRJ-1 Core Board");
+    expect(normalizeEntityRef("[[PRJ-1 Core Board|Board]]")).toBe("PRJ-1 Core Board");
+    expect(normalizeEntityRef("[[PRJ-1#Overview]]")).toBe("PRJ-1");
+    expect(normalizeEntityRef("   ")).toBeNull();
+  });
+});
+
+describe("parseEntityFromFrontmatter", () => {
+  it("parses initiative, project, and issue notes", () => {
+    const initiative = parseEntityFromFrontmatter(
+      { path: "Tracker/Initiatives/INI-1 Platform.md", basename: "INI-1 Platform", mtime: 10 },
+      { type: "initiative", id: "INI-1", title: "Platform Q1", status: "active" },
+    );
+    expect(initiative).toMatchObject({
+      type: "initiative",
+      id: "INI-1",
+      title: "Platform Q1",
+      status: "active",
+    });
+
+    const project = parseEntityFromFrontmatter(
+      { path: "Tracker/Projects/PRJ-2 Kanban.md", basename: "PRJ-2 Kanban", mtime: 20 },
+      { type: "project", id: "PRJ-2", initiative: "[[INI-1]]", status: "paused" },
+    );
+    expect(project).toMatchObject({
+      type: "project",
+      id: "PRJ-2",
+      title: "Kanban",
+      initiativeRef: "INI-1",
+      status: "paused",
+    });
+
+    const issue = parseEntityFromFrontmatter(
+      { path: "Tracker/Issues/ISS-5 Drag drop.md", basename: "ISS-5 Drag drop", mtime: 30 },
+      {
+        type: "issue",
+        status: "progressing",
+        priority: "high",
+        labels: ["ui", "kanban"],
+        project: "PRJ-2",
+        order: "2500",
+      },
+    );
+    expect(issue).toMatchObject({
+      type: "issue",
+      id: "ISS-5",
+      title: "Drag drop",
+      status: "progressing",
+      priority: "high",
+      labels: ["ui", "kanban"],
+      projectRef: "PRJ-2",
+      order: 2500,
+    });
+  });
+
+  it("ignores non-tracker notes", () => {
+    expect(
+      parseEntityFromFrontmatter(
+        { path: "Notes/Daily.md", basename: "Daily", mtime: 1 },
+        { type: "daily" },
+      ),
+    ).toBeNull();
+    expect(
+      parseEntityFromFrontmatter(
+        { path: "Notes/Plain.md", basename: "Plain", mtime: 1 },
+        undefined,
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("ID, filename, and label color helpers", () => {
+  it("generates the next sequential ID for a prefix", () => {
+    expect(nextEntityId("iss", ["ISS-1", "ISS-9", "ISS-2", "PRJ-99"])).toBe("ISS-10");
+    expect(nextEntityId("prj", [])).toBe("PRJ-1");
+  });
+
+  it("sanitizes unsafe filename characters", () => {
+    expect(sanitizeFileName('Fix: /bad* "name"?...')).toBe("Fix bad name");
+    expect(buildEntityFileName("ISS-4", "Add Kanban: Drag/Drop")).toBe(
+      "ISS-4 Add Kanban Drag Drop.md",
+    );
+  });
+
+  it("uses custom label color when present and deterministic palette color otherwise", () => {
+    expect(getLabelColor("Bug", { bug: "#ff0000" })).toBe("#ff0000");
+    expect(getLabelColor("Frontend")).toBe(getLabelColor("frontend"));
+  });
+});

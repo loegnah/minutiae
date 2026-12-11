@@ -1,0 +1,9 @@
+{
+  "author": "loegnah",
+  "description": "Linear-style issue tracker with initiatives, projects, issues, Kanban drag-and-drop, and list views.",
+  "id": "minutiae-tracker",
+  "isDesktopOnly": false,
+  "minAppVersion": "1.6.6",
+  "name": "Minutiae Tracker",
+  "version": "0.1.0"
+}

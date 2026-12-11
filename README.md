@@ -1,6 +1,6 @@
 # Minutiae
 
-Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 플러그인 2개와 공용 패키지 1개를 빌드한다.
+Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 플러그인 3개와 공용 패키지 1개를 빌드한다.
 
 ## 플러그인
 
@@ -11,12 +11,17 @@ Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 �
 - **Minutiae Explorer** (`apps/explorer`, id `minutiae-explorer`)
   - **분할 탐색기**: 위에는 폴더만, 아래에는 선택한 폴더(또는 루트)의 파일만 보여준다. `설정 → Minutiae Explorer → Split file explorer`에서 켜거나 끌 수 있음(기본 켜짐).
   - **현재 파일 따라가기**: 활성 파일이 바뀌면 파일 탐색기에서 그 파일을 보여준다. `설정 → Minutiae Explorer → Follow active file`에서 켜거나 끌 수 있음(기본 켜짐).
+- **Minutiae Tracker** (`apps/tracker`, id `minutiae-tracker`)
+  - **3계층 작업 관리**: 볼트 마크다운 노트와 frontmatter(`type: initiative | project | issue`)로 이니셔티브, 프로젝트, 이슈를 관리한다. 프로젝트와 이슈는 상위 미지정 상태도 허용한다.
+  - **이슈·프로젝트 칸반·리스트 뷰**: 이슈(`backlog`, `todo`, `paused`, `progressing`, `done`, `canceled`)와 프로젝트(`planned`, `paused`, `progressing`, `ongoing`, `completed`, `canceled`) 모두 칸반(드래그앤드롭 상태 이동·순서 정렬)과 리스트 뷰를 제공한다.
+  - **우선순위·라벨·우클릭 메뉴**: 5단계 우선순위(`none`, `urgent`, `high`, `medium`, `low`), 다중 라벨(자동완성·색상 지정), 카드·행·사이드바 우클릭 컨텍스트 메뉴(편집·노트 열기·상태/우선순위 변경·삭제)를 지원한다.
 
 ## 구조
 
 ```text
 apps/pack/         Minutiae Pack 플러그인 (manifest.json · src/ · styles.css · test/)
 apps/explorer/     Minutiae Explorer 플러그인 (manifest.json · src/ · styles.css · test/)
+apps/tracker/      Minutiae Tracker 플러그인 (manifest.json · src/ · styles.css · test/)
 packages/shared/   @minutiae/shared — 설정 로드·토글 공용 헬퍼 (빌드 때 각 main.js에 번들됨)
 theme/             Minutiae 테마
 script/            build · deploy · setup
