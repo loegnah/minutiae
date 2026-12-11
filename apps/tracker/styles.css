@@ -15,17 +15,29 @@
   font-size: var(--font-ui-small);
 }
 
-/* Sidebar */
-.minutiae-tracker-sidebar {
-  width: 220px;
-  flex: 0 0 220px;
-  border-right: 1px solid var(--background-modifier-border);
-  background: var(--background-secondary);
-  padding: 12px 10px;
+/* Override Obsidian's default 32px button height and shadow inside Tracker UI */
+.minutiae-tracker-root button,
+.minutiae-tracker-sidebar-view button,
+.minutiae-tracker-modal .minutiae-tracker-label-remove,
+.minutiae-tracker-modal .minutiae-tracker-choice-chip {
+  height: auto;
+  min-height: 0;
+  box-shadow: none;
+}
+
+/* Right-Dock Sidebar View */
+.minutiae-tracker-sidebar-view {
+  padding: 8px 6px !important;
+  height: 100%;
   overflow-y: auto;
+  font-size: var(--font-ui-small);
+  color: var(--text-normal);
+}
+
+.minutiae-tracker-sidebar-panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 .minutiae-tracker-sidebar-brand {
@@ -56,18 +68,23 @@
   margin-bottom: 2px;
 }
 
-.minutiae-tracker-nav-section-title {
+.minutiae-tracker-nav-section-title,
+.minutiae-tracker-nav-section-label {
   appearance: none;
   border: none;
   background: transparent;
-  padding: 2px 0;
+  padding: 2px 4px;
   font-size: 11px;
   font-weight: 600;
+  line-height: 1.3;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--text-muted);
-  cursor: pointer;
   text-align: left;
+}
+
+.minutiae-tracker-nav-section-title {
+  cursor: pointer;
 }
 
 .minutiae-tracker-nav-section-title:hover,
@@ -85,11 +102,12 @@
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  padding: 6px 8px;
+  padding: 4px 8px;
   border-radius: 6px;
   cursor: pointer;
   text-align: left;
   font-size: var(--font-ui-small);
+  line-height: 1.35;
 }
 
 .minutiae-tracker-nav-item:hover {
@@ -168,7 +186,8 @@
   appearance: none;
   border: none;
   background: transparent;
-  padding: 0;
+  padding: 1px 2px;
+  line-height: 1.3;
   color: var(--text-muted);
   cursor: pointer;
   font-size: inherit;
@@ -217,10 +236,11 @@
   border: none;
   background: transparent;
   color: var(--text-muted);
-  padding: 4px 10px;
+  padding: 3px 9px;
   border-radius: 5px;
   font-size: var(--font-ui-smaller);
   font-weight: 500;
+  line-height: 1.3;
   cursor: pointer;
 }
 
@@ -239,14 +259,14 @@
   border-radius: 6px;
   cursor: pointer;
   font-size: var(--font-ui-smaller);
-  line-height: 1.2;
+  line-height: 1.3;
 }
 
 .minutiae-tracker-primary-btn {
   border: none;
   background: var(--interactive-accent);
   color: var(--text-on-accent);
-  padding: 6px 11px;
+  padding: 4px 10px;
   font-weight: 600;
 }
 
@@ -258,7 +278,7 @@
   border: 1px solid var(--background-modifier-border);
   background: var(--background-secondary);
   color: var(--text-normal);
-  padding: 5px 10px;
+  padding: 4px 9px;
 }
 
 .minutiae-tracker-secondary-btn:hover {
@@ -269,7 +289,7 @@
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-muted);
-  padding: 3px 7px;
+  padding: 2px 7px;
 }
 
 .minutiae-tracker-ghost-btn:hover {
@@ -281,7 +301,7 @@
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-muted);
-  padding: 2px 5px;
+  padding: 1px 6px;
   font-size: 11px;
 }
 
@@ -290,12 +310,14 @@
   background: var(--background-modifier-hover);
 }
 
-.minutiae-tracker-icon-btn {
+.minutiae-tracker-root .minutiae-tracker-icon-btn,
+.minutiae-tracker-sidebar-view .minutiae-tracker-icon-btn {
   border: none;
   background: transparent;
   color: var(--text-muted);
   width: 22px;
   height: 22px;
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -303,7 +325,8 @@
   font-weight: 600;
 }
 
-.minutiae-tracker-icon-btn:hover {
+.minutiae-tracker-root .minutiae-tracker-icon-btn:hover,
+.minutiae-tracker-sidebar-view .minutiae-tracker-icon-btn:hover {
   background: var(--background-modifier-hover);
   color: var(--text-normal);
 }
@@ -321,8 +344,185 @@
 }
 
 .minutiae-tracker-toolbar.is-hidden,
-.minutiae-tracker-ghost-btn.is-hidden {
+.minutiae-tracker-ghost-btn.is-hidden,
+.minutiae-tracker-secondary-btn.is-hidden {
   display: none;
+}
+
+/* Popovers & Linear-style Filter Chips */
+.minutiae-tracker-popover-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.minutiae-tracker-display-btn.is-filtered {
+  border-color: color-mix(
+    in srgb,
+    var(--interactive-accent) 60%,
+    var(--background-modifier-border)
+  );
+  color: var(--text-accent);
+}
+
+.minutiae-tracker-popover {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  z-index: 40;
+  min-width: 210px;
+  max-height: 300px;
+  overflow-y: auto;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.minutiae-tracker-display-popover {
+  left: auto;
+  right: 0;
+}
+
+.minutiae-tracker-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 6px 4px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.minutiae-tracker-popover-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.minutiae-tracker-popover-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.minutiae-tracker-popover-item {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-normal);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 7px;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: var(--font-ui-smaller);
+  line-height: 1.35;
+  text-align: left;
+}
+
+.minutiae-tracker-popover-item:hover {
+  background: var(--background-modifier-hover);
+}
+
+.minutiae-tracker-popover-item.is-selected {
+  color: var(--text-accent);
+}
+
+.minutiae-tracker-popover-item-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.minutiae-tracker-popover-check {
+  width: 14px;
+  text-align: center;
+  font-weight: 700;
+  color: var(--text-accent);
+  flex-shrink: 0;
+}
+
+.minutiae-tracker-filter-chips {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.minutiae-tracker-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-secondary);
+  font-size: 11.5px;
+  overflow: hidden;
+}
+
+.minutiae-tracker-filter-chip-field {
+  padding: 2px 6px;
+  color: var(--text-muted);
+  font-weight: 500;
+  border-right: 1px solid var(--background-modifier-border);
+}
+
+.minutiae-tracker-filter-chip-op,
+.minutiae-tracker-filter-chip-val,
+.minutiae-tracker-filter-chip-remove {
+  appearance: none;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.minutiae-tracker-filter-chip-op {
+  padding: 2px 6px;
+  color: var(--text-faint);
+  border-right: 1px solid var(--background-modifier-border);
+}
+
+.minutiae-tracker-filter-chip-val {
+  padding: 2px 7px;
+  color: var(--text-normal);
+  font-weight: 500;
+}
+
+.minutiae-tracker-filter-chip-remove {
+  padding: 2px 6px;
+  color: var(--text-muted);
+  border-left: 1px solid var(--background-modifier-border);
+}
+
+.minutiae-tracker-filter-chip-op:hover,
+.minutiae-tracker-filter-chip-val:hover,
+.minutiae-tracker-filter-chip-remove:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.minutiae-tracker-column-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.minutiae-tracker-col-hide {
+  opacity: 0.55;
+}
+
+.minutiae-tracker-column-header:hover .minutiae-tracker-col-hide {
+  opacity: 1;
 }
 
 .minutiae-tracker-search {
@@ -476,6 +676,7 @@
 
 .minutiae-tracker-entity-status {
   font-size: 11px;
+  line-height: 1.35;
   padding: 1px 7px;
   border-radius: 999px;
   background: var(--background-modifier-hover);
@@ -546,6 +747,7 @@
 .minutiae-tracker-priority {
   font-size: 10.5px;
   font-weight: 600;
+  line-height: 1.35;
   padding: 1px 6px;
   border-radius: 4px;
 }
@@ -576,6 +778,7 @@
   background: var(--background-secondary);
   color: var(--text-muted);
   font-size: 11px;
+  line-height: 1.35;
   padding: 1px 6px;
   border-radius: 4px;
   cursor: pointer;
@@ -592,6 +795,7 @@
   align-items: center;
   gap: 5px;
   font-size: 11px;
+  line-height: 1.35;
   padding: 1px 7px;
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--label-color, #6366f1) 35%, transparent);
@@ -659,9 +863,10 @@
 .minutiae-tracker-column-count {
   font-family: var(--font-monospace);
   font-size: 11px;
+  line-height: 1.3;
   color: var(--text-muted);
   background: var(--background-primary);
-  padding: 0 5px;
+  padding: 1px 6px;
   border-radius: 999px;
 }
 
@@ -935,4 +1140,64 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.minutiae-tracker-view-config {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 55vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.minutiae-tracker-clause-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 7px;
+  background: var(--background-secondary);
+}
+
+.minutiae-tracker-clause-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.minutiae-tracker-toggle-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.minutiae-tracker-choice-chip {
+  appearance: none;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.minutiae-tracker-choice-chip:hover {
+  color: var(--text-normal);
+  border-color: color-mix(
+    in srgb,
+    var(--interactive-accent) 55%,
+    var(--background-modifier-border)
+  );
+}
+
+.minutiae-tracker-choice-chip.is-selected {
+  border-color: var(--interactive-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
+  color: var(--text-accent);
+  font-weight: 600;
 }

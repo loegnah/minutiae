@@ -1,13 +1,17 @@
 import {
+  type FilterClause,
   ISSUE_PRIORITY_META,
   ISSUE_STATUSES,
-  PROJECT_STATUSES,
   type Initiative,
   type Issue,
-  type IssuePriority,
+  type IssueFilterState,
+  type IssueSortField,
   type IssueStatus,
+  PROJECT_STATUSES,
   type Project,
+  type ProjectFilterState,
   type ProjectStatus,
+  type SavedView,
   type TrackerSnapshot,
 } from "./model";
 
@@ -17,26 +21,101 @@ export type TrackerScope =
   | { kind: "initiatives" }
   | { kind: "projects" }
   | { kind: "initiative"; initiativeId: string }
-  | { kind: "project"; projectId: string };
+  | { kind: "project"; projectId: string }
+  | { kind: "view"; viewId: string };
 
-export type IssueSortField = "manual" | "priority" | "title" | "updated";
+export type { IssueFilterState, IssueSortField, ProjectFilterState };
 
-export interface IssueFilters {
-  search: string;
-  statuses: IssueStatus[];
-  priorities: IssuePriority[];
-  labels: string[];
-  projectId: string | "unassigned" | null;
-}
-
-export function createEmptyFilters(): IssueFilters {
+export function createEmptyIssueFilters(): IssueFilterState {
   return {
     search: "",
-    statuses: [],
-    priorities: [],
-    labels: [],
-    projectId: null,
+    status: null,
+    priority: null,
+    labels: null,
+    project: null,
+    initiative: null,
   };
+}
+
+export function createEmptyProjectFilters(): ProjectFilterState {
+  return {
+    search: "",
+    status: null,
+    initiative: null,
+  };
+}
+
+export function cloneIssueFilters(filters?: IssueFilterState): IssueFilterState {
+  if (!filters) return createEmptyIssueFilters();
+  return {
+    search: filters.search ?? "",
+    status: filters.status
+      ? { operator: filters.status.operator, values: [...filters.status.values] }
+      : null,
+    priority: filters.priority
+      ? { operator: filters.priority.operator, values: [...filters.priority.values] }
+      : null,
+    labels: filters.labels
+      ? { operator: filters.labels.operator, values: [...filters.labels.values] }
+      : null,
+    project: filters.project
+      ? { operator: filters.project.operator, values: [...filters.project.values] }
+      : null,
+    initiative: filters.initiative
+      ? { operator: filters.initiative.operator, values: [...filters.initiative.values] }
+      : null,
+  };
+}
+
+export function cloneProjectFilters(filters?: ProjectFilterState): ProjectFilterState {
+  if (!filters) return createEmptyProjectFilters();
+  return {
+    search: filters.search ?? "",
+    status: filters.status
+      ? { operator: filters.status.operator, values: [...filters.status.values] }
+      : null,
+    initiative: filters.initiative
+      ? { operator: filters.initiative.operator, values: [...filters.initiative.values] }
+      : null,
+  };
+}
+
+export function hasActiveIssueFilters(filters: IssueFilterState): boolean {
+  return (
+    filters.search.trim().length > 0 ||
+    (filters.status !== null && filters.status.values.length > 0) ||
+    (filters.priority !== null && filters.priority.values.length > 0) ||
+    (filters.labels !== null && filters.labels.values.length > 0) ||
+    (filters.project !== null && filters.project.values.length > 0) ||
+    (filters.initiative !== null && filters.initiative.values.length > 0)
+  );
+}
+
+export function hasActiveProjectFilters(filters: ProjectFilterState): boolean {
+  return (
+    filters.search.trim().length > 0 ||
+    (filters.status !== null && filters.status.values.length > 0) ||
+    (filters.initiative !== null && filters.initiative.values.length > 0)
+  );
+}
+
+function matchesSingleValueClause<T extends string>(
+  actual: T,
+  clause: FilterClause<T> | null,
+): boolean {
+  if (!clause || clause.values.length === 0) return true;
+  const matched = clause.values.includes(actual);
+  return clause.operator === "is" ? matched : !matched;
+}
+
+function matchesMultiValueClause(
+  actualValues: readonly string[],
+  clause: FilterClause<string> | null,
+): boolean {
+  if (!clause || clause.values.length === 0) return true;
+  const wanted = new Set(clause.values.map((v) => v.toLowerCase()));
+  const matched = actualValues.some((val) => wanted.has(val.toLowerCase()));
+  return clause.operator === "is" ? matched : !matched;
 }
 
 export interface ProjectStats {
@@ -116,7 +195,12 @@ export function getProjectsForInitiative(
 }
 
 export function getIssuesInScope(snapshot: TrackerSnapshot, scope: TrackerScope): Issue[] {
-  if (scope.kind === "all" || scope.kind === "initiatives" || scope.kind === "projects") {
+  if (
+    scope.kind === "all" ||
+    scope.kind === "initiatives" ||
+    scope.kind === "projects" ||
+    scope.kind === "view"
+  ) {
     return [...snapshot.issues];
   }
 
@@ -144,35 +228,34 @@ export function getIssuesInScope(snapshot: TrackerSnapshot, scope: TrackerScope)
 export function filterIssues(
   issues: readonly Issue[],
   projects: readonly Project[],
-  filters: IssueFilters,
+  filters: IssueFilterState,
+  initiatives: readonly Initiative[] = [],
 ): Issue[] {
   const search = filters.search.trim().toLowerCase();
-  const statusSet = filters.statuses.length > 0 ? new Set(filters.statuses) : null;
-  const prioritySet = filters.priorities.length > 0 ? new Set(filters.priorities) : null;
-  const requiredLabels = filters.labels.map((label) => label.toLowerCase());
 
   return issues.filter((issue) => {
-    if (statusSet && !statusSet.has(issue.status)) return false;
-    if (prioritySet && !prioritySet.has(issue.priority)) return false;
+    if (!matchesSingleValueClause(issue.status, filters.status)) return false;
+    if (!matchesSingleValueClause(issue.priority, filters.priority)) return false;
+    if (!matchesMultiValueClause(issue.labels, filters.labels)) return false;
 
-    if (requiredLabels.length > 0) {
-      const issueLabelSet = new Set(issue.labels.map((label) => label.toLowerCase()));
-      for (const label of requiredLabels) {
-        if (!issueLabelSet.has(label)) return false;
-      }
+    const resolvedProject = resolveProjectForIssue(issue, projects);
+    if (filters.project && filters.project.values.length > 0) {
+      const actualProjectKey = resolvedProject ? resolvedProject.id : "unassigned";
+      if (!matchesSingleValueClause(actualProjectKey, filters.project)) return false;
     }
 
-    if (filters.projectId !== null) {
-      const resolved = resolveProjectForIssue(issue, projects);
-      if (filters.projectId === "unassigned") {
-        if (resolved !== null) return false;
-      } else if (resolved?.id !== filters.projectId) {
-        return false;
-      }
+    if (filters.initiative && filters.initiative.values.length > 0) {
+      const resolvedInitiative = resolvedProject
+        ? resolveInitiativeForProject(resolvedProject, initiatives)
+        : null;
+      const actualInitKey = resolvedInitiative ? resolvedInitiative.id : "unassigned";
+      if (!matchesSingleValueClause(actualInitKey, filters.initiative)) return false;
     }
 
     if (search) {
-      const resolvedProject = resolveProjectForIssue(issue, projects);
+      const resolvedInitiative = resolvedProject
+        ? resolveInitiativeForProject(resolvedProject, initiatives)
+        : null;
       const haystack = [
         issue.id,
         issue.title,
@@ -181,6 +264,8 @@ export function filterIssues(
         ...issue.labels,
         resolvedProject?.id ?? "",
         resolvedProject?.title ?? "",
+        resolvedInitiative?.id ?? "",
+        resolvedInitiative?.title ?? "",
       ]
         .join(" ")
         .toLowerCase();
@@ -189,6 +274,69 @@ export function filterIssues(
 
     return true;
   });
+}
+
+export function filterProjects(
+  projects: readonly Project[],
+  initiatives: readonly Initiative[],
+  filters: ProjectFilterState,
+): Project[] {
+  const search = filters.search.trim().toLowerCase();
+
+  return projects.filter((project) => {
+    if (!matchesSingleValueClause(project.status, filters.status)) return false;
+
+    const parent = resolveInitiativeForProject(project, initiatives);
+    if (filters.initiative && filters.initiative.values.length > 0) {
+      const actualInitKey = parent ? parent.id : "unassigned";
+      if (!matchesSingleValueClause(actualInitKey, filters.initiative)) return false;
+    }
+
+    if (search) {
+      const haystack = [
+        project.id,
+        project.title,
+        project.status,
+        project.description,
+        parent?.id ?? "",
+        parent?.title ?? "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (!haystack.includes(search)) return false;
+    }
+
+    return true;
+  });
+}
+
+export function getVisibleIssueStatuses(hiddenStatuses: readonly string[]): IssueStatus[] {
+  const hidden = new Set(hiddenStatuses);
+  return ISSUE_STATUSES.filter((status) => !hidden.has(status));
+}
+
+export function getVisibleProjectStatuses(hiddenStatuses: readonly string[]): ProjectStatus[] {
+  const hidden = new Set(hiddenStatuses);
+  return PROJECT_STATUSES.filter((status) => !hidden.has(status));
+}
+
+export function evaluateSavedViewCount(snapshot: TrackerSnapshot, view: SavedView): number {
+  const hidden = new Set(view.hiddenStatuses);
+  if (view.target === "projects") {
+    const filtered = filterProjects(
+      snapshot.projects,
+      snapshot.initiatives,
+      view.projectFilters ?? createEmptyProjectFilters(),
+    );
+    return filtered.filter((project) => !hidden.has(project.status)).length;
+  }
+  const filtered = filterIssues(
+    snapshot.issues,
+    snapshot.projects,
+    view.issueFilters ?? createEmptyIssueFilters(),
+    snapshot.initiatives,
+  );
+  return filtered.filter((issue) => !hidden.has(issue.status)).length;
 }
 
 export function compareOrderedManual(a: OrderedEntityLike, b: OrderedEntityLike): number {

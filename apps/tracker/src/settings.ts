@@ -1,7 +1,14 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
 
 import type MinutiaeTrackerPlugin from "./main";
-import { VIEW_MODES, type ViewMode, normalizePrefix } from "./model";
+import {
+  type IssueStatus,
+  type ProjectStatus,
+  type SavedView,
+  VIEW_MODES,
+  type ViewMode,
+  normalizePrefix,
+} from "./model";
 import { normalizeVaultPath } from "./store";
 
 export interface TrackerSettings {
@@ -9,6 +16,9 @@ export interface TrackerSettings {
   issuePrefix: string;
   defaultViewMode: ViewMode;
   labelColors: Record<string, string>;
+  hiddenIssueStatuses: IssueStatus[];
+  hiddenProjectStatuses: ProjectStatus[];
+  views: SavedView[];
 }
 
 export const DEFAULT_SETTINGS: TrackerSettings = {
@@ -16,6 +26,9 @@ export const DEFAULT_SETTINGS: TrackerSettings = {
   issuePrefix: "ISS",
   defaultViewMode: "kanban",
   labelColors: {},
+  hiddenIssueStatuses: [],
+  hiddenProjectStatuses: [],
+  views: [],
 };
 
 export function parseLabelColorsText(input: string): Record<string, string> {

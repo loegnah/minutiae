@@ -1,4 +1,6 @@
 import {
+  type FilterClause,
+  type FilterOperator,
   INITIATIVE_STATUS_LABELS,
   ISSUE_PRIORITIES,
   ISSUE_PRIORITY_META,
@@ -6,29 +8,39 @@ import {
   ISSUE_STATUS_META,
   type Initiative,
   type Issue,
+  type IssueFilterState,
   type IssuePriority,
+  type IssueSortField,
   type IssueStatus,
   PROJECT_STATUSES,
   PROJECT_STATUS_META,
   type Project,
+  type ProjectFilterState,
   type ProjectStatus,
+  type SavedView,
   type TrackerSnapshot,
   type ViewMode,
   getLabelColor,
 } from "./model";
 import {
-  type IssueFilters,
-  type IssueSortField,
   type TrackerScope,
+  cloneIssueFilters,
+  cloneProjectFilters,
   collectAllLabels,
-  createEmptyFilters,
+  createEmptyIssueFilters,
+  createEmptyProjectFilters,
   filterIssues,
+  filterProjects,
   getInitiativeStats,
   getIssuesInScope,
   getProjectStats,
   getProjectsForInitiative,
+  getVisibleIssueStatuses,
+  getVisibleProjectStatuses,
   groupIssuesByStatus,
   groupProjectsByStatus,
+  hasActiveIssueFilters,
+  hasActiveProjectFilters,
   resolveInitiativeForProject,
   resolveProjectForIssue,
   sortIssues,
@@ -42,6 +54,9 @@ export interface TrackerWorkspaceActions {
   onEditProject(project: Project): void;
   onCreateIssue(defaults: { status?: IssueStatus; projectId?: string | null }): void;
   onEditIssue(issue: Issue): void;
+  onSaveAsView?(draft: Partial<Omit<SavedView, "id">>): void;
+  onEditView?(view: SavedView): void;
+  onUpdateView?(view: SavedView): void;
   onContextMenuInitiative?(initiative: Initiative, event: MouseEvent): void;
   onContextMenuProject?(project: Project, event: MouseEvent): void;
   onContextMenuIssue?(issue: Issue, event: MouseEvent): void;
@@ -53,6 +68,14 @@ export interface TrackerWorkspaceOptions {
   actions: TrackerWorkspaceActions;
   defaultViewMode: ViewMode;
   getLabelColors: () => Record<string, string>;
+  getScope?: () => TrackerScope;
+  onScopeChange?: (scope: TrackerScope) => void;
+  subscribeScope?: (listener: () => void) => () => void;
+  getViews?: () => readonly SavedView[];
+  getHiddenIssueStatuses?: () => readonly IssueStatus[];
+  onHiddenIssueStatusesChange?: (statuses: IssueStatus[]) => void;
+  getHiddenProjectStatuses?: () => readonly ProjectStatus[];
+  onHiddenProjectStatusesChange?: (statuses: ProjectStatus[]) => void;
   onError?: (error: unknown) => void;
   doc?: Document;
 }
@@ -67,9 +90,18 @@ interface DraggingItem {
   id: string;
 }
 
-interface ProjectFilters {
-  search: string;
-  initiativeId: string | "unassigned" | null;
+type IssueFilterField = "status" | "priority" | "labels" | "project" | "initiative";
+type ProjectFilterField = "status" | "initiative";
+
+type OpenPopover =
+  | { kind: "display" }
+  | { kind: "filter"; activeField: string | null; pendingOp?: FilterOperator }
+  | null;
+
+interface FilterFieldOption {
+  value: string;
+  label: string;
+  tone?: string;
 }
 
 export class TrackerWorkspace {
@@ -78,20 +110,34 @@ export class TrackerWorkspace {
   private readonly store: TrackerStore;
   private readonly actions: TrackerWorkspaceActions;
   private readonly getLabelColors: () => Record<string, string>;
+  private readonly externalGetScope?: () => TrackerScope;
+  private readonly externalOnScopeChange?: (scope: TrackerScope) => void;
+  private readonly externalSubscribeScope?: (listener: () => void) => () => void;
+  private readonly externalGetViews?: () => readonly SavedView[];
+  private readonly externalGetHiddenIssueStatuses?: () => readonly IssueStatus[];
+  private readonly externalOnHiddenIssueStatusesChange?: (statuses: IssueStatus[]) => void;
+  private readonly externalGetHiddenProjectStatuses?: () => readonly ProjectStatus[];
+  private readonly externalOnHiddenProjectStatusesChange?: (statuses: ProjectStatus[]) => void;
   private readonly onError: (error: unknown) => void;
 
-  private scope: TrackerScope = { kind: "all" };
+  private internalScope: TrackerScope = { kind: "all" };
+  private lastRenderedScopeKey = "all";
   private viewMode: ViewMode;
   private sortField: IssueSortField = "manual";
-  private filters: IssueFilters = createEmptyFilters();
-  private projectFilters: ProjectFilters = { search: "", initiativeId: null };
+  private issueFilters: IssueFilterState = createEmptyIssueFilters();
+  private projectFilters: ProjectFilterState = createEmptyProjectFilters();
+  private internalHiddenIssueStatuses: IssueStatus[] = [];
+  private internalHiddenProjectStatuses: ProjectStatus[] = [];
+  private openPopover: OpenPopover = null;
 
   private draggingItem: DraggingItem | null = null;
   private dropIndicator: DropIndicator | null = null;
   private unsubscribe: (() => void) | null = null;
+  private unsubscribeScope: (() => void) | null = null;
+  private outsideClickHandler: ((event: MouseEvent) => void) | null = null;
+  private escapeKeyHandler: ((event: KeyboardEvent) => void) | null = null;
 
   private rootEl!: HTMLElement;
-  private sidebarEl!: HTMLElement;
   private headerEl!: HTMLElement;
   private toolbarEl!: HTMLElement;
   private bodyEl!: HTMLElement;
@@ -103,7 +149,173 @@ export class TrackerWorkspace {
     this.actions = options.actions;
     this.viewMode = options.defaultViewMode;
     this.getLabelColors = options.getLabelColors;
+    this.externalGetScope = options.getScope;
+    this.externalOnScopeChange = options.onScopeChange;
+    this.externalSubscribeScope = options.subscribeScope;
+    this.externalGetViews = options.getViews;
+    this.externalGetHiddenIssueStatuses = options.getHiddenIssueStatuses;
+    this.externalOnHiddenIssueStatusesChange = options.onHiddenIssueStatusesChange;
+    this.externalGetHiddenProjectStatuses = options.getHiddenProjectStatuses;
+    this.externalOnHiddenProjectStatusesChange = options.onHiddenProjectStatusesChange;
     this.onError = options.onError ?? (() => {});
+  }
+
+  private get scope(): TrackerScope {
+    return this.externalGetScope ? this.externalGetScope() : this.internalScope;
+  }
+
+  private writeScope(scope: TrackerScope): void {
+    this.internalScope = scope;
+    if (this.externalOnScopeChange) {
+      this.externalOnScopeChange(scope);
+    }
+  }
+
+  private scopeKey(scope: TrackerScope): string {
+    if (scope.kind === "initiative") return `initiative:${scope.initiativeId}`;
+    if (scope.kind === "project") return `project:${scope.projectId}`;
+    if (scope.kind === "view") return `view:${scope.viewId}`;
+    return scope.kind;
+  }
+
+  private getViews(): readonly SavedView[] {
+    return this.externalGetViews ? this.externalGetViews() : [];
+  }
+
+  private getActiveSavedView(): SavedView | null {
+    const scope = this.scope;
+    if (scope.kind !== "view") return null;
+    return this.getViews().find((view) => view.id === scope.viewId) ?? null;
+  }
+
+  private getActiveBoardKind(): "issues" | "projects" | "initiatives" {
+    const scope = this.scope;
+    if (scope.kind === "initiatives") return "initiatives";
+    if (scope.kind === "projects") return "projects";
+    if (scope.kind === "view") {
+      return this.getActiveSavedView()?.target === "projects" ? "projects" : "issues";
+    }
+    return "issues";
+  }
+
+  private getEffectiveViewMode(): ViewMode {
+    const activeView = this.getActiveSavedView();
+    return activeView ? activeView.viewMode : this.viewMode;
+  }
+
+  private getEffectiveSortField(): IssueSortField {
+    const activeView = this.getActiveSavedView();
+    return activeView ? activeView.sortField : this.sortField;
+  }
+
+  private getEffectiveHiddenStatuses(boardKind: "issues" | "projects"): string[] {
+    const activeView = this.getActiveSavedView();
+    if (activeView) return [...activeView.hiddenStatuses];
+    if (boardKind === "projects") {
+      return this.externalGetHiddenProjectStatuses
+        ? [...this.externalGetHiddenProjectStatuses()]
+        : [...this.internalHiddenProjectStatuses];
+    }
+    return this.externalGetHiddenIssueStatuses
+      ? [...this.externalGetHiddenIssueStatuses()]
+      : [...this.internalHiddenIssueStatuses];
+  }
+
+  private setEffectiveHiddenStatuses(boardKind: "issues" | "projects", statuses: string[]): void {
+    const activeView = this.getActiveSavedView();
+    if (activeView) {
+      this.updateActiveSavedView({ ...activeView, hiddenStatuses: statuses }, "all");
+      return;
+    }
+    if (boardKind === "projects") {
+      const next = statuses as ProjectStatus[];
+      this.internalHiddenProjectStatuses = next;
+      if (this.externalOnHiddenProjectStatusesChange) {
+        this.externalOnHiddenProjectStatusesChange(next);
+      } else {
+        this.render();
+      }
+      return;
+    }
+    const next = statuses as IssueStatus[];
+    this.internalHiddenIssueStatuses = next;
+    if (this.externalOnHiddenIssueStatusesChange) {
+      this.externalOnHiddenIssueStatusesChange(next);
+    } else {
+      this.render();
+    }
+  }
+
+  private toggleStatusVisibility(boardKind: "issues" | "projects", status: string): void {
+    const current = new Set(this.getEffectiveHiddenStatuses(boardKind));
+    if (current.has(status)) current.delete(status);
+    else current.add(status);
+    const ordered = (boardKind === "projects" ? PROJECT_STATUSES : ISSUE_STATUSES).filter((s) =>
+      current.has(s),
+    );
+    this.setEffectiveHiddenStatuses(boardKind, ordered);
+  }
+
+  private getEffectiveIssueFilters(): IssueFilterState {
+    const activeView = this.getActiveSavedView();
+    if (activeView && activeView.target === "issues") {
+      return cloneIssueFilters(activeView.issueFilters);
+    }
+    return this.issueFilters;
+  }
+
+  private updateEffectiveIssueFilters(next: IssueFilterState, rerenderToolbar = true): void {
+    const activeView = this.getActiveSavedView();
+    if (activeView && activeView.target === "issues") {
+      this.updateActiveSavedView(
+        { ...activeView, issueFilters: cloneIssueFilters(next) },
+        rerenderToolbar ? "toolbar-and-body" : "body-only",
+      );
+      return;
+    }
+    this.issueFilters = next;
+    const snapshot = this.store.getSnapshot();
+    if (rerenderToolbar) this.renderToolbar(snapshot);
+    this.renderBody(snapshot);
+  }
+
+  private getEffectiveProjectFilters(): ProjectFilterState {
+    const activeView = this.getActiveSavedView();
+    if (activeView && activeView.target === "projects") {
+      return cloneProjectFilters(activeView.projectFilters);
+    }
+    return this.projectFilters;
+  }
+
+  private updateEffectiveProjectFilters(next: ProjectFilterState, rerenderToolbar = true): void {
+    const activeView = this.getActiveSavedView();
+    if (activeView && activeView.target === "projects") {
+      this.updateActiveSavedView(
+        { ...activeView, projectFilters: cloneProjectFilters(next) },
+        rerenderToolbar ? "toolbar-and-body" : "body-only",
+      );
+      return;
+    }
+    this.projectFilters = next;
+    const snapshot = this.store.getSnapshot();
+    if (rerenderToolbar) this.renderToolbar(snapshot);
+    this.renderBody(snapshot);
+  }
+
+  private updateActiveSavedView(
+    updated: SavedView,
+    rerender: "all" | "toolbar-and-body" | "body-only" = "all",
+  ): void {
+    this.actions.onUpdateView?.(updated);
+    const snapshot = this.store.getSnapshot();
+    if (rerender === "all") {
+      this.render();
+    } else if (rerender === "toolbar-and-body") {
+      this.renderToolbar(snapshot);
+      this.renderBody(snapshot);
+    } else {
+      this.renderBody(snapshot);
+    }
   }
 
   private runAsync(task: () => Promise<unknown>): void {
@@ -113,7 +325,6 @@ export class TrackerWorkspace {
   mount(): void {
     this.container.innerHTML = "";
     this.rootEl = this.el("div", "minutiae-tracker-root");
-    this.sidebarEl = this.el("aside", "minutiae-tracker-sidebar");
     const mainEl = this.el("div", "minutiae-tracker-main");
     this.headerEl = this.el("header", "minutiae-tracker-header");
     this.toolbarEl = this.el("div", "minutiae-tracker-toolbar");
@@ -122,18 +333,57 @@ export class TrackerWorkspace {
     mainEl.appendChild(this.headerEl);
     mainEl.appendChild(this.toolbarEl);
     mainEl.appendChild(this.bodyEl);
-    this.rootEl.appendChild(this.sidebarEl);
     this.rootEl.appendChild(mainEl);
     this.container.appendChild(this.rootEl);
 
+    this.outsideClickHandler = (event: MouseEvent) => {
+      if (!this.openPopover) return;
+      const target = event.target as Node | null;
+      const openWrap = this.rootEl.querySelector(".minutiae-tracker-popover-anchor.is-open");
+      if (target && openWrap && openWrap.contains(target)) return;
+      this.closePopover();
+    };
+    this.escapeKeyHandler = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && this.openPopover) {
+        this.closePopover();
+      }
+    };
+    if (typeof this.doc.addEventListener === "function") {
+      this.doc.addEventListener("click", this.outsideClickHandler);
+      this.doc.addEventListener("keydown", this.escapeKeyHandler);
+    }
+
     this.unsubscribe = this.store.subscribe(() => this.render());
+    this.unsubscribeScope = this.externalSubscribeScope
+      ? this.externalSubscribeScope(() => {
+          this.openPopover = null;
+          this.render();
+        })
+      : null;
     this.render();
   }
 
   destroy(): void {
     this.unsubscribe?.();
     this.unsubscribe = null;
+    this.unsubscribeScope?.();
+    this.unsubscribeScope = null;
+    if (typeof this.doc.removeEventListener === "function") {
+      if (this.outsideClickHandler) this.doc.removeEventListener("click", this.outsideClickHandler);
+      if (this.escapeKeyHandler) this.doc.removeEventListener("keydown", this.escapeKeyHandler);
+    }
+    this.outsideClickHandler = null;
+    this.escapeKeyHandler = null;
+    this.openPopover = null;
     this.container.innerHTML = "";
+  }
+
+  private closePopover(): void {
+    if (!this.openPopover) return;
+    this.openPopover = null;
+    const snapshot = this.store.getSnapshot();
+    this.renderHeader(snapshot);
+    this.renderToolbar(snapshot);
   }
 
   getScope(): TrackerScope {
@@ -141,18 +391,26 @@ export class TrackerWorkspace {
   }
 
   getViewMode(): ViewMode {
-    return this.viewMode;
+    return this.getEffectiveViewMode();
   }
 
   setScope(scope: TrackerScope): void {
-    this.scope = scope;
+    this.openPopover = null;
     if (scope.kind !== "all") {
-      this.filters.projectId = null;
+      this.issueFilters.project = null;
     }
-    this.render();
+    this.writeScope(scope);
+    if (!this.externalSubscribeScope) {
+      this.render();
+    }
   }
 
   setViewMode(mode: ViewMode): void {
+    const activeView = this.getActiveSavedView();
+    if (activeView) {
+      this.updateActiveSavedView({ ...activeView, viewMode: mode });
+      return;
+    }
     this.viewMode = mode;
     this.render();
   }
@@ -160,7 +418,6 @@ export class TrackerWorkspace {
   render(): void {
     const snapshot = this.store.getSnapshot();
     this.reconcileState(snapshot);
-    this.renderSidebar(snapshot);
     this.renderHeader(snapshot);
     this.renderToolbar(snapshot);
     this.renderBody(snapshot);
@@ -172,35 +429,52 @@ export class TrackerWorkspace {
       scope.kind === "initiative" &&
       !snapshot.initiatives.some((item) => item.id === scope.initiativeId)
     ) {
-      this.scope = { kind: "initiatives" };
+      this.writeScope({ kind: "initiatives" });
     } else if (
       scope.kind === "project" &&
       !snapshot.projects.some((item) => item.id === scope.projectId)
     ) {
-      this.scope = { kind: "projects" };
+      this.writeScope({ kind: "projects" });
+    } else if (scope.kind === "view" && !this.getViews().some((view) => view.id === scope.viewId)) {
+      this.writeScope({ kind: "all" });
     }
 
-    if (this.filters.labels.length > 0) {
+    if (this.issueFilters.labels) {
       const knownLabels = new Set(collectAllLabels(snapshot.issues).map((l) => l.toLowerCase()));
-      this.filters.labels = this.filters.labels.filter((label) =>
+      const kept = this.issueFilters.labels.values.filter((label) =>
         knownLabels.has(label.toLowerCase()),
       );
+      this.issueFilters.labels =
+        kept.length > 0 ? { operator: this.issueFilters.labels.operator, values: kept } : null;
     }
 
-    if (
-      this.filters.projectId !== null &&
-      this.filters.projectId !== "unassigned" &&
-      !snapshot.projects.some((project) => project.id === this.filters.projectId)
-    ) {
-      this.filters.projectId = null;
+    if (this.issueFilters.project) {
+      const knownProjects = new Set(snapshot.projects.map((p) => p.id));
+      const kept = this.issueFilters.project.values.filter(
+        (id) => id === "unassigned" || knownProjects.has(id),
+      );
+      this.issueFilters.project =
+        kept.length > 0 ? { operator: this.issueFilters.project.operator, values: kept } : null;
     }
 
-    if (
-      this.projectFilters.initiativeId !== null &&
-      this.projectFilters.initiativeId !== "unassigned" &&
-      !snapshot.initiatives.some((initiative) => initiative.id === this.projectFilters.initiativeId)
-    ) {
-      this.projectFilters.initiativeId = null;
+    if (this.issueFilters.initiative) {
+      const knownInitiatives = new Set(snapshot.initiatives.map((i) => i.id));
+      const kept = this.issueFilters.initiative.values.filter(
+        (id) => id === "unassigned" || knownInitiatives.has(id),
+      );
+      this.issueFilters.initiative =
+        kept.length > 0 ? { operator: this.issueFilters.initiative.operator, values: kept } : null;
+    }
+
+    if (this.projectFilters.initiative) {
+      const knownInitiatives = new Set(snapshot.initiatives.map((i) => i.id));
+      const kept = this.projectFilters.initiative.values.filter(
+        (id) => id === "unassigned" || knownInitiatives.has(id),
+      );
+      this.projectFilters.initiative =
+        kept.length > 0
+          ? { operator: this.projectFilters.initiative.operator, values: kept }
+          : null;
     }
   }
 
@@ -215,26 +489,6 @@ export class TrackerWorkspace {
     return node;
   }
 
-  private hasActiveFilters(): boolean {
-    return (
-      this.filters.search.trim().length > 0 ||
-      this.filters.statuses.length > 0 ||
-      this.filters.priorities.length > 0 ||
-      this.filters.labels.length > 0 ||
-      this.filters.projectId !== null
-    );
-  }
-
-  private hasActiveProjectFilters(): boolean {
-    return (
-      this.projectFilters.search.trim().length > 0 || this.projectFilters.initiativeId !== null
-    );
-  }
-
-  private supportsViewToggle(): boolean {
-    return this.isIssueBoardVisible() || this.scope.kind === "projects";
-  }
-
   private bindContextMenu(el: HTMLElement, handler?: (event: MouseEvent) => void): void {
     if (!handler) return;
     el.addEventListener("contextmenu", (event) => {
@@ -242,142 +496,6 @@ export class TrackerWorkspace {
       event.stopPropagation();
       handler(event);
     });
-  }
-
-  private isIssueBoardVisible(): boolean {
-    return (
-      this.scope.kind === "all" ||
-      this.scope.kind === "inbox" ||
-      this.scope.kind === "initiative" ||
-      this.scope.kind === "project"
-    );
-  }
-
-  private renderSidebar(snapshot: TrackerSnapshot): void {
-    const prevScrollTop = this.sidebarEl.scrollTop;
-    this.sidebarEl.innerHTML = "";
-
-    const brand = this.el("div", "minutiae-tracker-sidebar-brand");
-    brand.appendChild(this.el("span", "minutiae-tracker-brand-title", "Tracker"));
-    const quickNew = this.el("button", "minutiae-tracker-icon-btn", "+");
-    quickNew.type = "button";
-    quickNew.title = "New issue";
-    quickNew.setAttribute("aria-label", "New issue");
-    quickNew.addEventListener("click", () =>
-      this.actions.onCreateIssue({
-        projectId: this.scope.kind === "project" ? this.scope.projectId : null,
-      }),
-    );
-    brand.appendChild(quickNew);
-    this.sidebarEl.appendChild(brand);
-
-    const primaryList = this.el("div", "minutiae-tracker-nav-group");
-    primaryList.appendChild(
-      this.createNavItem("All Issues", snapshot.issues.length, this.scope.kind === "all", () =>
-        this.setScope({ kind: "all" }),
-      ),
-    );
-    const inboxCount = getIssuesInScope(snapshot, { kind: "inbox" }).length;
-    primaryList.appendChild(
-      this.createNavItem("Inbox", inboxCount, this.scope.kind === "inbox", () =>
-        this.setScope({ kind: "inbox" }),
-      ),
-    );
-    this.sidebarEl.appendChild(primaryList);
-
-    const initSection = this.el("div", "minutiae-tracker-nav-section");
-    const initHeader = this.el("div", "minutiae-tracker-nav-section-header");
-    const initOverviewBtn = this.el(
-      "button",
-      `minutiae-tracker-nav-section-title${this.scope.kind === "initiatives" ? " is-active" : ""}`,
-      "Initiatives",
-    );
-    initOverviewBtn.type = "button";
-    initOverviewBtn.addEventListener("click", () => this.setScope({ kind: "initiatives" }));
-    initHeader.appendChild(initOverviewBtn);
-    const addInitBtn = this.el("button", "minutiae-tracker-icon-btn", "+");
-    addInitBtn.type = "button";
-    addInitBtn.title = "New initiative";
-    addInitBtn.addEventListener("click", () => this.actions.onCreateInitiative());
-    initHeader.appendChild(addInitBtn);
-    initSection.appendChild(initHeader);
-
-    if (snapshot.initiatives.length === 0) {
-      initSection.appendChild(this.el("div", "minutiae-tracker-nav-empty", "No initiatives yet"));
-    } else {
-      for (const initiative of snapshot.initiatives) {
-        const stats = getInitiativeStats(initiative, snapshot);
-        const active =
-          this.scope.kind === "initiative" && this.scope.initiativeId === initiative.id;
-        const item = this.createNavItem(initiative.title, stats.totalIssues, active, () =>
-          this.setScope({ kind: "initiative", initiativeId: initiative.id }),
-        );
-        this.bindContextMenu(
-          item,
-          this.actions.onContextMenuInitiative
-            ? (event) => this.actions.onContextMenuInitiative?.(initiative, event)
-            : undefined,
-        );
-        initSection.appendChild(item);
-      }
-    }
-    this.sidebarEl.appendChild(initSection);
-
-    const projectSection = this.el("div", "minutiae-tracker-nav-section");
-    const projectHeader = this.el("div", "minutiae-tracker-nav-section-header");
-    const projectOverviewBtn = this.el(
-      "button",
-      `minutiae-tracker-nav-section-title${this.scope.kind === "projects" ? " is-active" : ""}`,
-      "Projects",
-    );
-    projectOverviewBtn.type = "button";
-    projectOverviewBtn.addEventListener("click", () => this.setScope({ kind: "projects" }));
-    projectHeader.appendChild(projectOverviewBtn);
-    const addProjectBtn = this.el("button", "minutiae-tracker-icon-btn", "+");
-    addProjectBtn.type = "button";
-    addProjectBtn.title = "New project";
-    addProjectBtn.addEventListener("click", () =>
-      this.actions.onCreateProject({
-        initiativeId: this.scope.kind === "initiative" ? this.scope.initiativeId : null,
-      }),
-    );
-    projectHeader.appendChild(addProjectBtn);
-    projectSection.appendChild(projectHeader);
-
-    if (snapshot.projects.length === 0) {
-      projectSection.appendChild(this.el("div", "minutiae-tracker-nav-empty", "No projects yet"));
-    } else {
-      for (const project of snapshot.projects) {
-        const stats = getProjectStats(project, snapshot);
-        const active = this.scope.kind === "project" && this.scope.projectId === project.id;
-        const item = this.createNavItem(project.title, stats.total, active, () =>
-          this.setScope({ kind: "project", projectId: project.id }),
-        );
-        this.bindContextMenu(
-          item,
-          this.actions.onContextMenuProject
-            ? (event) => this.actions.onContextMenuProject?.(project, event)
-            : undefined,
-        );
-        projectSection.appendChild(item);
-      }
-    }
-    this.sidebarEl.appendChild(projectSection);
-    this.sidebarEl.scrollTop = prevScrollTop;
-  }
-
-  private createNavItem(
-    label: string,
-    count: number,
-    active: boolean,
-    onClick: () => void,
-  ): HTMLElement {
-    const btn = this.el("button", `minutiae-tracker-nav-item${active ? " is-active" : ""}`);
-    btn.type = "button";
-    btn.appendChild(this.el("span", "minutiae-tracker-nav-item-label", label));
-    btn.appendChild(this.el("span", "minutiae-tracker-nav-item-count", String(count)));
-    btn.addEventListener("click", onClick);
-    return btn;
   }
 
   private renderHeader(snapshot: TrackerSnapshot): void {
@@ -390,6 +508,8 @@ export class TrackerWorkspace {
     let subtitle = "";
     let activeInitiative: Initiative | null = null;
     let activeProject: Project | null = null;
+    const activeView = this.getActiveSavedView();
+    const boardKind = this.getActiveBoardKind();
 
     if (this.scope.kind === "inbox") {
       title = "Inbox";
@@ -400,6 +520,19 @@ export class TrackerWorkspace {
     } else if (this.scope.kind === "projects") {
       title = "Projects";
       subtitle = `${snapshot.projects.length} projects`;
+    } else if (this.scope.kind === "view" && activeView) {
+      const breadcrumb = this.el("div", "minutiae-tracker-breadcrumb");
+      breadcrumb.appendChild(this.el("span", "minutiae-tracker-crumb-current", "Views"));
+      breadcrumb.appendChild(this.el("span", "minutiae-tracker-crumb-sep", "/"));
+      breadcrumb.appendChild(
+        this.el(
+          "span",
+          "minutiae-tracker-crumb-current",
+          activeView.target === "projects" ? "Projects" : "Issues",
+        ),
+      );
+      left.appendChild(breadcrumb);
+      title = activeView.name;
     } else if (this.scope.kind === "initiative") {
       const targetId = this.scope.initiativeId;
       activeInitiative = snapshot.initiatives.find((item) => item.id === targetId) ?? null;
@@ -449,6 +582,22 @@ export class TrackerWorkspace {
     const titleRow = this.el("div", "minutiae-tracker-title-row");
     titleRow.appendChild(this.el("h2", "minutiae-tracker-title", title));
 
+    if (activeView) {
+      titleRow.appendChild(
+        this.el(
+          "span",
+          "minutiae-tracker-entity-status is-active",
+          activeView.target === "projects" ? "Projects" : "Issues",
+        ),
+      );
+      if (this.actions.onEditView) {
+        const editBtn = this.el("button", "minutiae-tracker-ghost-btn", "Edit");
+        editBtn.type = "button";
+        editBtn.addEventListener("click", () => this.actions.onEditView?.(activeView));
+        titleRow.appendChild(editBtn);
+      }
+    }
+
     if (activeInitiative) {
       const ini = activeInitiative;
       titleRow.appendChild(
@@ -462,13 +611,6 @@ export class TrackerWorkspace {
       editBtn.type = "button";
       editBtn.addEventListener("click", () => this.actions.onEditInitiative(ini));
       titleRow.appendChild(editBtn);
-
-      const noteBtn = this.el("button", "minutiae-tracker-ghost-btn", "Note ↗");
-      noteBtn.type = "button";
-      noteBtn.addEventListener("click", () =>
-        this.runAsync(() => this.store.openEntityNote(ini.filePath, true)),
-      );
-      titleRow.appendChild(noteBtn);
     }
 
     if (activeProject) {
@@ -484,13 +626,6 @@ export class TrackerWorkspace {
       editBtn.type = "button";
       editBtn.addEventListener("click", () => this.actions.onEditProject(prj));
       titleRow.appendChild(editBtn);
-
-      const noteBtn = this.el("button", "minutiae-tracker-ghost-btn", "Note ↗");
-      noteBtn.type = "button";
-      noteBtn.addEventListener("click", () =>
-        this.runAsync(() => this.store.openEntityNote(prj.filePath, true)),
-      );
-      titleRow.appendChild(noteBtn);
     }
 
     left.appendChild(titleRow);
@@ -498,11 +633,14 @@ export class TrackerWorkspace {
       left.appendChild(this.el("div", "minutiae-tracker-subtitle", subtitle));
     }
 
-    if (this.supportsViewToggle()) {
+    if (boardKind !== "initiatives") {
+      right.appendChild(this.createDisplayControl(boardKind));
+
+      const currentMode = this.getEffectiveViewMode();
       const toggle = this.el("div", "minutiae-tracker-view-toggle");
       const kanbanBtn = this.el(
         "button",
-        `minutiae-tracker-toggle-btn${this.viewMode === "kanban" ? " is-active" : ""}`,
+        `minutiae-tracker-toggle-btn${currentMode === "kanban" ? " is-active" : ""}`,
         "Kanban",
       );
       kanbanBtn.type = "button";
@@ -511,7 +649,7 @@ export class TrackerWorkspace {
 
       const listBtn = this.el(
         "button",
-        `minutiae-tracker-toggle-btn${this.viewMode === "list" ? " is-active" : ""}`,
+        `minutiae-tracker-toggle-btn${currentMode === "list" ? " is-active" : ""}`,
         "List",
       );
       listBtn.type = "button";
@@ -523,12 +661,12 @@ export class TrackerWorkspace {
       right.appendChild(toggle);
     }
 
-    if (this.scope.kind === "initiatives") {
+    if (boardKind === "initiatives") {
       const newInitBtn = this.el("button", "minutiae-tracker-primary-btn", "+ New Initiative");
       newInitBtn.type = "button";
       newInitBtn.addEventListener("click", () => this.actions.onCreateInitiative());
       right.appendChild(newInitBtn);
-    } else if (this.scope.kind === "projects") {
+    } else if (boardKind === "projects") {
       const newPrjBtn = this.el("button", "minutiae-tracker-primary-btn", "+ New Project");
       newPrjBtn.type = "button";
       newPrjBtn.addEventListener("click", () => this.actions.onCreateProject({}));
@@ -557,193 +695,600 @@ export class TrackerWorkspace {
     this.headerEl.appendChild(right);
   }
 
+  private createDisplayControl(boardKind: "issues" | "projects"): HTMLElement {
+    const hidden = new Set(this.getEffectiveHiddenStatuses(boardKind));
+    const isOpen = this.openPopover?.kind === "display";
+    const anchor = this.el("div", `minutiae-tracker-popover-anchor${isOpen ? " is-open" : ""}`);
+
+    const hiddenCount = hidden.size;
+    const btnText = hiddenCount > 0 ? `Display · ${hiddenCount} hidden` : "Display";
+    const triggerBtn = this.el(
+      "button",
+      `minutiae-tracker-secondary-btn minutiae-tracker-display-btn${hiddenCount > 0 ? " is-filtered" : ""}`,
+      btnText,
+    );
+    triggerBtn.type = "button";
+    triggerBtn.dataset.control = "display";
+    triggerBtn.setAttribute("aria-expanded", String(isOpen));
+    triggerBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      this.openPopover = isOpen ? null : { kind: "display" };
+      const snapshot = this.store.getSnapshot();
+      this.renderHeader(snapshot);
+      this.renderToolbar(snapshot);
+    });
+    anchor.appendChild(triggerBtn);
+
+    if (isOpen) {
+      const popover = this.el("div", "minutiae-tracker-popover minutiae-tracker-display-popover");
+      popover.addEventListener("click", (event) => event.stopPropagation());
+
+      const head = this.el("div", "minutiae-tracker-popover-header");
+      head.appendChild(this.el("span", "minutiae-tracker-popover-title", "Visible statuses"));
+      if (hiddenCount > 0) {
+        const showAllBtn = this.el("button", "minutiae-tracker-mini-btn", "Show all");
+        showAllBtn.type = "button";
+        showAllBtn.dataset.action = "show-all-statuses";
+        showAllBtn.addEventListener("click", () => {
+          this.setEffectiveHiddenStatuses(boardKind, []);
+        });
+        head.appendChild(showAllBtn);
+      }
+      popover.appendChild(head);
+
+      const list = this.el("div", "minutiae-tracker-popover-list");
+      const items =
+        boardKind === "projects"
+          ? PROJECT_STATUSES.map((s) => ({
+              value: s,
+              label: PROJECT_STATUS_META[s].label,
+              tone: PROJECT_STATUS_META[s].tone,
+            }))
+          : ISSUE_STATUSES.map((s) => ({
+              value: s,
+              label: ISSUE_STATUS_META[s].label,
+              tone: ISSUE_STATUS_META[s].tone,
+            }));
+
+      for (const item of items) {
+        const visible = !hidden.has(item.value);
+        const rowBtn = this.el(
+          "button",
+          `minutiae-tracker-popover-item${visible ? " is-selected" : ""}`,
+        );
+        rowBtn.type = "button";
+        rowBtn.dataset.toggleStatus = item.value;
+
+        const left = this.el("span", "minutiae-tracker-popover-item-left");
+        left.appendChild(this.el("span", `minutiae-tracker-status-dot is-tone-${item.tone}`));
+        left.appendChild(this.el("span", undefined, item.label));
+        rowBtn.appendChild(left);
+        rowBtn.appendChild(this.el("span", "minutiae-tracker-popover-check", visible ? "✓" : ""));
+
+        rowBtn.addEventListener("click", () => {
+          this.toggleStatusVisibility(boardKind, item.value);
+        });
+        list.appendChild(rowBtn);
+      }
+
+      popover.appendChild(list);
+      anchor.appendChild(popover);
+    }
+
+    return anchor;
+  }
+
   private renderToolbar(snapshot: TrackerSnapshot): void {
     this.toolbarEl.innerHTML = "";
-    if (this.scope.kind === "projects") {
-      this.toolbarEl.classList.remove("is-hidden");
-      this.renderProjectToolbar(snapshot);
-      return;
-    }
-    if (!this.isIssueBoardVisible()) {
+    const boardKind = this.getActiveBoardKind();
+    if (boardKind === "initiatives") {
       this.toolbarEl.classList.add("is-hidden");
       return;
     }
     this.toolbarEl.classList.remove("is-hidden");
 
+    const isProjects = boardKind === "projects";
+    const issueFilters = isProjects ? null : this.getEffectiveIssueFilters();
+    const projectFilters = isProjects ? this.getEffectiveProjectFilters() : null;
+
     const searchInput = this.el("input", "minutiae-tracker-search");
     searchInput.type = "search";
-    searchInput.placeholder = "Search issues (ID, title, label)...";
-    searchInput.value = this.filters.search;
+    searchInput.placeholder = isProjects
+      ? "Search projects..."
+      : "Search issues (ID, title, label)...";
+    searchInput.value = isProjects ? projectFilters!.search : issueFilters!.search;
     searchInput.addEventListener("input", () => {
-      this.filters.search = searchInput.value;
-      this.renderBody(this.store.getSnapshot());
-      clearBtn.classList.toggle("is-hidden", !this.hasActiveFilters());
+      if (isProjects) {
+        const next = cloneProjectFilters(this.getEffectiveProjectFilters());
+        next.search = searchInput.value;
+        this.updateEffectiveProjectFilters(next, false);
+      } else {
+        const next = cloneIssueFilters(this.getEffectiveIssueFilters());
+        next.search = searchInput.value;
+        this.updateEffectiveIssueFilters(next, false);
+      }
+      this.syncToolbarActionButtons(clearBtn, saveViewBtn, boardKind);
     });
     this.toolbarEl.appendChild(searchInput);
 
-    const statusSelect = this.el("select", "minutiae-tracker-filter-select");
-    statusSelect.setAttribute("aria-label", "Filter by status");
-    statusSelect.appendChild(this.option("", "All statuses", this.filters.statuses.length === 0));
-    for (const status of ISSUE_STATUSES) {
-      statusSelect.appendChild(
-        this.option(
-          status,
-          ISSUE_STATUS_META[status].label,
-          this.filters.statuses.length === 1 && this.filters.statuses[0] === status,
-        ),
-      );
-    }
-    statusSelect.addEventListener("change", () => {
-      this.filters.statuses = statusSelect.value ? [statusSelect.value as IssueStatus] : [];
-      this.renderBody(this.store.getSnapshot());
-      clearBtn.classList.toggle("is-hidden", !this.hasActiveFilters());
-    });
-    this.toolbarEl.appendChild(statusSelect);
+    this.toolbarEl.appendChild(this.createFilterControl(snapshot, boardKind));
 
-    const prioritySelect = this.el("select", "minutiae-tracker-filter-select");
-    prioritySelect.setAttribute("aria-label", "Filter by priority");
-    prioritySelect.appendChild(
-      this.option("", "All priorities", this.filters.priorities.length === 0),
-    );
-    for (const priority of ISSUE_PRIORITIES) {
-      prioritySelect.appendChild(
-        this.option(
-          priority,
-          ISSUE_PRIORITY_META[priority].label,
-          this.filters.priorities.length === 1 && this.filters.priorities[0] === priority,
-        ),
-      );
+    const chipsWrap = this.el("div", "minutiae-tracker-filter-chips");
+    if (isProjects && projectFilters) {
+      this.appendProjectFilterChips(chipsWrap, snapshot, projectFilters);
+    } else if (issueFilters) {
+      this.appendIssueFilterChips(chipsWrap, snapshot, issueFilters);
     }
-    prioritySelect.addEventListener("change", () => {
-      this.filters.priorities = prioritySelect.value ? [prioritySelect.value as IssuePriority] : [];
-      this.renderBody(this.store.getSnapshot());
-      clearBtn.classList.toggle("is-hidden", !this.hasActiveFilters());
-    });
-    this.toolbarEl.appendChild(prioritySelect);
-
-    const allLabels = collectAllLabels(snapshot.issues);
-    const labelSelect = this.el("select", "minutiae-tracker-filter-select");
-    labelSelect.setAttribute("aria-label", "Filter by label");
-    labelSelect.appendChild(this.option("", "All labels", this.filters.labels.length === 0));
-    for (const label of allLabels) {
-      labelSelect.appendChild(
-        this.option(
-          label,
-          label,
-          this.filters.labels.length === 1 &&
-            this.filters.labels[0].toLowerCase() === label.toLowerCase(),
-        ),
-      );
-    }
-    labelSelect.addEventListener("change", () => {
-      this.filters.labels = labelSelect.value ? [labelSelect.value] : [];
-      this.renderBody(this.store.getSnapshot());
-      clearBtn.classList.toggle("is-hidden", !this.hasActiveFilters());
-    });
-    this.toolbarEl.appendChild(labelSelect);
-
-    if (this.scope.kind === "all") {
-      const projectSelect = this.el("select", "minutiae-tracker-filter-select");
-      projectSelect.setAttribute("aria-label", "Filter by project");
-      projectSelect.appendChild(this.option("", "All projects", this.filters.projectId === null));
-      projectSelect.appendChild(
-        this.option("unassigned", "No project (Inbox)", this.filters.projectId === "unassigned"),
-      );
-      for (const project of snapshot.projects) {
-        projectSelect.appendChild(
-          this.option(project.id, project.title, this.filters.projectId === project.id),
-        );
-      }
-      projectSelect.addEventListener("change", () => {
-        this.filters.projectId = projectSelect.value ? projectSelect.value : null;
-        this.renderBody(this.store.getSnapshot());
-        clearBtn.classList.toggle("is-hidden", !this.hasActiveFilters());
-      });
-      this.toolbarEl.appendChild(projectSelect);
+    if (chipsWrap.children.length > 0) {
+      this.toolbarEl.appendChild(chipsWrap);
     }
 
-    if (this.viewMode === "list") {
+    if (!isProjects && this.getEffectiveViewMode() === "list") {
+      const currentSort = this.getEffectiveSortField();
       const sortSelect = this.el("select", "minutiae-tracker-filter-select");
       sortSelect.setAttribute("aria-label", "Sort issues");
       sortSelect.appendChild(
-        this.option("manual", "Sort: Status & manual", this.sortField === "manual"),
+        this.option("manual", "Sort: Status & manual", currentSort === "manual"),
       );
+      sortSelect.appendChild(this.option("priority", "Sort: Priority", currentSort === "priority"));
+      sortSelect.appendChild(this.option("title", "Sort: Title", currentSort === "title"));
       sortSelect.appendChild(
-        this.option("priority", "Sort: Priority", this.sortField === "priority"),
-      );
-      sortSelect.appendChild(this.option("title", "Sort: Title", this.sortField === "title"));
-      sortSelect.appendChild(
-        this.option("updated", "Sort: Recently updated", this.sortField === "updated"),
+        this.option("updated", "Sort: Recently updated", currentSort === "updated"),
       );
       sortSelect.addEventListener("change", () => {
-        this.sortField = sortSelect.value as IssueSortField;
-        this.renderBody(this.store.getSnapshot());
+        const nextSort = sortSelect.value as IssueSortField;
+        const activeView = this.getActiveSavedView();
+        if (activeView) {
+          this.updateActiveSavedView({ ...activeView, sortField: nextSort });
+        } else {
+          this.sortField = nextSort;
+          this.renderBody(this.store.getSnapshot());
+        }
       });
       this.toolbarEl.appendChild(sortSelect);
     }
 
+    const activeFilters = isProjects
+      ? hasActiveProjectFilters(projectFilters!)
+      : hasActiveIssueFilters(issueFilters!);
     const clearBtn = this.el(
       "button",
-      `minutiae-tracker-ghost-btn${this.hasActiveFilters() ? "" : " is-hidden"}`,
-      "Clear filters",
+      `minutiae-tracker-ghost-btn${activeFilters ? "" : " is-hidden"}`,
+      "Clear",
     );
     clearBtn.type = "button";
     clearBtn.addEventListener("click", () => {
-      this.filters = createEmptyFilters();
-      this.renderToolbar(this.store.getSnapshot());
-      this.renderBody(this.store.getSnapshot());
+      if (isProjects) {
+        this.updateEffectiveProjectFilters(createEmptyProjectFilters(), true);
+      } else {
+        this.updateEffectiveIssueFilters(createEmptyIssueFilters(), true);
+      }
     });
     this.toolbarEl.appendChild(clearBtn);
+
+    const canSaveAsView = this.scope.kind !== "view" && Boolean(this.actions.onSaveAsView);
+    const showSaveView =
+      canSaveAsView && (activeFilters || this.getEffectiveHiddenStatuses(boardKind).length > 0);
+    const saveViewBtn = this.el(
+      "button",
+      `minutiae-tracker-secondary-btn${showSaveView ? "" : " is-hidden"}`,
+      "Save as view",
+    );
+    saveViewBtn.type = "button";
+    saveViewBtn.dataset.action = "save-as-view";
+    saveViewBtn.addEventListener("click", () => {
+      this.actions.onSaveAsView?.({
+        target: boardKind,
+        viewMode: this.getEffectiveViewMode(),
+        sortField: this.getEffectiveSortField(),
+        hiddenStatuses: this.getEffectiveHiddenStatuses(boardKind),
+        issueFilters:
+          boardKind === "issues" ? cloneIssueFilters(this.getEffectiveIssueFilters()) : undefined,
+        projectFilters:
+          boardKind === "projects"
+            ? cloneProjectFilters(this.getEffectiveProjectFilters())
+            : undefined,
+      });
+    });
+    this.toolbarEl.appendChild(saveViewBtn);
   }
 
-  private renderProjectToolbar(snapshot: TrackerSnapshot): void {
-    const searchInput = this.el("input", "minutiae-tracker-search");
-    searchInput.type = "search";
-    searchInput.placeholder = "Search projects (ID, title)...";
-    searchInput.value = this.projectFilters.search;
-    searchInput.addEventListener("input", () => {
-      this.projectFilters.search = searchInput.value;
-      this.renderBody(this.store.getSnapshot());
-      clearBtn.classList.toggle("is-hidden", !this.hasActiveProjectFilters());
-    });
-    this.toolbarEl.appendChild(searchInput);
+  private syncToolbarActionButtons(
+    clearBtn: HTMLElement,
+    saveViewBtn: HTMLElement,
+    boardKind: "issues" | "projects",
+  ): void {
+    const activeFilters =
+      boardKind === "projects"
+        ? hasActiveProjectFilters(this.getEffectiveProjectFilters())
+        : hasActiveIssueFilters(this.getEffectiveIssueFilters());
+    clearBtn.classList.toggle("is-hidden", !activeFilters);
+    const canSave =
+      this.scope.kind !== "view" &&
+      Boolean(this.actions.onSaveAsView) &&
+      (activeFilters || this.getEffectiveHiddenStatuses(boardKind).length > 0);
+    saveViewBtn.classList.toggle("is-hidden", !canSave);
+  }
 
-    const initSelect = this.el("select", "minutiae-tracker-filter-select");
-    initSelect.setAttribute("aria-label", "Filter projects by initiative");
-    initSelect.appendChild(
-      this.option("", "All initiatives", this.projectFilters.initiativeId === null),
-    );
-    initSelect.appendChild(
-      this.option("unassigned", "No initiative", this.projectFilters.initiativeId === "unassigned"),
-    );
-    for (const initiative of snapshot.initiatives) {
-      initSelect.appendChild(
-        this.option(
-          initiative.id,
-          initiative.title,
-          this.projectFilters.initiativeId === initiative.id,
+  private getFilterFieldDefinitions(
+    snapshot: TrackerSnapshot,
+    boardKind: "issues" | "projects",
+  ): { key: string; label: string; options: FilterFieldOption[] }[] {
+    const initiativeOptions: FilterFieldOption[] = [
+      { value: "unassigned", label: "No initiative" },
+      ...snapshot.initiatives.map((i) => ({ value: i.id, label: i.title })),
+    ];
+
+    if (boardKind === "projects") {
+      return [
+        {
+          key: "status",
+          label: "Status",
+          options: PROJECT_STATUSES.map((s) => ({
+            value: s,
+            label: PROJECT_STATUS_META[s].label,
+            tone: PROJECT_STATUS_META[s].tone,
+          })),
+        },
+        {
+          key: "initiative",
+          label: "Initiative",
+          options: initiativeOptions,
+        },
+      ];
+    }
+
+    const fields: { key: string; label: string; options: FilterFieldOption[] }[] = [
+      {
+        key: "status",
+        label: "Status",
+        options: ISSUE_STATUSES.map((s) => ({
+          value: s,
+          label: ISSUE_STATUS_META[s].label,
+          tone: ISSUE_STATUS_META[s].tone,
+        })),
+      },
+      {
+        key: "priority",
+        label: "Priority",
+        options: ISSUE_PRIORITIES.map((p) => ({
+          value: p,
+          label: ISSUE_PRIORITY_META[p].label,
+        })),
+      },
+      {
+        key: "labels",
+        label: "Label",
+        options: collectAllLabels(snapshot.issues).map((l) => ({ value: l, label: l })),
+      },
+    ];
+
+    if (this.scope.kind !== "project" && this.scope.kind !== "inbox") {
+      fields.push({
+        key: "project",
+        label: "Project",
+        options: [
+          { value: "unassigned", label: "No project (Inbox)" },
+          ...snapshot.projects.map((p) => ({ value: p.id, label: p.title })),
+        ],
+      });
+    }
+
+    if (this.scope.kind === "all" || this.scope.kind === "view") {
+      fields.push({
+        key: "initiative",
+        label: "Initiative",
+        options: initiativeOptions,
+      });
+    }
+
+    return fields;
+  }
+
+  private getClauseForField(
+    boardKind: "issues" | "projects",
+    fieldKey: string,
+  ): FilterClause<string> | null {
+    if (boardKind === "projects") {
+      const filters = this.getEffectiveProjectFilters();
+      return filters[fieldKey as ProjectFilterField] as FilterClause<string> | null;
+    }
+    const filters = this.getEffectiveIssueFilters();
+    return filters[fieldKey as IssueFilterField] as FilterClause<string> | null;
+  }
+
+  private setClauseForField(
+    boardKind: "issues" | "projects",
+    fieldKey: string,
+    clause: FilterClause<string> | null,
+  ): void {
+    const normalized = clause && clause.values.length > 0 ? clause : null;
+    if (boardKind === "projects") {
+      const next = cloneProjectFilters(this.getEffectiveProjectFilters());
+      if (fieldKey === "status") next.status = normalized as FilterClause<ProjectStatus> | null;
+      else if (fieldKey === "initiative") next.initiative = normalized;
+      this.updateEffectiveProjectFilters(next, true);
+      return;
+    }
+
+    const next = cloneIssueFilters(this.getEffectiveIssueFilters());
+    if (fieldKey === "status") next.status = normalized as FilterClause<IssueStatus> | null;
+    else if (fieldKey === "priority")
+      next.priority = normalized as FilterClause<IssuePriority> | null;
+    else if (fieldKey === "labels") next.labels = normalized;
+    else if (fieldKey === "project") next.project = normalized;
+    else if (fieldKey === "initiative") next.initiative = normalized;
+    this.updateEffectiveIssueFilters(next, true);
+  }
+
+  private createFilterControl(
+    snapshot: TrackerSnapshot,
+    boardKind: "issues" | "projects",
+  ): HTMLElement {
+    const isOpen = this.openPopover?.kind === "filter";
+    const activeFieldKey =
+      this.openPopover?.kind === "filter" ? this.openPopover.activeField : null;
+    const anchor = this.el("div", `minutiae-tracker-popover-anchor${isOpen ? " is-open" : ""}`);
+
+    const triggerBtn = this.el("button", "minutiae-tracker-secondary-btn", "+ Filter");
+    triggerBtn.type = "button";
+    triggerBtn.dataset.control = "filter";
+    triggerBtn.setAttribute("aria-expanded", String(isOpen));
+    triggerBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      this.openPopover = isOpen ? null : { kind: "filter", activeField: null };
+      const snap = this.store.getSnapshot();
+      this.renderHeader(snap);
+      this.renderToolbar(snap);
+    });
+    anchor.appendChild(triggerBtn);
+
+    if (isOpen) {
+      const fields = this.getFilterFieldDefinitions(snapshot, boardKind);
+      const selectedField = fields.find((f) => f.key === activeFieldKey) ?? null;
+      const popover = this.el("div", "minutiae-tracker-popover minutiae-tracker-filter-popover");
+      popover.addEventListener("click", (event) => event.stopPropagation());
+
+      if (!selectedField) {
+        const head = this.el("div", "minutiae-tracker-popover-header");
+        head.appendChild(this.el("span", "minutiae-tracker-popover-title", "Filter by"));
+        popover.appendChild(head);
+
+        const list = this.el("div", "minutiae-tracker-popover-list");
+        for (const field of fields) {
+          const existing = this.getClauseForField(boardKind, field.key);
+          const itemBtn = this.el("button", "minutiae-tracker-popover-item");
+          itemBtn.type = "button";
+          itemBtn.dataset.filterField = field.key;
+          itemBtn.appendChild(this.el("span", undefined, field.label));
+          if (existing && existing.values.length > 0) {
+            itemBtn.appendChild(
+              this.el("span", "minutiae-tracker-column-count", String(existing.values.length)),
+            );
+          }
+          itemBtn.addEventListener("click", () => {
+            this.openPopover = { kind: "filter", activeField: field.key };
+            this.renderToolbar(this.store.getSnapshot());
+          });
+          list.appendChild(itemBtn);
+        }
+        popover.appendChild(list);
+      } else {
+        const currentClause = this.getClauseForField(boardKind, selectedField.key);
+        const pendingOp =
+          this.openPopover?.kind === "filter" ? this.openPopover.pendingOp : undefined;
+        const currentOp: FilterOperator = currentClause?.operator ?? pendingOp ?? "is";
+        const selectedValues = new Set(currentClause?.values ?? []);
+
+        const head = this.el("div", "minutiae-tracker-popover-header");
+        const backBtn = this.el("button", "minutiae-tracker-mini-btn", `← ${selectedField.label}`);
+        backBtn.type = "button";
+        backBtn.addEventListener("click", () => {
+          this.openPopover = { kind: "filter", activeField: null };
+          this.renderToolbar(this.store.getSnapshot());
+        });
+        head.appendChild(backBtn);
+
+        const opBtn = this.el(
+          "button",
+          "minutiae-tracker-mini-btn",
+          currentOp === "is" ? "is" : "is not",
+        );
+        opBtn.type = "button";
+        opBtn.dataset.action = "toggle-filter-operator";
+        opBtn.addEventListener("click", () => {
+          const nextOp: FilterOperator = currentOp === "is" ? "is_not" : "is";
+          this.openPopover = { kind: "filter", activeField: selectedField.key, pendingOp: nextOp };
+          if (selectedValues.size > 0) {
+            this.setClauseForField(boardKind, selectedField.key, {
+              operator: nextOp,
+              values: Array.from(selectedValues),
+            });
+          } else {
+            this.renderToolbar(this.store.getSnapshot());
+          }
+        });
+        head.appendChild(opBtn);
+        popover.appendChild(head);
+
+        const list = this.el("div", "minutiae-tracker-popover-list");
+        if (selectedField.options.length === 0) {
+          list.appendChild(this.el("div", "minutiae-tracker-nav-empty", "No options available"));
+        } else {
+          for (const option of selectedField.options) {
+            const isSelected = selectedValues.has(option.value);
+            const optBtn = this.el(
+              "button",
+              `minutiae-tracker-popover-item${isSelected ? " is-selected" : ""}`,
+            );
+            optBtn.type = "button";
+            optBtn.dataset.filterField = selectedField.key;
+            optBtn.dataset.filterValue = option.value;
+
+            const left = this.el("span", "minutiae-tracker-popover-item-left");
+            if (option.tone) {
+              left.appendChild(
+                this.el("span", `minutiae-tracker-status-dot is-tone-${option.tone}`),
+              );
+            }
+            left.appendChild(this.el("span", undefined, option.label));
+            optBtn.appendChild(left);
+            optBtn.appendChild(
+              this.el("span", "minutiae-tracker-popover-check", isSelected ? "✓" : ""),
+            );
+
+            optBtn.addEventListener("click", () => {
+              const nextValues = new Set(selectedValues);
+              if (nextValues.has(option.value)) nextValues.delete(option.value);
+              else nextValues.add(option.value);
+              this.setClauseForField(
+                boardKind,
+                selectedField.key,
+                nextValues.size > 0
+                  ? { operator: currentOp, values: Array.from(nextValues) }
+                  : null,
+              );
+            });
+            list.appendChild(optBtn);
+          }
+        }
+        popover.appendChild(list);
+      }
+
+      anchor.appendChild(popover);
+    }
+
+    return anchor;
+  }
+
+  private appendIssueFilterChips(
+    container: HTMLElement,
+    snapshot: TrackerSnapshot,
+    filters: IssueFilterState,
+  ): void {
+    const projectNames = new Map(snapshot.projects.map((p) => [p.id, p.title]));
+    const initNames = new Map(snapshot.initiatives.map((i) => [i.id, i.title]));
+
+    if (filters.status) {
+      container.appendChild(
+        this.createFilterChip(
+          "issues",
+          "status",
+          "Status",
+          filters.status,
+          (v) => ISSUE_STATUS_META[v as IssueStatus]?.label ?? v,
         ),
       );
     }
-    initSelect.addEventListener("change", () => {
-      this.projectFilters.initiativeId = initSelect.value ? initSelect.value : null;
-      this.renderBody(this.store.getSnapshot());
-      clearBtn.classList.toggle("is-hidden", !this.hasActiveProjectFilters());
-    });
-    this.toolbarEl.appendChild(initSelect);
+    if (filters.priority) {
+      container.appendChild(
+        this.createFilterChip(
+          "issues",
+          "priority",
+          "Priority",
+          filters.priority,
+          (v) => ISSUE_PRIORITY_META[v as IssuePriority]?.shortLabel ?? v,
+        ),
+      );
+    }
+    if (filters.labels) {
+      container.appendChild(
+        this.createFilterChip("issues", "labels", "Label", filters.labels, (v) => v),
+      );
+    }
+    if (filters.project) {
+      container.appendChild(
+        this.createFilterChip("issues", "project", "Project", filters.project, (v) =>
+          v === "unassigned" ? "No project" : (projectNames.get(v) ?? v),
+        ),
+      );
+    }
+    if (filters.initiative) {
+      container.appendChild(
+        this.createFilterChip("issues", "initiative", "Initiative", filters.initiative, (v) =>
+          v === "unassigned" ? "No initiative" : (initNames.get(v) ?? v),
+        ),
+      );
+    }
+  }
 
-    const clearBtn = this.el(
+  private appendProjectFilterChips(
+    container: HTMLElement,
+    snapshot: TrackerSnapshot,
+    filters: ProjectFilterState,
+  ): void {
+    const initNames = new Map(snapshot.initiatives.map((i) => [i.id, i.title]));
+
+    if (filters.status) {
+      container.appendChild(
+        this.createFilterChip(
+          "projects",
+          "status",
+          "Status",
+          filters.status,
+          (v) => PROJECT_STATUS_META[v as ProjectStatus]?.label ?? v,
+        ),
+      );
+    }
+    if (filters.initiative) {
+      container.appendChild(
+        this.createFilterChip("projects", "initiative", "Initiative", filters.initiative, (v) =>
+          v === "unassigned" ? "No initiative" : (initNames.get(v) ?? v),
+        ),
+      );
+    }
+  }
+
+  private createFilterChip(
+    boardKind: "issues" | "projects",
+    fieldKey: string,
+    fieldLabel: string,
+    clause: FilterClause<string>,
+    formatValue: (value: string) => string,
+  ): HTMLElement {
+    const chip = this.el("div", "minutiae-tracker-filter-chip");
+    chip.dataset.filterChip = fieldKey;
+
+    chip.appendChild(this.el("span", "minutiae-tracker-filter-chip-field", fieldLabel));
+
+    const opBtn = this.el(
       "button",
-      `minutiae-tracker-ghost-btn${this.hasActiveProjectFilters() ? "" : " is-hidden"}`,
-      "Clear filters",
+      "minutiae-tracker-filter-chip-op",
+      clause.operator === "is" ? "is" : "is not",
     );
-    clearBtn.type = "button";
-    clearBtn.addEventListener("click", () => {
-      this.projectFilters = { search: "", initiativeId: null };
-      this.renderToolbar(this.store.getSnapshot());
-      this.renderBody(this.store.getSnapshot());
+    opBtn.type = "button";
+    opBtn.title = "Toggle is / is not";
+    opBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const nextOp: FilterOperator = clause.operator === "is" ? "is_not" : "is";
+      this.setClauseForField(boardKind, fieldKey, { operator: nextOp, values: [...clause.values] });
     });
-    this.toolbarEl.appendChild(clearBtn);
+    chip.appendChild(opBtn);
+
+    const formatted = clause.values.map(formatValue);
+    const summary =
+      formatted.length <= 2 ? formatted.join(", ") : `${formatted[0]} +${formatted.length - 1}`;
+    const valBtn = this.el("button", "minutiae-tracker-filter-chip-val", summary);
+    valBtn.type = "button";
+    valBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      this.openPopover = { kind: "filter", activeField: fieldKey };
+      const snap = this.store.getSnapshot();
+      this.renderHeader(snap);
+      this.renderToolbar(snap);
+    });
+    chip.appendChild(valBtn);
+
+    const removeBtn = this.el("button", "minutiae-tracker-filter-chip-remove", "×");
+    removeBtn.type = "button";
+    removeBtn.setAttribute("aria-label", `Remove ${fieldLabel} filter`);
+    removeBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      this.setClauseForField(boardKind, fieldKey, null);
+    });
+    chip.appendChild(removeBtn);
+
+    return chip;
   }
 
   private option(value: string, text: string, selected: boolean): HTMLOptionElement {
@@ -754,26 +1299,35 @@ export class TrackerWorkspace {
   }
 
   private renderBody(snapshot: TrackerSnapshot): void {
-    const prevScrollLeft = this.bodyEl.scrollLeft;
-    const prevScrollTop = this.bodyEl.scrollTop;
-    const prevKanban = this.bodyEl.querySelector(".minutiae-tracker-kanban") as HTMLElement | null;
+    const currentScopeKey = this.scopeKey(this.scope);
+    const sameScope = currentScopeKey === this.lastRenderedScopeKey;
+    this.lastRenderedScopeKey = currentScopeKey;
+
+    const prevScrollLeft = sameScope ? this.bodyEl.scrollLeft : 0;
+    const prevScrollTop = sameScope ? this.bodyEl.scrollTop : 0;
+    const prevKanban = sameScope
+      ? (this.bodyEl.querySelector(".minutiae-tracker-kanban") as HTMLElement | null)
+      : null;
     const prevKanbanScrollLeft = prevKanban?.scrollLeft ?? 0;
     const prevColumnScrollTops = new Map<string, number>();
-    for (const colBody of Array.from(
-      this.bodyEl.querySelectorAll(".minutiae-tracker-column-body"),
-    )) {
-      const el = colBody as HTMLElement;
-      const status = el.dataset.status;
-      if (status) prevColumnScrollTops.set(status, el.scrollTop);
+    if (sameScope) {
+      for (const colBody of Array.from(
+        this.bodyEl.querySelectorAll(".minutiae-tracker-column-body"),
+      )) {
+        const el = colBody as HTMLElement;
+        const status = el.dataset.status;
+        if (status) prevColumnScrollTops.set(status, el.scrollTop);
+      }
     }
     this.bodyEl.innerHTML = "";
 
-    if (this.scope.kind === "initiatives") {
+    const boardKind = this.getActiveBoardKind();
+    if (boardKind === "initiatives") {
       this.renderInitiativesOverview(snapshot);
       return;
     }
 
-    if (this.scope.kind === "projects") {
+    if (boardKind === "projects") {
       this.renderProjectsView(snapshot, prevKanbanScrollLeft, prevColumnScrollTops);
       this.bodyEl.scrollLeft = prevScrollLeft;
       this.bodyEl.scrollTop = prevScrollTop;
@@ -786,9 +1340,15 @@ export class TrackerWorkspace {
     }
 
     const scopedIssues = getIssuesInScope(snapshot, this.scope);
-    const filteredIssues = filterIssues(scopedIssues, snapshot.projects, this.filters);
+    const filters = this.getEffectiveIssueFilters();
+    const filteredIssues = filterIssues(
+      scopedIssues,
+      snapshot.projects,
+      filters,
+      snapshot.initiatives,
+    );
 
-    if (this.viewMode === "kanban") {
+    if (this.getEffectiveViewMode() === "kanban") {
       this.renderKanban(snapshot, filteredIssues, prevKanbanScrollLeft, prevColumnScrollTops);
     } else {
       this.renderList(snapshot, filteredIssues);
@@ -876,45 +1436,28 @@ export class TrackerWorkspace {
     this.bodyEl.appendChild(grid);
   }
 
-  private filterProjects(snapshot: TrackerSnapshot): Project[] {
-    const search = this.projectFilters.search.trim().toLowerCase();
-    return snapshot.projects.filter((project) => {
-      const parent = resolveInitiativeForProject(project, snapshot.initiatives);
-      if (this.projectFilters.initiativeId === "unassigned") {
-        if (parent !== null) return false;
-      } else if (
-        this.projectFilters.initiativeId !== null &&
-        parent?.id !== this.projectFilters.initiativeId
-      ) {
-        return false;
-      }
-      if (search) {
-        const haystack = [
-          project.id,
-          project.title,
-          project.status,
-          project.description,
-          parent?.title ?? "",
-        ]
-          .join(" ")
-          .toLowerCase();
-        if (!haystack.includes(search)) return false;
-      }
-      return true;
-    });
-  }
-
   private renderProjectsView(
     snapshot: TrackerSnapshot,
     prevScrollLeft = 0,
     prevColumnScrollTops?: Map<string, number>,
   ): void {
-    const projects = this.filterProjects(snapshot);
-    if (this.viewMode === "kanban") {
+    const filters = this.getEffectiveProjectFilters();
+    const projects = filterProjects(snapshot.projects, snapshot.initiatives, filters);
+    if (this.getEffectiveViewMode() === "kanban") {
       this.renderProjectsKanban(snapshot, projects, prevScrollLeft, prevColumnScrollTops);
     } else {
       this.renderProjectsList(snapshot, projects);
     }
+  }
+
+  private renderAllStatusesHiddenState(boardKind: "issues" | "projects"): void {
+    const empty = this.el("div", "minutiae-tracker-empty-state");
+    empty.appendChild(this.el("div", "minutiae-tracker-empty-title", "All statuses are hidden"));
+    const btn = this.el("button", "minutiae-tracker-primary-btn", "Show all statuses");
+    btn.type = "button";
+    btn.addEventListener("click", () => this.setEffectiveHiddenStatuses(boardKind, []));
+    empty.appendChild(btn);
+    this.bodyEl.appendChild(empty);
   }
 
   private renderProjectsKanban(
@@ -923,15 +1466,24 @@ export class TrackerWorkspace {
     prevScrollLeft = 0,
     prevColumnScrollTops?: Map<string, number>,
   ): void {
+    const visibleStatuses = getVisibleProjectStatuses(this.getEffectiveHiddenStatuses("projects"));
+    if (visibleStatuses.length === 0) {
+      this.renderAllStatusesHiddenState("projects");
+      return;
+    }
+
     const grouped = groupProjectsByStatus(projects);
     const board = this.el("div", "minutiae-tracker-kanban");
+    const initClause = this.getEffectiveProjectFilters().initiative;
     const defaultInitiativeId =
-      this.projectFilters.initiativeId && this.projectFilters.initiativeId !== "unassigned"
-        ? this.projectFilters.initiativeId
+      initClause?.operator === "is" &&
+      initClause.values.length === 1 &&
+      initClause.values[0] !== "unassigned"
+        ? initClause.values[0]
         : null;
     const columnScrollRestores: { el: HTMLElement; top: number }[] = [];
 
-    for (const status of PROJECT_STATUSES) {
+    for (const status of visibleStatuses) {
       const columnProjects = grouped[status];
       const meta = PROJECT_STATUS_META[status];
       const column = this.el("section", `minutiae-tracker-column is-tone-${meta.tone}`);
@@ -946,13 +1498,23 @@ export class TrackerWorkspace {
       );
       header.appendChild(titleWrap);
 
+      const headerActions = this.el("div", "minutiae-tracker-column-actions");
+      const hideBtn = this.el("button", "minutiae-tracker-icon-btn minutiae-tracker-col-hide", "−");
+      hideBtn.type = "button";
+      hideBtn.title = `Hide ${meta.label}`;
+      hideBtn.setAttribute("aria-label", `Hide ${meta.label}`);
+      hideBtn.dataset.hideStatus = status;
+      hideBtn.addEventListener("click", () => this.toggleStatusVisibility("projects", status));
+      headerActions.appendChild(hideBtn);
+
       const addBtn = this.el("button", "minutiae-tracker-icon-btn", "+");
       addBtn.type = "button";
       addBtn.title = `Add project to ${meta.label}`;
       addBtn.addEventListener("click", () =>
         this.actions.onCreateProject({ initiativeId: defaultInitiativeId, status }),
       );
-      header.appendChild(addBtn);
+      headerActions.appendChild(addBtn);
+      header.appendChild(headerActions);
       column.appendChild(header);
 
       const body = this.el("div", "minutiae-tracker-column-body");
@@ -1017,16 +1579,6 @@ export class TrackerWorkspace {
       this.actions.onEditProject(project);
     });
     topRight.appendChild(editBtn);
-
-    const openBtn = this.el("button", "minutiae-tracker-mini-btn", "↗");
-    openBtn.type = "button";
-    openBtn.title = "Open note";
-    openBtn.setAttribute("aria-label", `Open note ${project.id}`);
-    openBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      this.runAsync(() => this.store.openEntityNote(project.filePath, true));
-    });
-    topRight.appendChild(openBtn);
     top.appendChild(topRight);
     card.appendChild(top);
 
@@ -1126,27 +1678,31 @@ export class TrackerWorkspace {
   }
 
   private renderProjectsList(snapshot: TrackerSnapshot, projects: readonly Project[]): void {
-    const listWrap = this.el("div", "minutiae-tracker-list");
-    const defaultInitiativeId =
-      this.projectFilters.initiativeId && this.projectFilters.initiativeId !== "unassigned"
-        ? this.projectFilters.initiativeId
-        : null;
+    const visibleStatuses = getVisibleProjectStatuses(this.getEffectiveHiddenStatuses("projects"));
+    if (visibleStatuses.length === 0) {
+      this.renderAllStatusesHiddenState("projects");
+      return;
+    }
 
-    if (projects.length === 0) {
+    const visibleSet = new Set<ProjectStatus>(visibleStatuses);
+    const visibleProjects = projects.filter((p) => visibleSet.has(p.status));
+    const listWrap = this.el("div", "minutiae-tracker-list");
+
+    if (visibleProjects.length === 0) {
       const empty = this.el("div", "minutiae-tracker-empty-state");
       empty.appendChild(
         this.el(
           "div",
           "minutiae-tracker-empty-title",
-          this.hasActiveProjectFilters() ? "No matching projects" : "No projects yet",
+          hasActiveProjectFilters(this.getEffectiveProjectFilters())
+            ? "No matching projects"
+            : "No projects yet",
         ),
       );
-      if (!this.hasActiveProjectFilters()) {
+      if (!hasActiveProjectFilters(this.getEffectiveProjectFilters())) {
         const btn = this.el("button", "minutiae-tracker-primary-btn", "+ New Project");
         btn.type = "button";
-        btn.addEventListener("click", () =>
-          this.actions.onCreateProject({ initiativeId: defaultInitiativeId }),
-        );
+        btn.addEventListener("click", () => this.actions.onCreateProject({}));
         empty.appendChild(btn);
       }
       listWrap.appendChild(empty);
@@ -1154,8 +1710,8 @@ export class TrackerWorkspace {
       return;
     }
 
-    const grouped = groupProjectsByStatus(projects);
-    for (const status of PROJECT_STATUSES) {
+    const grouped = groupProjectsByStatus(visibleProjects);
+    for (const status of visibleStatuses) {
       const groupProjects = grouped[status];
       if (groupProjects.length === 0) continue;
       const meta = PROJECT_STATUS_META[status];
@@ -1174,9 +1730,7 @@ export class TrackerWorkspace {
       const addBtn = this.el("button", "minutiae-tracker-icon-btn", "+");
       addBtn.type = "button";
       addBtn.title = `Add project to ${meta.label}`;
-      addBtn.addEventListener("click", () =>
-        this.actions.onCreateProject({ initiativeId: defaultInitiativeId, status }),
-      );
+      addBtn.addEventListener("click", () => this.actions.onCreateProject({ status }));
       header.appendChild(addBtn);
       section.appendChild(header);
 
@@ -1237,16 +1791,6 @@ export class TrackerWorkspace {
       this.actions.onEditProject(project);
     });
     metaWrap.appendChild(editBtn);
-
-    const openBtn = this.el("button", "minutiae-tracker-mini-btn", "↗");
-    openBtn.type = "button";
-    openBtn.title = "Open note";
-    openBtn.setAttribute("aria-label", `Open note ${project.id}`);
-    openBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      this.runAsync(() => this.store.openEntityNote(project.filePath, true));
-    });
-    metaWrap.appendChild(openBtn);
     row.appendChild(metaWrap);
 
     row.addEventListener("click", () => this.setScope({ kind: "project", projectId: project.id }));
@@ -1359,12 +1903,18 @@ export class TrackerWorkspace {
     prevScrollLeft = 0,
     prevColumnScrollTops?: Map<string, number>,
   ): void {
+    const visibleStatuses = getVisibleIssueStatuses(this.getEffectiveHiddenStatuses("issues"));
+    if (visibleStatuses.length === 0) {
+      this.renderAllStatusesHiddenState("issues");
+      return;
+    }
+
     const grouped = groupIssuesByStatus(issues);
     const board = this.el("div", "minutiae-tracker-kanban");
     const defaultProjectId = this.scope.kind === "project" ? this.scope.projectId : null;
     const columnScrollRestores: { el: HTMLElement; top: number }[] = [];
 
-    for (const status of ISSUE_STATUSES) {
+    for (const status of visibleStatuses) {
       const columnIssues = grouped[status];
       const meta = ISSUE_STATUS_META[status];
       const column = this.el("section", `minutiae-tracker-column is-tone-${meta.tone}`);
@@ -1379,13 +1929,23 @@ export class TrackerWorkspace {
       );
       header.appendChild(titleWrap);
 
+      const headerActions = this.el("div", "minutiae-tracker-column-actions");
+      const hideBtn = this.el("button", "minutiae-tracker-icon-btn minutiae-tracker-col-hide", "−");
+      hideBtn.type = "button";
+      hideBtn.title = `Hide ${meta.label}`;
+      hideBtn.setAttribute("aria-label", `Hide ${meta.label}`);
+      hideBtn.dataset.hideStatus = status;
+      hideBtn.addEventListener("click", () => this.toggleStatusVisibility("issues", status));
+      headerActions.appendChild(hideBtn);
+
       const addBtn = this.el("button", "minutiae-tracker-icon-btn", "+");
       addBtn.type = "button";
       addBtn.title = `Add issue to ${meta.label}`;
       addBtn.addEventListener("click", () =>
         this.actions.onCreateIssue({ status, projectId: defaultProjectId }),
       );
-      header.appendChild(addBtn);
+      headerActions.appendChild(addBtn);
+      header.appendChild(headerActions);
       column.appendChild(header);
 
       const body = this.el("div", "minutiae-tracker-column-body");
@@ -1450,15 +2010,6 @@ export class TrackerWorkspace {
         ),
       );
     }
-    const openBtn = this.el("button", "minutiae-tracker-mini-btn", "↗");
-    openBtn.type = "button";
-    openBtn.title = "Open note";
-    openBtn.setAttribute("aria-label", `Open note ${issue.id}`);
-    openBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      this.runAsync(() => this.store.openEntityNote(issue.filePath, true));
-    });
-    topRight.appendChild(openBtn);
     top.appendChild(topRight);
     card.appendChild(top);
 
@@ -1597,19 +2148,28 @@ export class TrackerWorkspace {
   }
 
   private renderList(snapshot: TrackerSnapshot, issues: readonly Issue[]): void {
+    const visibleStatuses = getVisibleIssueStatuses(this.getEffectiveHiddenStatuses("issues"));
+    if (visibleStatuses.length === 0) {
+      this.renderAllStatusesHiddenState("issues");
+      return;
+    }
+
+    const visibleSet = new Set<IssueStatus>(visibleStatuses);
+    const visibleIssues = issues.filter((issue) => visibleSet.has(issue.status));
     const listWrap = this.el("div", "minutiae-tracker-list");
     const defaultProjectId = this.scope.kind === "project" ? this.scope.projectId : null;
+    const activeFilters = hasActiveIssueFilters(this.getEffectiveIssueFilters());
 
-    if (issues.length === 0) {
+    if (visibleIssues.length === 0) {
       const empty = this.el("div", "minutiae-tracker-empty-state");
       empty.appendChild(
         this.el(
           "div",
           "minutiae-tracker-empty-title",
-          this.hasActiveFilters() ? "No matching issues" : "No issues yet",
+          activeFilters ? "No matching issues" : "No issues yet",
         ),
       );
-      if (!this.hasActiveFilters()) {
+      if (!activeFilters) {
         const btn = this.el("button", "minutiae-tracker-primary-btn", "+ New Issue");
         btn.type = "button";
         btn.addEventListener("click", () =>
@@ -1622,9 +2182,10 @@ export class TrackerWorkspace {
       return;
     }
 
-    if (this.sortField === "manual") {
-      const grouped = groupIssuesByStatus(issues);
-      for (const status of ISSUE_STATUSES) {
+    const currentSort = this.getEffectiveSortField();
+    if (currentSort === "manual") {
+      const grouped = groupIssuesByStatus(visibleIssues);
+      for (const status of visibleStatuses) {
         const groupIssues = grouped[status];
         if (groupIssues.length === 0) continue;
         const meta = ISSUE_STATUS_META[status];
@@ -1655,7 +2216,7 @@ export class TrackerWorkspace {
         listWrap.appendChild(section);
       }
     } else {
-      const sorted = sortIssues(issues, this.sortField);
+      const sorted = sortIssues(visibleIssues, currentSort);
       for (const issue of sorted) {
         listWrap.appendChild(this.createListRow(snapshot, issue));
       }
@@ -1723,16 +2284,6 @@ export class TrackerWorkspace {
       );
     });
     metaWrap.appendChild(prioritySelect);
-
-    const openBtn = this.el("button", "minutiae-tracker-mini-btn", "↗");
-    openBtn.type = "button";
-    openBtn.title = "Open note";
-    openBtn.setAttribute("aria-label", `Open note ${issue.id}`);
-    openBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      this.runAsync(() => this.store.openEntityNote(issue.filePath, true));
-    });
-    metaWrap.appendChild(openBtn);
     row.appendChild(metaWrap);
 
     row.addEventListener("click", () => this.actions.onEditIssue(issue));
@@ -1754,12 +2305,16 @@ export class TrackerWorkspace {
     pill.title = `Filter by label: ${label}`;
     pill.addEventListener("click", (event) => {
       event.stopPropagation();
-      const active =
-        this.filters.labels.length === 1 &&
-        this.filters.labels[0].toLowerCase() === label.toLowerCase();
-      this.filters.labels = active ? [] : [label];
-      this.renderToolbar(this.store.getSnapshot());
-      this.renderBody(this.store.getSnapshot());
+      const current = this.getEffectiveIssueFilters();
+      const isAlreadyOnlyThis =
+        current.labels?.operator === "is" &&
+        current.labels.values.length === 1 &&
+        current.labels.values[0].toLowerCase() === label.toLowerCase();
+      this.setClauseForField(
+        "issues",
+        "labels",
+        isAlreadyOnlyThis ? null : { operator: "is", values: [label] },
+      );
     });
     return pill;
   }

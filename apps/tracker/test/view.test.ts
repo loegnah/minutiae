@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 
-import { ISSUE_STATUSES, PROJECT_STATUSES } from "../src/model";
+import { ISSUE_STATUSES, PROJECT_STATUSES, type SavedView } from "../src/model";
+import { type TrackerScope, createEmptyIssueFilters } from "../src/query";
+import { TrackerSidebar } from "../src/sidebar";
 import {
   TrackerStore,
   type TrackerVaultAdapter,
@@ -177,11 +179,11 @@ class MockElement {
   matchesSelector(selector: string): boolean {
     const parts = selector.split(",").map((part) => part.trim());
     return parts.some((part) => {
-      const attrMatch = /^([^[]*)\[([^=\]]+)="([^"]+)"\]$/.exec(part);
-      let base = part;
-      if (attrMatch) {
-        base = attrMatch[1];
-        const [, , attrName, attrVal] = attrMatch;
+      const attrRegex = /\[([^=\]]+)="([^"]+)"\]/g;
+      const base = part.replace(attrRegex, "");
+      let match: RegExpExecArray | null;
+      while ((match = attrRegex.exec(part)) !== null) {
+        const [, attrName, attrVal] = match;
         if (attrName.startsWith("data-")) {
           const dataKey = attrName
             .slice(5)
@@ -485,14 +487,33 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     expect(updated.status).toBe("paused");
     expect(updated.priority).toBe("urgent");
 
-    const statusFilter = container.querySelector('select[aria-label="Filter by status"]')!;
-    statusFilter.value = "paused";
-    statusFilter.dispatch("change");
+    // Open Linear-style + Filter popover -> Status -> paused
+    container.querySelector('button[data-control="filter"]')!.dispatch("click");
+    container.querySelector('button[data-filter-field="status"]')!.dispatch("click");
+    container
+      .querySelector('button[data-filter-field="status"][data-filter-value="paused"]')!
+      .dispatch("click");
     expect(
       container.querySelectorAll(".minutiae-tracker-list-row").map((el) => el.dataset.issueId),
     ).toEqual(["ISS-1"]);
-    statusFilter.value = "";
-    statusFilter.dispatch("change");
+
+    // Flip operator on the active Status filter chip from `is` -> `is not`
+    const statusChipOp = container
+      .querySelector('.minutiae-tracker-filter-chip[data-filter-chip="status"]')!
+      .querySelector(".minutiae-tracker-filter-chip-op")!;
+    statusChipOp.dispatch("click");
+    expect(
+      container
+        .querySelectorAll(".minutiae-tracker-list-row")
+        .map((el) => el.dataset.issueId)
+        .includes("ISS-1"),
+    ).toBe(false);
+
+    // Remove the Status filter chip
+    container
+      .querySelector('.minutiae-tracker-filter-chip[data-filter-chip="status"]')!
+      .querySelector(".minutiae-tracker-filter-chip-remove")!
+      .dispatch("click");
 
     const searchInput = container.querySelector(".minutiae-tracker-search")!;
     searchInput.value = "Backlog";
@@ -542,9 +563,11 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
   it("prunes stale label and deleted project filters when the snapshot changes", async () => {
     const { container, store } = createWorkspaceHarness();
 
-    const labelSelect = container.querySelector('select[aria-label="Filter by label"]')!;
-    labelSelect.value = "docs";
-    labelSelect.dispatch("change");
+    container.querySelector('button[data-control="filter"]')!.dispatch("click");
+    container.querySelector('button[data-filter-field="labels"]')!.dispatch("click");
+    container
+      .querySelector('button[data-filter-field="labels"][data-filter-value="docs"]')!
+      .dispatch("click");
     expect(
       container.querySelectorAll(".minutiae-tracker-card").map((c) => c.dataset.issueId),
     ).toEqual(["ISS-2"]);
@@ -552,15 +575,44 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     await store.updateIssue("ISS-2", { labels: [] });
     expect(container.querySelectorAll(".minutiae-tracker-card").length).toBe(4);
 
-    const projectSelect = container.querySelector('select[aria-label="Filter by project"]')!;
-    projectSelect.value = "PRJ-2";
-    projectSelect.dispatch("change");
+    // Close currently open filter popover, then re-open to select Project filter
+    container.querySelector('button[data-control="filter"]')!.dispatch("click");
+    container.querySelector('button[data-control="filter"]')!.dispatch("click");
+    container.querySelector('button[data-filter-field="project"]')!.dispatch("click");
+    container
+      .querySelector('button[data-filter-field="project"][data-filter-value="PRJ-2"]')!
+      .dispatch("click");
     expect(
       container.querySelectorAll(".minutiae-tracker-card").map((c) => c.dataset.issueId),
     ).toEqual(["ISS-2"]);
 
     await store.deleteEntity("project", "PRJ-2");
     expect(container.querySelectorAll(".minutiae-tracker-card").length).toBe(4);
+  });
+
+  it("hides statuses cleanly without collapsed strips and restores them via the Display popover", () => {
+    const { container } = createWorkspaceHarness();
+
+    // Hide `canceled` directly from its column header
+    container.querySelector('button[data-hide-status="canceled"]')!.dispatch("click");
+    expect(
+      container.querySelectorAll(".minutiae-tracker-column").map((col) => col.dataset.status),
+    ).toEqual(["backlog", "todo", "paused", "progressing", "done"]);
+    expect(container.querySelector('button[data-control="display"]')!.textContent).toBe(
+      "Display · 1 hidden",
+    );
+
+    // Open Display popover, hide `backlog`, then restore all via Show all
+    container.querySelector('button[data-control="display"]')!.dispatch("click");
+    container.querySelector('button[data-toggle-status="backlog"]')!.dispatch("click");
+    expect(
+      container.querySelectorAll(".minutiae-tracker-column").map((col) => col.dataset.status),
+    ).toEqual(["todo", "paused", "progressing", "done"]);
+
+    container.querySelector('button[data-action="show-all-statuses"]')!.dispatch("click");
+    expect(
+      container.querySelectorAll(".minutiae-tracker-column").map((col) => col.dataset.status),
+    ).toEqual([...ISSUE_STATUSES]);
   });
 
   it("routes async move errors to onError instead of leaking unhandled rejections", async () => {
@@ -644,6 +696,155 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
 
     expect(contextMenus).toEqual([
       { kind: "issue", id: "ISS-1" },
+      { kind: "project", id: "PRJ-1" },
+      { kind: "initiative", id: "INI-1" },
+    ]);
+  });
+
+  it("renders without an embedded sidebar or open-note arrow buttons, and syncs with TrackerSidebar", () => {
+    const doc = new MockDocument();
+    const mainContainer = doc.createElement("div");
+    mainContainer.isConnectedRoot = true;
+    const sidebarContainer = doc.createElement("div");
+    sidebarContainer.isConnectedRoot = true;
+
+    const vault = new SimpleVaultAdapter();
+    vault.seed("Tracker/Initiatives/INI-1 Core.md", {
+      type: "initiative",
+      id: "INI-1",
+      title: "Core",
+      status: "active",
+    });
+    vault.seed("Tracker/Projects/PRJ-1 Board.md", {
+      type: "project",
+      id: "PRJ-1",
+      title: "Board",
+      initiative: "INI-1",
+      status: "progressing",
+      order: 1000,
+    });
+    vault.seed("Tracker/Issues/ISS-1 Task.md", {
+      type: "issue",
+      id: "ISS-1",
+      title: "Task",
+      status: "todo",
+      priority: "high",
+      labels: ["ux"],
+      project: "PRJ-1",
+      order: 1000,
+    });
+
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+
+    const savedViews: SavedView[] = [
+      {
+        id: "VIEW-1",
+        name: "High Priority",
+        target: "issues",
+        viewMode: "kanban",
+        sortField: "manual",
+        hiddenStatuses: ["backlog", "canceled"],
+        issueFilters: {
+          ...createEmptyIssueFilters(),
+          priority: { operator: "is", values: ["high", "urgent"] },
+        },
+      },
+    ];
+    let sharedScope: TrackerScope = { kind: "all" };
+    const scopeListeners = new Set<() => void>();
+    const setSharedScope = (next: TrackerScope) => {
+      sharedScope = next;
+      for (const listener of scopeListeners) listener();
+    };
+    const subscribeScope = (listener: () => void) => {
+      scopeListeners.add(listener);
+      return () => scopeListeners.delete(listener);
+    };
+
+    const sidebarContextMenus: { kind: string; id: string }[] = [];
+    const workspace = new TrackerWorkspace({
+      container: mainContainer as unknown as HTMLElement,
+      store,
+      defaultViewMode: "kanban",
+      getLabelColors: () => ({}),
+      getScope: () => sharedScope,
+      onScopeChange: setSharedScope,
+      subscribeScope,
+      getViews: () => savedViews,
+      doc: doc as unknown as Document,
+      actions: {
+        onCreateInitiative() {},
+        onEditInitiative() {},
+        onCreateProject() {},
+        onEditProject() {},
+        onCreateIssue() {},
+        onEditIssue() {},
+      },
+    });
+    workspace.mount();
+
+    const sidebar = new TrackerSidebar({
+      container: sidebarContainer as unknown as HTMLElement,
+      store,
+      getScope: () => sharedScope,
+      getViews: () => savedViews,
+      subscribeScope,
+      doc: doc as unknown as Document,
+      actions: {
+        onSelectScope: setSharedScope,
+        onCreateView() {},
+        onCreateInitiative() {},
+        onCreateProject() {},
+        onCreateIssue() {},
+        onContextMenuView(view) {
+          sidebarContextMenus.push({ kind: "view", id: view.id });
+        },
+        onContextMenuInitiative(initiative) {
+          sidebarContextMenus.push({ kind: "initiative", id: initiative.id });
+        },
+        onContextMenuProject(project) {
+          sidebarContextMenus.push({ kind: "project", id: project.id });
+        },
+      },
+    });
+    sidebar.mount();
+
+    expect(mainContainer.querySelector(".minutiae-tracker-sidebar")).toBeNull();
+    expect(
+      mainContainer.querySelectorAll("button").some((btn) => btn.textContent.includes("↗")),
+    ).toBe(false);
+
+    // Click custom view in sidebar -> renders only visible statuses & filtered issues
+    const viewNavBtn = sidebarContainer.querySelector(
+      '.minutiae-tracker-nav-item[data-view-id="VIEW-1"]',
+    )!;
+    viewNavBtn.dispatch("click");
+    expect(workspace.getScope()).toEqual({ kind: "view", viewId: "VIEW-1" });
+    expect(
+      mainContainer.querySelectorAll(".minutiae-tracker-column").map((c) => c.dataset.status),
+    ).toEqual(["todo", "paused", "progressing", "done"]);
+    expect(
+      mainContainer.querySelectorAll(".minutiae-tracker-card").map((c) => c.dataset.issueId),
+    ).toEqual(["ISS-1"]);
+    viewNavBtn.dispatch("contextmenu");
+
+    const board = mainContainer.querySelector(".minutiae-tracker-kanban")!;
+    board.scrollLeft = 360;
+
+    const projectNavBtn = sidebarContainer.querySelector(
+      '.minutiae-tracker-nav-item[data-project-id="PRJ-1"]',
+    )!;
+    projectNavBtn.dispatch("click");
+    expect(workspace.getScope()).toEqual({ kind: "project", projectId: "PRJ-1" });
+    expect(mainContainer.querySelector(".minutiae-tracker-kanban")!.scrollLeft).toBe(0);
+
+    projectNavBtn.dispatch("contextmenu");
+    sidebarContainer
+      .querySelector('.minutiae-tracker-nav-item[data-initiative-id="INI-1"]')!
+      .dispatch("contextmenu");
+    expect(sidebarContextMenus).toEqual([
+      { kind: "view", id: "VIEW-1" },
       { kind: "project", id: "PRJ-1" },
       { kind: "initiative", id: "INI-1" },
     ]);

@@ -1,6 +1,8 @@
 import { App, Modal, Notice } from "obsidian";
 
 import {
+  type FilterClause,
+  type FilterOperator,
   INITIATIVE_STATUSES,
   INITIATIVE_STATUS_LABELS,
   ISSUE_PRIORITIES,
@@ -10,16 +12,29 @@ import {
   type Initiative,
   type InitiativeStatus,
   type Issue,
+  type IssueFilterState,
   type IssuePriority,
   type IssueStatus,
   PROJECT_STATUSES,
   PROJECT_STATUS_META,
   type Project,
+  type ProjectFilterState,
   type ProjectStatus,
+  type SavedView,
+  type SavedViewTarget,
+  type ViewMode,
   getLabelColor,
   normalizeLabels,
 } from "./model";
-import { collectAllLabels, resolveInitiativeForProject, resolveProjectForIssue } from "./query";
+import {
+  cloneIssueFilters,
+  cloneProjectFilters,
+  collectAllLabels,
+  createEmptyIssueFilters,
+  createEmptyProjectFilters,
+  resolveInitiativeForProject,
+  resolveProjectForIssue,
+} from "./query";
 import type { TrackerStore } from "./store";
 
 function createField(container: HTMLElement, labelText: string): HTMLElement {
@@ -595,6 +610,323 @@ export class IssueModal extends Modal {
 
     bindSubmitShortcut(contentEl, titleInput, runSubmit);
     titleInput.focus();
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+export interface CustomViewModalOptions {
+  existing?: SavedView | null;
+  draft?: Partial<Omit<SavedView, "id">>;
+  onSave: (view: Omit<SavedView, "id">, existingId?: string) => Promise<void>;
+  onDelete?: (viewId: string) => Promise<void>;
+}
+
+export class CustomViewModal extends Modal {
+  private readonly store: TrackerStore;
+  private readonly options: CustomViewModalOptions;
+
+  constructor(app: App, store: TrackerStore, options: CustomViewModalOptions) {
+    super(app);
+    this.store = store;
+    this.options = options;
+  }
+
+  onOpen(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.addClass("minutiae-tracker-modal");
+
+    const existing = this.options.existing ?? null;
+    const draft = this.options.draft;
+    const snapshot = this.store.getSnapshot();
+
+    let target: SavedViewTarget = existing?.target ?? draft?.target ?? "issues";
+    let viewMode: ViewMode = existing?.viewMode ?? draft?.viewMode ?? "kanban";
+    const sortField = existing?.sortField ?? draft?.sortField ?? "manual";
+    let hiddenSet = new Set<string>(existing?.hiddenStatuses ?? draft?.hiddenStatuses ?? []);
+    const issueFilters: IssueFilterState = cloneIssueFilters(
+      existing?.issueFilters ?? draft?.issueFilters ?? createEmptyIssueFilters(),
+    );
+    const projectFilters: ProjectFilterState = cloneProjectFilters(
+      existing?.projectFilters ?? draft?.projectFilters ?? createEmptyProjectFilters(),
+    );
+
+    contentEl.createEl("h2", {
+      text: existing ? `Edit View (${existing.name})` : "New Custom View",
+    });
+
+    const nameField = createField(contentEl, "View name");
+    const nameInput = nameField.createEl("input", {
+      type: "text",
+      cls: "minutiae-tracker-input",
+      placeholder: "e.g. Active Urgent, Ongoing Projects",
+      value: existing?.name ?? draft?.name ?? "",
+    });
+
+    const topRow = contentEl.createDiv({ cls: "minutiae-tracker-field-row" });
+
+    const targetField = createField(topRow, "Target");
+    const targetSelect = targetField.createEl("select", { cls: "minutiae-tracker-select" });
+    for (const [val, label] of [
+      ["issues", "Issues"],
+      ["projects", "Projects"],
+    ] as const) {
+      const opt = targetSelect.createEl("option", { value: val, text: label });
+      if (val === target) opt.selected = true;
+    }
+
+    const layoutField = createField(topRow, "Layout");
+    const layoutSelect = layoutField.createEl("select", { cls: "minutiae-tracker-select" });
+    for (const [val, label] of [
+      ["kanban", "Kanban"],
+      ["list", "List"],
+    ] as const) {
+      const opt = layoutSelect.createEl("option", { value: val, text: label });
+      if (val === viewMode) opt.selected = true;
+    }
+    layoutSelect.addEventListener("change", () => {
+      viewMode = layoutSelect.value as ViewMode;
+    });
+
+    const dynamicArea = contentEl.createDiv({ cls: "minutiae-tracker-view-config" });
+
+    const renderClauseEditor = <T extends string>(
+      parent: HTMLElement,
+      label: string,
+      options: readonly { value: T; label: string }[],
+      getClause: () => FilterClause<T> | null,
+      setClause: (clause: FilterClause<T> | null) => void,
+    ) => {
+      const box = parent.createDiv({ cls: "minutiae-tracker-clause-editor" });
+      const header = box.createDiv({ cls: "minutiae-tracker-clause-header" });
+      header.createSpan({ cls: "minutiae-tracker-field-label", text: label });
+
+      const current = getClause();
+      const opSelect = header.createEl("select", { cls: "minutiae-tracker-inline-select" });
+      for (const [opVal, opLabel] of [
+        ["is", "is"],
+        ["is_not", "is not"],
+      ] as const) {
+        const opt = opSelect.createEl("option", { value: opVal, text: opLabel });
+        if ((current?.operator ?? "is") === opVal) opt.selected = true;
+      }
+
+      const selected = new Set<T>(current?.values ?? []);
+      const syncClause = () => {
+        if (selected.size === 0) {
+          setClause(null);
+        } else {
+          setClause({
+            operator: opSelect.value as FilterOperator,
+            values: Array.from(selected),
+          });
+        }
+      };
+      opSelect.addEventListener("change", syncClause);
+
+      const chipWrap = box.createDiv({ cls: "minutiae-tracker-toggle-chips" });
+      if (options.length === 0) {
+        chipWrap.createSpan({ cls: "minutiae-tracker-nav-empty", text: "None available" });
+        return;
+      }
+
+      for (const option of options) {
+        const chip = chipWrap.createEl("button", {
+          cls: `minutiae-tracker-choice-chip${selected.has(option.value) ? " is-selected" : ""}`,
+          text: option.label,
+          attr: { type: "button" },
+        });
+        chip.addEventListener("click", () => {
+          if (selected.has(option.value)) {
+            selected.delete(option.value);
+            chip.removeClass("is-selected");
+          } else {
+            selected.add(option.value);
+            chip.addClass("is-selected");
+          }
+          syncClause();
+        });
+      }
+    };
+
+    const renderDynamicSection = () => {
+      dynamicArea.empty();
+
+      const statusList =
+        target === "projects"
+          ? PROJECT_STATUSES.map((s) => ({ value: s, label: PROJECT_STATUS_META[s].label }))
+          : ISSUE_STATUSES.map((s) => ({ value: s, label: ISSUE_STATUS_META[s].label }));
+
+      const visibleField = createField(dynamicArea, "Visible statuses");
+      const visibleChips = visibleField.createDiv({ cls: "minutiae-tracker-toggle-chips" });
+      for (const item of statusList) {
+        const isVisible = !hiddenSet.has(item.value);
+        const btn = visibleChips.createEl("button", {
+          cls: `minutiae-tracker-choice-chip${isVisible ? " is-selected" : ""}`,
+          text: item.label,
+          attr: { type: "button" },
+        });
+        btn.addEventListener("click", () => {
+          if (hiddenSet.has(item.value)) {
+            hiddenSet.delete(item.value);
+            btn.addClass("is-selected");
+          } else {
+            hiddenSet.add(item.value);
+            btn.removeClass("is-selected");
+          }
+        });
+      }
+
+      const searchField = createField(dynamicArea, "Search filter (optional)");
+      const searchInput = searchField.createEl("input", {
+        type: "text",
+        cls: "minutiae-tracker-input",
+        placeholder: "Match text in ID, title, labels...",
+        value: target === "projects" ? projectFilters.search : issueFilters.search,
+      });
+      searchInput.addEventListener("input", () => {
+        if (target === "projects") projectFilters.search = searchInput.value;
+        else issueFilters.search = searchInput.value;
+      });
+
+      const initiativeOptions = [
+        { value: "unassigned", label: "No initiative" },
+        ...snapshot.initiatives.map((i) => ({ value: i.id, label: i.title })),
+      ];
+
+      if (target === "issues") {
+        renderClauseEditor(
+          dynamicArea,
+          "Status filter",
+          ISSUE_STATUSES.map((s) => ({ value: s, label: ISSUE_STATUS_META[s].label })),
+          () => issueFilters.status,
+          (c) => {
+            issueFilters.status = c;
+          },
+        );
+        renderClauseEditor(
+          dynamicArea,
+          "Priority filter",
+          ISSUE_PRIORITIES.map((p) => ({ value: p, label: ISSUE_PRIORITY_META[p].label })),
+          () => issueFilters.priority,
+          (c) => {
+            issueFilters.priority = c;
+          },
+        );
+        renderClauseEditor(
+          dynamicArea,
+          "Labels filter",
+          collectAllLabels(snapshot.issues).map((l) => ({ value: l, label: l })),
+          () => issueFilters.labels,
+          (c) => {
+            issueFilters.labels = c;
+          },
+        );
+        renderClauseEditor(
+          dynamicArea,
+          "Project filter",
+          [
+            { value: "unassigned", label: "No project (Inbox)" },
+            ...snapshot.projects.map((p) => ({ value: p.id, label: p.title })),
+          ],
+          () => issueFilters.project,
+          (c) => {
+            issueFilters.project = c;
+          },
+        );
+        renderClauseEditor(
+          dynamicArea,
+          "Initiative filter",
+          initiativeOptions,
+          () => issueFilters.initiative,
+          (c) => {
+            issueFilters.initiative = c;
+          },
+        );
+      } else {
+        renderClauseEditor(
+          dynamicArea,
+          "Status filter",
+          PROJECT_STATUSES.map((s) => ({ value: s, label: PROJECT_STATUS_META[s].label })),
+          () => projectFilters.status,
+          (c) => {
+            projectFilters.status = c;
+          },
+        );
+        renderClauseEditor(
+          dynamicArea,
+          "Initiative filter",
+          initiativeOptions,
+          () => projectFilters.initiative,
+          (c) => {
+            projectFilters.initiative = c;
+          },
+        );
+      }
+    };
+
+    targetSelect.addEventListener("change", () => {
+      target = targetSelect.value as SavedViewTarget;
+      hiddenSet = new Set();
+      renderDynamicSection();
+    });
+    renderDynamicSection();
+
+    const submit = async () => {
+      const name = nameInput.value.trim();
+      if (!name) {
+        new Notice("View name is required.");
+        nameInput.focus();
+        return;
+      }
+      const allowedStatuses: readonly string[] =
+        target === "projects" ? PROJECT_STATUSES : ISSUE_STATUSES;
+      const hiddenStatuses = allowedStatuses.filter((status) => hiddenSet.has(status));
+
+      try {
+        await this.options.onSave(
+          {
+            name,
+            target,
+            viewMode,
+            sortField,
+            hiddenStatuses,
+            issueFilters: target === "issues" ? cloneIssueFilters(issueFilters) : undefined,
+            projectFilters: target === "projects" ? cloneProjectFilters(projectFilters) : undefined,
+          },
+          existing?.id,
+        );
+        this.close();
+      } catch (error) {
+        new Notice(error instanceof Error ? error.message : "Failed to save view.");
+      }
+    };
+
+    const actions = contentEl.createDiv({ cls: "minutiae-tracker-modal-actions" });
+    if (existing && this.options.onDelete) {
+      const onDelete = this.options.onDelete;
+      const left = actions.createDiv({ cls: "minutiae-tracker-modal-actions-left" });
+      addTwoStepDeleteButton(left, async () => {
+        await onDelete(existing.id);
+        this.close();
+      });
+    }
+
+    const right = actions.createDiv({ cls: "minutiae-tracker-modal-actions-right" });
+    const cancelBtn = right.createEl("button", { text: "Cancel" });
+    cancelBtn.addEventListener("click", () => this.close());
+    const saveBtn = right.createEl("button", {
+      text: existing ? "Save" : "Create",
+      cls: "mod-cta",
+    });
+    const runSubmit = createSingleFlightSubmit(saveBtn, submit);
+    saveBtn.addEventListener("click", runSubmit);
+
+    bindSubmitShortcut(contentEl, nameInput, runSubmit);
+    nameInput.focus();
   }
 
   onClose(): void {

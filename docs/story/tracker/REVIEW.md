@@ -39,3 +39,15 @@
 - 프로젝트 상태를 `planned`, `paused`, `progressing`, `ongoing`, `completed`, `canceled` 6종으로 변경했다. 기존 `active`는 `progressing`, 수동 입력 `always`는 `ongoing`으로 경계 파서에서 자동 매핑한다.
 - 프로젝트 뷰(`Projects`)에도 칸반 보드(6개 상태 컬럼, 드래그앤드롭 상태 이동·순서 정렬)와 리스트 뷰 전환, 검색·이니셔티브 필터를 추가했다. `Project` 엔티티에 `order` 필드를 추가하고 `store.moveProject`로 frontmatter에 반영한다.
 - 이슈·프로젝트·이니셔티브 카드, 리스트 행, 사이드바 항목에서 우클릭 시 Obsidian 네이티브 `Menu` 컨텍스트 메뉴(편집, 노트 열기, 하위 항목 생성, 상태·우선순위 변경, 삭제)를 열도록 연결했다.
+
+## 2026-12-11 — 오른쪽 독 사이드바 분리 및 UI 정리
+
+- 내장 사이드바를 `TrackerSidebarView`(`minutiae-tracker-sidebar-view`)로 분리해 Obsidian 오른쪽 사이드바 영역(`getRightLeaf(false)`)에 표시한다. 메인 `TrackerView`를 열거나 해당 탭으로 전환하면 오른쪽 사이드바도 자동으로 함께 활성화되고 공유 스코프가 동기화된다.
+- 이슈·프로젝트 카드, 리스트 행, 헤더의 `↗`(Open note) 버튼을 모두 제거했다(노트 열기는 우클릭 메뉴와 편집 모달에서만 제공한다).
+- Obsidian 기본 버튼 높이(`32px`)와 그림자가 뱃지·필 버튼에 적용되던 문제를 막기 위해 트래커 내부 버튼에 `height: auto; min-height: 0; box-shadow: none;` 리셋을 추가하고 상하·좌우 패딩을 줄였다.
+
+## 2026-12-11 — 상태 표시 토글, Linear 스타일 필터, 커스텀 뷰 추가
+
+- `Display` 팝오버와 칸반 컬럼 숨김(`−`) 버튼으로 이슈·프로젝트 상태를 세로 접힘 없이 완전히 숨기고 다시 켤 수 있게 했다(기본 뷰 숨김 상태와 커스텀 뷰별 숨김 상태 모두 설정에 영구 저장).
+- 기존 단일 드롭다운 필터를 Linear 스타일의 `+ Filter` 팝오버와 인라인 필터 칩(`is` / `is not` 토글, 다중 값 선택, 칩별 제거)으로 개편했다(이슈: 상태·우선순위·라벨·프로젝트·이니셔티브, 프로젝트: 상태·이니셔티브).
+- 커스텀 뷰(`SavedView`)를 추가해 `CustomViewModal` 또는 툴바의 `Save as view`로 뷰를 정의하고 오른쪽 사이드바 `Views` 섹션에서 개수 배지와 함께 조회·편집·복제·삭제할 수 있게 했다.

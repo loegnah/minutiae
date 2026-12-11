@@ -30,6 +30,44 @@ export type InitiativeStatus = (typeof INITIATIVE_STATUSES)[number];
 export const VIEW_MODES = ["kanban", "list"] as const;
 export type ViewMode = (typeof VIEW_MODES)[number];
 
+export const SAVED_VIEW_TARGETS = ["issues", "projects"] as const;
+export type SavedViewTarget = (typeof SAVED_VIEW_TARGETS)[number];
+
+export type FilterOperator = "is" | "is_not";
+
+export interface FilterClause<T extends string = string> {
+  operator: FilterOperator;
+  values: T[];
+}
+
+export interface IssueFilterState {
+  search: string;
+  status: FilterClause<IssueStatus> | null;
+  priority: FilterClause<IssuePriority> | null;
+  labels: FilterClause<string> | null;
+  project: FilterClause<string> | null;
+  initiative: FilterClause<string> | null;
+}
+
+export interface ProjectFilterState {
+  search: string;
+  status: FilterClause<ProjectStatus> | null;
+  initiative: FilterClause<string> | null;
+}
+
+export type IssueSortField = "manual" | "priority" | "title" | "updated";
+
+export interface SavedView {
+  id: string;
+  name: string;
+  target: SavedViewTarget;
+  viewMode: ViewMode;
+  sortField: IssueSortField;
+  hiddenStatuses: string[];
+  issueFilters?: IssueFilterState;
+  projectFilters?: ProjectFilterState;
+}
+
 export type StatusTone = "muted" | "default" | "warning" | "accent" | "info" | "success" | "danger";
 
 export interface IssueStatusMeta {

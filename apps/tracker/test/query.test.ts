@@ -1,15 +1,20 @@
 import { describe, expect, it } from "bun:test";
 
-import type { Initiative, Issue, Project, TrackerSnapshot } from "../src/model";
+import type { Initiative, Issue, Project, SavedView, TrackerSnapshot } from "../src/model";
 import {
   ORDER_STEP,
   collectAllLabels,
   computeKanbanDrop,
-  createEmptyFilters,
+  createEmptyIssueFilters,
+  createEmptyProjectFilters,
+  evaluateSavedViewCount,
   filterIssues,
+  filterProjects,
   getInitiativeStats,
   getIssuesInScope,
   getProjectStats,
+  getVisibleIssueStatuses,
+  getVisibleProjectStatuses,
   groupIssuesByStatus,
   groupProjectsByStatus,
   resolveInitiativeForProject,
@@ -159,28 +164,104 @@ describe("hierarchy resolution and scoping", () => {
 });
 
 describe("filtering, sorting, grouping, and labels", () => {
-  it("filters by status, priority, labels, project, and search text", () => {
+  it("filters issues by is / is_not clauses across status, priority, labels, project, initiative, and search", () => {
     expect(
-      filterIssues(issues, projects, {
-        ...createEmptyFilters(),
-        statuses: ["progressing", "backlog"],
-        labels: ["ux"],
-      }).map((i) => i.id),
+      filterIssues(
+        issues,
+        projects,
+        {
+          ...createEmptyIssueFilters(),
+          status: { operator: "is", values: ["progressing", "backlog"] },
+          labels: { operator: "is", values: ["ux"] },
+        },
+        initiatives,
+      ).map((i) => i.id),
     ).toEqual(["ISS-1", "ISS-3"]);
 
     expect(
-      filterIssues(issues, projects, {
-        ...createEmptyFilters(),
-        projectId: "unassigned",
-      }).map((i) => i.id),
+      filterIssues(
+        issues,
+        projects,
+        {
+          ...createEmptyIssueFilters(),
+          status: { operator: "is_not", values: ["canceled", "done"] },
+        },
+        initiatives,
+      ).map((i) => i.id),
+    ).toEqual(["ISS-1", "ISS-3"]);
+
+    expect(
+      filterIssues(
+        issues,
+        projects,
+        {
+          ...createEmptyIssueFilters(),
+          project: { operator: "is", values: ["unassigned"] },
+        },
+        initiatives,
+      ).map((i) => i.id),
     ).toEqual(["ISS-3"]);
 
     expect(
-      filterIssues(issues, projects, {
-        ...createEmptyFilters(),
-        search: "kanban",
-      }).map((i) => i.id),
+      filterIssues(
+        issues,
+        projects,
+        {
+          ...createEmptyIssueFilters(),
+          initiative: { operator: "is", values: ["INI-1"] },
+        },
+        initiatives,
+      ).map((i) => i.id),
     ).toEqual(["ISS-1", "ISS-2", "ISS-4"]);
+
+    expect(
+      filterIssues(
+        issues,
+        projects,
+        {
+          ...createEmptyIssueFilters(),
+          search: "kanban",
+        },
+        initiatives,
+      ).map((i) => i.id),
+    ).toEqual(["ISS-1", "ISS-2", "ISS-4"]);
+  });
+
+  it("filters projects and evaluates saved view counts excluding hidden statuses", () => {
+    expect(
+      filterProjects(projects, initiatives, {
+        ...createEmptyProjectFilters(),
+        status: { operator: "is_not", values: ["ongoing"] },
+      }).map((p) => p.id),
+    ).toEqual(["PRJ-1"]);
+
+    expect(getVisibleIssueStatuses(["backlog", "canceled"])).toEqual([
+      "todo",
+      "paused",
+      "progressing",
+      "done",
+    ]);
+    expect(getVisibleProjectStatuses(["canceled"])).toEqual([
+      "planned",
+      "paused",
+      "progressing",
+      "ongoing",
+      "completed",
+    ]);
+
+    const issueView: SavedView = {
+      id: "VIEW-1",
+      name: "Active UX",
+      target: "issues",
+      viewMode: "kanban",
+      sortField: "manual",
+      hiddenStatuses: ["backlog", "canceled"],
+      issueFilters: {
+        ...createEmptyIssueFilters(),
+        labels: { operator: "is", values: ["ux"] },
+      },
+    };
+    expect(evaluateSavedViewCount(snapshot, issueView)).toBe(1);
   });
 
   it("sorts by priority rank descending and collects unique sorted labels", () => {
