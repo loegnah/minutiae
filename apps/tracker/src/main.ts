@@ -5,6 +5,7 @@ import { CustomViewModal, InitiativeModal, IssueModal, ProjectModal } from "./mo
 import { type IssueStatus, type ProjectStatus, type SavedView, nextEntityId } from "./model";
 import { type TrackerScope, cloneIssueFilters, cloneProjectFilters } from "./query";
 import { DEFAULT_SETTINGS, TrackerSettingTab, type TrackerSettings } from "./settings";
+import { resolveSidebarSyncAction, revealOutlineInRightSidebar } from "./sidebarSync";
 import { TrackerStore, createObsidianVaultAdapter, isFileInRootFolder } from "./store";
 import {
   TRACKER_SIDEBAR_VIEW_TYPE,
@@ -100,18 +101,16 @@ export default class MinutiaeTrackerPlugin extends Plugin {
 
     this.registerEvent(
       this.app.workspace.on("active-leaf-change", (leaf) => {
-        if (!leaf || this.syncingSidebar) return;
-        if (leaf.view.getViewType() === TRACKER_VIEW_TYPE) {
-          void this.ensureSidebarRevealed(leaf);
-        }
+        if (!leaf || this.syncingSidebar || !this.app.workspace.layoutReady) return;
+        void this.syncSidebarForLeaf(leaf);
       }),
     );
 
     this.app.workspace.onLayoutReady(() => {
       this.store.refresh();
       const activeLeaf = this.app.workspace.getMostRecentLeaf();
-      if (activeLeaf?.view.getViewType() === TRACKER_VIEW_TYPE) {
-        void this.ensureSidebarRevealed(activeLeaf);
+      if (activeLeaf) {
+        void this.syncSidebarForLeaf(activeLeaf);
       }
     });
   }
@@ -310,6 +309,32 @@ export default class MinutiaeTrackerPlugin extends Plugin {
     }
     await this.ensureSidebarRevealed(leaf);
     void this.app.workspace.revealLeaf(leaf);
+  }
+
+  async syncSidebarForLeaf(leaf: WorkspaceLeaf): Promise<void> {
+    if (this.syncingSidebar) return;
+    const action = resolveSidebarSyncAction(
+      this.app.workspace,
+      leaf,
+      TRACKER_VIEW_TYPE,
+      TRACKER_SIDEBAR_VIEW_TYPE,
+    );
+    if (action.kind === "reveal-tracker-sidebar") {
+      await this.ensureSidebarRevealed(leaf);
+      return;
+    }
+    if (action.kind === "reveal-outline") {
+      this.syncingSidebar = true;
+      try {
+        await revealOutlineInRightSidebar(
+          this.app.workspace,
+          leaf,
+          action.trackerSidebarLeaf.parent,
+        );
+      } finally {
+        this.syncingSidebar = false;
+      }
+    }
   }
 
   async ensureSidebarRevealed(keepActiveLeaf?: WorkspaceLeaf): Promise<void> {
