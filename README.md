@@ -1,11 +1,34 @@
 # Minutiae
 
-Obsidian 편의 기능(QoL) 모음 플러그인.
+Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 플러그인 2개와 공용 패키지 1개를 빌드한다.
 
-## 기능
+## 플러그인
 
-- **코드 블록 단계별 전체 선택**: 코드 블록 내 `Cmd/Ctrl + A` 입력 시 `내용` → `블록 전체` → `문서 전체` 순으로 선택 확장.
-- **표 넓게 보기**: 본문 폭과 작은 표의 원래 너비·위치는 유지하고, 본문보다 넓은 표만 필요한 너비로 확장해 중앙에 표시. 패널보다 큰 표는 표 안에서 가로 스크롤. 읽기 모드와 라이브 프리뷰에서 지원하며, `설정 → Minutiae → Wide tables`에서 즉시 켜거나 끌 수 있음(기본 켜짐). Obsidian의 `읽기 쉬운 줄 길이`가 켜져 있을 때 적용되며, 원본 마크다운은 변경하지 않음.
+- **Minutiae Pack** (`apps/pack`, id `minutiae-pack`)
+  - **코드 블록 단계별 전체 선택**: 코드 블록 내 `Cmd/Ctrl + A` 입력 시 `내용` → `블록 전체` → `문서 전체` 순으로 선택 확장.
+  - **노트 타입 배지**: frontmatter `type` 값을 탐색기·검색·빠른 전환기에 배지로 표시.
+  - **표 넓게 보기**: 본문 폭과 작은 표의 원래 너비·위치는 유지하고, 본문보다 넓은 표만 필요한 너비로 확장해 중앙에 표시. 패널보다 큰 표는 표 안에서 가로 스크롤. 읽기 모드와 라이브 프리뷰에서 지원하며, `설정 → Minutiae Pack → Wide tables`에서 즉시 켜거나 끌 수 있음(기본 켜짐). Obsidian의 `읽기 쉬운 줄 길이`가 켜져 있을 때 적용되며, 원본 마크다운은 변경하지 않음.
+- **Minutiae Explorer** (`apps/explorer`, id `minutiae-explorer`)
+  - **분할 탐색기**: 위에는 폴더만, 아래에는 선택한 폴더(또는 루트)의 파일만 보여준다. `설정 → Minutiae Explorer → Split file explorer`에서 켜거나 끌 수 있음(기본 켜짐).
+  - **현재 파일 따라가기**: 활성 파일이 바뀌면 파일 탐색기에서 그 파일을 보여준다. `설정 → Minutiae Explorer → Follow active file`에서 켜거나 끌 수 있음(기본 켜짐).
+
+## 구조
+
+```text
+apps/pack/         Minutiae Pack 플러그인 (manifest.json · src/ · styles.css · test/)
+apps/explorer/     Minutiae Explorer 플러그인 (manifest.json · src/ · styles.css · test/)
+packages/shared/   @minutiae/shared — 설정 로드·토글 공용 헬퍼 (빌드 때 각 main.js에 번들됨)
+theme/             Minutiae 테마
+script/            build · deploy · setup
+dist/<id>/         빌드 결과물 (플러그인마다 main.js · manifest.json · styles.css)
+```
+
+## 새 플러그인 추가
+
+1. `apps/<dir>/manifest.json`에 새 id로 매니페스트를 쓴다.
+2. `apps/<dir>/src/main.ts`(필요하면 `settings.ts`, 기능 모듈)를 쓴다. 공용 코드는 `@minutiae/shared`에서 import한다.
+3. `apps/<dir>/styles.css`와 `apps/<dir>/test/`를 추가한다.
+4. `bun run build`로 `dist/<id>/`에 `main.js`, `manifest.json`, `styles.css`가 생기는지 확인한다.
 
 ## 개발 및 테스트
 
@@ -25,7 +48,7 @@ bun run build
 
 ### 보관함(Vault) 연동
 
-빌드 결과물(`dist/`)과 테마(`theme/`)를 볼트 경로로 복사:
+빌드 결과물(`dist/`의 플러그인별 폴더)과 테마(`theme/`)를 볼트 경로로 복사:
 
 ```bash
 # 배포할 기본 볼트 경로 설정 (.deploy.json 저장)

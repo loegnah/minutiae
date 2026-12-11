@@ -6,7 +6,12 @@
       "name": "obsidian-plugin-minutiae",
       "devDependencies": {
         "@codemirror/language": "^6.12.4",
+        "@codemirror/state": "^6.5.0",
+        "@codemirror/view": "^6.38.6",
+        "@lezer/common": "^1.5.2",
+        "@lezer/lr": "^1.4.10",
         "@lezer/markdown": "^1.7.2",
+        "@minutiae/shared": "workspace:*",
         "@types/bun": "^1.4.1",
         "@types/node": "^20.17.0",
         "obsidian": "latest",
@@ -14,6 +19,10 @@
         "oxlint": "^1.81.0",
         "typescript": "^5.7.3",
       },
+    },
+    "packages/shared": {
+      "name": "@minutiae/shared",
+      "version": "0.1.0",
     },
   },
   "packages": {
@@ -32,6 +41,8 @@
     "@lezer/markdown": ["@lezer/markdown@1.7.2", "", { "dependencies": { "@lezer/common": "^1.5.0", "@lezer/highlight": "^1.0.0" } }, "sha512-iTkYvoVcKt3WkeL7qUDyXHONZEwLio4wj8KTNi2dnjQEXBZKMV63BpQrPqfsM+OkvuRbiSTAcycYAsQzLhRNoQ=="],
 
     "@marijn/find-cluster-break": ["@marijn/find-cluster-break@1.0.4", "", {}, "sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ=="],
+
+    "@minutiae/shared": ["@minutiae/shared@workspace:packages/shared"],
 
     "@oxfmt/binding-android-arm-eabi": ["@oxfmt/binding-android-arm-eabi@0.66.0", "", { "os": "android", "cpu": "arm" }, "sha512-2Me9eoptv6ERdEuI2P8AOlYdHHraXebJaM6SC0kc2Dfb+mLrep2db+fedBPKaYn673h/vBgvP4tkOdAbaudX6w=="],
 

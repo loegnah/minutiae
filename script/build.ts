@@ -1,9 +1,11 @@
 import { watch } from "node:fs";
-import { copyFile, mkdir } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rm } from "node:fs/promises";
 import { builtinModules } from "node:module";
+import { join } from "node:path";
 
 const prod = process.argv.includes("production");
 const isWatch = process.argv.includes("--watch");
+const appsDir = "apps";
 const outdir = "dist";
 
 const external = [
@@ -15,18 +17,34 @@ const external = [
   ...builtinModules.map((m) => `node:${m}`),
 ];
 
-async function copyAssets() {
-  await Promise.all([
-    copyFile("manifest.json", `${outdir}/manifest.json`),
-    copyFile("src/styles.css", `${outdir}/styles.css`),
-  ]);
+interface AppInfo {
+  dir: string;
+  id: string;
 }
 
-async function bundle() {
-  await mkdir(outdir, { recursive: true });
+async function findApps(): Promise<AppInfo[]> {
+  const entries = await readdir(appsDir, { withFileTypes: true });
+  const apps: AppInfo[] = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const manifestPath = join(appsDir, entry.name, "manifest.json");
+    const manifestFile = Bun.file(manifestPath);
+    if (!(await manifestFile.exists())) continue;
+    const manifest = (await manifestFile.json()) as { id?: unknown };
+    if (typeof manifest.id !== "string" || manifest.id.length === 0) {
+      throw new Error(`${manifestPath} has no "id".`);
+    }
+    apps.push({ dir: entry.name, id: manifest.id });
+  }
+  return apps;
+}
+
+async function bundleApp(app: AppInfo) {
+  const appOutdir = join(outdir, app.id);
+  await mkdir(appOutdir, { recursive: true });
   const result = await Bun.build({
-    entrypoints: ["src/main.ts"],
-    outdir,
+    entrypoints: [join(appsDir, app.dir, "src/main.ts")],
+    outdir: appOutdir,
     naming: "main.js",
     format: "cjs",
     target: "browser",
@@ -40,18 +58,34 @@ async function bundle() {
     if (!isWatch) process.exit(1);
     return;
   }
-  await copyAssets();
-  console.log(`[${new Date().toLocaleTimeString()}] Built to ${outdir}/`);
+  await Promise.all([
+    copyFile(join(appsDir, app.dir, "manifest.json"), join(appOutdir, "manifest.json")),
+    copyFile(join(appsDir, app.dir, "styles.css"), join(appOutdir, "styles.css")),
+  ]);
+  console.log(`[${new Date().toLocaleTimeString()}] Built ${app.id} to ${appOutdir}/`);
 }
 
+async function bundle() {
+  const apps = await findApps();
+  if (apps.length === 0) {
+    console.error(`❌ No apps found in ${appsDir}/. Each app needs a manifest.json.`);
+    if (!isWatch) process.exit(1);
+    return;
+  }
+  await Promise.all(apps.map((app) => bundleApp(app)));
+}
+
+// deploy copies every dist/ folder, so drop outputs of renamed or removed apps.
+// Once per run, so a failed watch rebuild keeps the last good output.
+await rm(outdir, { recursive: true, force: true });
 await bundle();
 
 if (isWatch) {
-  console.log("Watching src/ and manifest.json for changes...");
-  watch("src", { recursive: true }, async () => {
+  console.log(`Watching ${appsDir}/ and packages/ for changes...`);
+  watch(appsDir, { recursive: true }, async () => {
     await bundle();
   });
-  watch("manifest.json", async () => {
-    await copyAssets();
+  watch("packages", { recursive: true }, async () => {
+    await bundle();
   });
 }

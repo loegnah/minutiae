@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "sourceMap": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "script/**/*.ts"]
+  "include": ["apps/**/*.ts", "packages/**/*.ts", "script/**/*.ts"]
 }

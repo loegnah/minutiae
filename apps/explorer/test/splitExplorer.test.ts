@@ -6,7 +6,7 @@ import {
   normalizeFolderPath,
   resolveFollowedFolder,
   resolveRecentFiles,
-} from "../src/feature/splitExplorer";
+} from "../src/splitExplorer";
 
 const sampleFiles = [
   { path: "root-b.md", name: "root-b.md" },

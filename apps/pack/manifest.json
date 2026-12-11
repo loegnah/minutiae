@@ -1,0 +1,9 @@
+{
+  "author": "loegnah",
+  "description": "Code block select-all, note type badges, and wide tables.",
+  "id": "minutiae-pack",
+  "isDesktopOnly": false,
+  "minAppVersion": "0.15.0",
+  "name": "Minutiae Pack",
+  "version": "0.1.0"
+}

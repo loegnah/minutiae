@@ -26,34 +26,40 @@ if (!baseDir) {
   process.exit(1);
 }
 
-const pluginTargetDir = baseDir.includes(".obsidian")
-  ? baseDir
-  : join(baseDir, ".obsidian/plugins/minutiae");
-const themeTargetDir = baseDir.includes(".obsidian")
-  ? null
-  : join(baseDir, ".obsidian/themes/minutiae");
+if (baseDir.includes(".obsidian")) {
+  console.error("❌ Pass the vault root, not a path inside .obsidian/.");
+  process.exit(1);
+}
 
 const distDir = "dist";
 const themeDir = "theme";
 
-let files: string[];
+let pluginDirs: string[];
 try {
-  files = await readdir(distDir);
+  const entries = await readdir(distDir, { withFileTypes: true });
+  pluginDirs = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
 } catch {
   console.error("❌ dist/ not found. Run 'bun run build' first.");
   process.exit(1);
 }
 
-if (files.length === 0) {
-  console.error("❌ dist/ is empty. Run 'bun run build' first.");
+if (pluginDirs.length === 0) {
+  console.error("❌ dist/ has no plugin folders. Run 'bun run build' first.");
   process.exit(1);
 }
 
-await mkdir(pluginTargetDir, { recursive: true });
-await Promise.all(files.map((file) => copyFile(join(distDir, file), join(pluginTargetDir, file))));
-console.log(`✔ Deployed plugin: ${distDir}/ -> ${pluginTargetDir}`);
+for (const pluginDir of pluginDirs) {
+  const pluginTargetDir = join(baseDir, ".obsidian/plugins", pluginDir);
+  await mkdir(pluginTargetDir, { recursive: true });
+  const files = await readdir(join(distDir, pluginDir));
+  await Promise.all(
+    files.map((file) => copyFile(join(distDir, pluginDir, file), join(pluginTargetDir, file))),
+  );
+  console.log(`✔ Deployed plugin: ${join(distDir, pluginDir)}/ -> ${pluginTargetDir}`);
+}
 
-if (themeTargetDir && existsSync(themeDir)) {
+const themeTargetDir = join(baseDir, ".obsidian/themes/minutiae");
+if (existsSync(themeDir)) {
   const themeFiles = await readdir(themeDir);
   await mkdir(themeTargetDir, { recursive: true });
   await Promise.all(

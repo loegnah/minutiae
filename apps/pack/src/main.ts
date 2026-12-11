@@ -1,16 +1,14 @@
-import { Notice, Plugin, WorkspaceWindow } from "obsidian";
+import { loadSettings } from "@minutiae/shared";
+import { Plugin, WorkspaceWindow } from "obsidian";
 
-import { createCodeBlockSelectExtension } from "./feature/codeBlockSelect";
-import { registerNoteTypeBadges } from "./feature/noteType";
-import { registerSplitExplorer } from "./feature/splitExplorer";
+import { createCodeBlockSelectExtension } from "./codeBlockSelect";
+import { registerNoteTypeBadges } from "./noteType";
 import { DEFAULT_SETTINGS, MinutiaeSettingTab, type MinutiaeSettings } from "./settings";
 
 const WIDE_TABLES_CLASS = "minutiae-wide-tables";
 
-export default class MinutiaePlugin extends Plugin {
+export default class MinutiaePackPlugin extends Plugin {
   settings: MinutiaeSettings = DEFAULT_SETTINGS;
-  refreshSplitExplorer: () => void = () => {};
-  followActiveFile: () => void = () => {};
 
   async onload() {
     await this.loadSettings();
@@ -27,30 +25,6 @@ export default class MinutiaePlugin extends Plugin {
       createCodeBlockSelectExtension(() => this.settings.codeBlockSelectAll),
     );
     registerNoteTypeBadges(this, () => this.settings.noteTypeBadge);
-    const splitExplorer = registerSplitExplorer(
-      this,
-      () => this.settings.splitExplorer,
-      () => this.settings.followActiveFile,
-    );
-    this.refreshSplitExplorer = splitExplorer.refresh;
-    this.followActiveFile = splitExplorer.followActiveFile;
-
-    const statusBarItem = this.addStatusBarItem();
-    statusBarItem.setText("✨ Minutiae");
-
-    this.addRibbonIcon("sparkles", "Minutiae", () => {
-      new Notice("Minutiae is running!");
-    });
-
-    new Notice("Minutiae enabled");
-
-    this.addCommand({
-      id: "hello-minutiae",
-      name: "Say Hello",
-      callback: () => {
-        new Notice("Hello from Minutiae!");
-      },
-    });
   }
 
   onunload() {
@@ -73,7 +47,7 @@ export default class MinutiaePlugin extends Plugin {
   }
 
   async loadSettings() {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    this.settings = await loadSettings(this, DEFAULT_SETTINGS);
   }
 
   async saveSettings() {

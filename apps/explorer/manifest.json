@@ -1,0 +1,9 @@
+{
+  "author": "loegnah",
+  "description": "Split file explorer with follow active file.",
+  "id": "minutiae-explorer",
+  "isDesktopOnly": false,
+  "minAppVersion": "0.15.0",
+  "name": "Minutiae Explorer",
+  "version": "0.1.0"
+}

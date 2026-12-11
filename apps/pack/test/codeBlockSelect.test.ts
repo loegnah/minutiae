@@ -5,7 +5,7 @@ import { EditorSelection, EditorState } from "@codemirror/state";
 import type { LRParser } from "@lezer/lr";
 import { parser as mdParser } from "@lezer/markdown";
 
-import { handleCodeBlockSelect } from "../src/feature/codeBlockSelect";
+import { handleCodeBlockSelect } from "../src/codeBlockSelect";
 
 // MarkdownParser implements Parser interface, cast to LRParser for test language definition
 const mdLanguage = LRLanguage.define({

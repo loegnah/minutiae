@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { getNoteTypeFromFrontmatter, normalizeNoteType } from "../src/feature/noteType";
+import { getNoteTypeFromFrontmatter, normalizeNoteType } from "../src/noteType";
 
 describe("normalizeNoteType", () => {
   it("trims plain strings and rejects blanks", () => {
