@@ -80,7 +80,7 @@ export class TrackerSidebar {
     brand.appendChild(this.el("span", "minutiae-tracker-brand-title", "Tracker"));
     const quickNew = this.el("button", "minutiae-tracker-icon-btn", "+");
     quickNew.type = "button";
-    quickNew.title = "New issue";
+    quickNew.title = "New issue (C / Ctrl+Shift+I)";
     quickNew.setAttribute("aria-label", "New issue");
     quickNew.addEventListener("click", () =>
       this.actions.onCreateIssue({
@@ -119,7 +119,7 @@ export class TrackerSidebar {
 
     const addBtn = this.el("button", "minutiae-tracker-icon-btn", "+");
     addBtn.type = "button";
-    addBtn.title = "New view";
+    addBtn.title = "New view (Shift+V / Ctrl+Shift+V)";
     addBtn.setAttribute("aria-label", "New view");
     addBtn.addEventListener("click", () => this.actions.onCreateView());
     header.appendChild(addBtn);
@@ -163,7 +163,7 @@ export class TrackerSidebar {
 
     const addBtn = this.el("button", "minutiae-tracker-icon-btn", "+");
     addBtn.type = "button";
-    addBtn.title = "New initiative";
+    addBtn.title = "New initiative (Shift+I / Ctrl+Shift+N)";
     addBtn.addEventListener("click", () => this.actions.onCreateInitiative());
     header.appendChild(addBtn);
     section.appendChild(header);
@@ -204,7 +204,7 @@ export class TrackerSidebar {
 
     const addBtn = this.el("button", "minutiae-tracker-icon-btn", "+");
     addBtn.type = "button";
-    addBtn.title = "New project";
+    addBtn.title = "New project (Shift+P / Ctrl+Shift+P)";
     addBtn.addEventListener("click", () =>
       this.actions.onCreateProject({
         initiativeId: scope.kind === "initiative" ? scope.initiativeId : null,

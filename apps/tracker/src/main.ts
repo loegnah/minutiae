@@ -1,10 +1,17 @@
 import { loadSettings } from "@minutiae/shared";
 import { Plugin, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
 
-import { CustomViewModal, InitiativeModal, IssueModal, ProjectModal } from "./modal";
+import {
+  CustomViewModal,
+  InitiativeModal,
+  IssueModal,
+  ProjectModal,
+  ShortcutHelpModal,
+} from "./modal";
 import { type IssueStatus, type ProjectStatus, type SavedView, nextEntityId } from "./model";
 import { type TrackerScope, cloneIssueFilters, cloneProjectFilters } from "./query";
 import { DEFAULT_SETTINGS, TrackerSettingTab, type TrackerSettings } from "./settings";
+import { type GlobalCommandId, TRACKER_GLOBAL_COMMANDS } from "./shortcuts";
 import { resolveSidebarSyncAction, revealOutlineInRightSidebar } from "./sidebarSync";
 import { TrackerStore, createObsidianVaultAdapter, isFileInRootFolder } from "./store";
 import {
@@ -21,6 +28,8 @@ export default class MinutiaeTrackerPlugin extends Plugin {
   private readonly scopeListeners = new Set<() => void>();
   private refreshTimer: number | null = null;
   private syncingSidebar = false;
+  private sidebarSyncPromise: Promise<void> | null = null;
+  private sidebarSyncKind: "tracker" | "outline" | "focus" | null = null;
 
   async onload(): Promise<void> {
     await this.loadSettings();
@@ -38,51 +47,42 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       void this.activateView();
     });
 
-    this.addCommand({
-      id: "open-tracker",
-      name: "Open Minutiae Tracker",
-      callback: () => void this.activateView(),
-    });
-
-    this.addCommand({
-      id: "open-tracker-sidebar",
-      name: "Open Minutiae Tracker sidebar",
-      callback: () => void this.ensureSidebarRevealed(),
-    });
-
-    this.addCommand({
-      id: "create-view",
-      name: "Create tracker view",
-      callback: () => {
-        this.openCustomViewModal();
-      },
-    });
-
-    this.addCommand({
-      id: "create-issue",
-      name: "Create tracker issue",
-      callback: () => {
+    const commandHandlers: Record<GlobalCommandId, () => void> = {
+      "open-tracker": () => void this.activateView(),
+      "open-tracker-sidebar": () => void this.ensureSidebarRevealed(),
+      "create-view": () => this.openCustomViewModal(),
+      "create-issue": () => {
+        const defaultProjectId =
+          this.isTrackerViewActive() && this.scope.kind === "project" ? this.scope.projectId : null;
         new IssueModal(this.app, this.store, {
+          defaultProjectId,
           labelColors: this.settings.labelColors,
         }).open();
       },
-    });
-
-    this.addCommand({
-      id: "create-project",
-      name: "Create tracker project",
-      callback: () => {
-        new ProjectModal(this.app, this.store).open();
+      "create-project": () => {
+        const defaultInitiativeId =
+          this.isTrackerViewActive() && this.scope.kind === "initiative"
+            ? this.scope.initiativeId
+            : null;
+        new ProjectModal(this.app, this.store, { defaultInitiativeId }).open();
       },
-    });
-
-    this.addCommand({
-      id: "create-initiative",
-      name: "Create tracker initiative",
-      callback: () => {
+      "create-initiative": () => {
         new InitiativeModal(this.app, this.store).open();
       },
-    });
+      "open-all-issues": () => void this.openScope({ kind: "all" }),
+      "open-inbox": () => void this.openScope({ kind: "inbox" }),
+      "open-projects": () => void this.openScope({ kind: "projects" }),
+      "open-initiatives": () => void this.openScope({ kind: "initiatives" }),
+    };
+
+    for (const spec of TRACKER_GLOBAL_COMMANDS) {
+      this.addCommand({
+        id: spec.id,
+        name: spec.name,
+        hotkeys: spec.hotkeys,
+        callback: commandHandlers[spec.id],
+      });
+    }
 
     const onVaultChange = (file: TAbstractFile, oldPath?: string) => {
       if (file instanceof TFile && file.extension !== "md") return;
@@ -246,14 +246,22 @@ export default class MinutiaeTrackerPlugin extends Plugin {
     }).open();
   }
 
+  openShortcutHelpModal(): void {
+    new ShortcutHelpModal(this.app).open();
+  }
+
+  async openScope(scope: TrackerScope): Promise<void> {
+    this.setScope(scope);
+    await this.activateView();
+  }
+
+  private isTrackerViewActive(): boolean {
+    return this.app.workspace.getActiveViewOfType(TrackerView) !== null;
+  }
+
   async selectScopeFromSidebar(scope: TrackerScope): Promise<void> {
     this.setScope(scope);
-    const existing = this.app.workspace.getLeavesOfType(TRACKER_VIEW_TYPE);
-    const leaf = existing[0] ?? this.app.workspace.getLeaf("tab");
-    if (existing.length === 0) {
-      await leaf.setViewState({ type: TRACKER_VIEW_TYPE, active: true });
-    }
-    void this.app.workspace.revealLeaf(leaf);
+    await this.activateView();
   }
 
   async loadSettings(): Promise<void> {
@@ -308,7 +316,18 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       await leaf.setViewState({ type: TRACKER_VIEW_TYPE, active: true });
     }
     await this.ensureSidebarRevealed(leaf);
-    void this.app.workspace.revealLeaf(leaf);
+    await this.focusTrackerLeaf(leaf);
+  }
+
+  private async focusTrackerLeaf(leaf: WorkspaceLeaf): Promise<void> {
+    await this.waitForPendingSidebarSync();
+    await this.runSidebarSync("focus", async () => {
+      await this.app.workspace.revealLeaf(leaf);
+      this.app.workspace.setActiveLeaf(leaf, { focus: true });
+      if (leaf.view instanceof TrackerView) {
+        leaf.view.focusWorkspace();
+      }
+    });
   }
 
   async syncSidebarForLeaf(leaf: WorkspaceLeaf): Promise<void> {
@@ -324,23 +343,19 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       return;
     }
     if (action.kind === "reveal-outline") {
-      this.syncingSidebar = true;
-      try {
-        await revealOutlineInRightSidebar(
-          this.app.workspace,
-          leaf,
-          action.trackerSidebarLeaf.parent,
-        );
-      } finally {
-        this.syncingSidebar = false;
-      }
+      await this.runSidebarSync("outline", () =>
+        revealOutlineInRightSidebar(this.app.workspace, leaf, action.trackerSidebarLeaf.parent),
+      );
     }
   }
 
   async ensureSidebarRevealed(keepActiveLeaf?: WorkspaceLeaf): Promise<void> {
-    if (this.syncingSidebar) return;
-    this.syncingSidebar = true;
-    try {
+    if (this.sidebarSyncPromise) {
+      const wasTrackerReveal = this.sidebarSyncKind === "tracker";
+      await this.waitForPendingSidebarSync();
+      if (wasTrackerReveal) return;
+    }
+    await this.runSidebarSync("tracker", async () => {
       const existing = this.app.workspace.getLeavesOfType(TRACKER_SIDEBAR_VIEW_TYPE);
       const sidebarLeaf = existing[0] ?? this.app.workspace.getRightLeaf(false);
       if (!sidebarLeaf) return;
@@ -351,8 +366,33 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       if (keepActiveLeaf) {
         this.app.workspace.setActiveLeaf(keepActiveLeaf, { focus: false });
       }
+    });
+  }
+
+  private async waitForPendingSidebarSync(): Promise<void> {
+    while (this.sidebarSyncPromise) {
+      await this.sidebarSyncPromise.catch(() => {});
+    }
+  }
+
+  private async runSidebarSync(
+    kind: "tracker" | "outline" | "focus",
+    fn: () => Promise<unknown>,
+  ): Promise<void> {
+    this.syncingSidebar = true;
+    this.sidebarSyncKind = kind;
+    const task = (async () => {
+      await fn();
+    })();
+    this.sidebarSyncPromise = task;
+    try {
+      await task;
     } finally {
-      this.syncingSidebar = false;
+      if (this.sidebarSyncPromise === task) {
+        this.sidebarSyncPromise = null;
+        this.sidebarSyncKind = null;
+        this.syncingSidebar = false;
+      }
     }
   }
 

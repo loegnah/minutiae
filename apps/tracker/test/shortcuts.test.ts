@@ -1,0 +1,175 @@
+import { describe, expect, it } from "bun:test";
+
+import {
+  type SelectedTrackerItem,
+  type SelectionLayout,
+  TRACKER_GLOBAL_COMMANDS,
+  WORKSPACE_SHORTCUT_HELP,
+  isEditableTarget,
+  isInteractiveControlTarget,
+  isItemInLayout,
+  moveSelection,
+  resolveWorkspaceShortcut,
+} from "../src/shortcuts";
+
+describe("tracker shortcut registry", () => {
+  it("defines unique global command IDs and non-colliding Ctrl+Shift default hotkeys", () => {
+    const ids = TRACKER_GLOBAL_COMMANDS.map((cmd) => cmd.id);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    const boundKeys = TRACKER_GLOBAL_COMMANDS.flatMap((cmd) =>
+      (cmd.hotkeys ?? []).map((hk) => `${hk.modifiers.join("+")}+${hk.key.toUpperCase()}`),
+    );
+    expect(boundKeys).toEqual([
+      "Ctrl+Shift+T",
+      "Ctrl+Shift+I",
+      "Ctrl+Shift+P",
+      "Ctrl+Shift+N",
+      "Ctrl+Shift+V",
+      "Ctrl+Shift+B",
+    ]);
+    expect(new Set(boundKeys).size).toBe(boundKeys.length);
+  });
+
+  it("exposes help entries covering creation, view, scope, navigation, and item actions", () => {
+    const categories = new Set(WORKSPACE_SHORTCUT_HELP.map((entry) => entry.category));
+    expect(categories).toEqual(new Set(["create", "view", "scope", "navigation", "item"]));
+  });
+});
+
+describe("resolveWorkspaceShortcut", () => {
+  it("resolves single-key and shifted workspace shortcuts by physical code", () => {
+    expect(resolveWorkspaceShortcut({ key: "c", code: "KeyC" })).toBe("create-issue");
+    expect(resolveWorkspaceShortcut({ key: "P", code: "KeyP", shiftKey: true })).toBe(
+      "create-project",
+    );
+    expect(resolveWorkspaceShortcut({ key: "I", code: "KeyI", shiftKey: true })).toBe(
+      "create-initiative",
+    );
+    expect(resolveWorkspaceShortcut({ key: "V", code: "KeyV", shiftKey: true })).toBe(
+      "create-view",
+    );
+    expect(resolveWorkspaceShortcut({ key: "v", code: "KeyV" })).toBe("toggle-view-mode");
+    expect(resolveWorkspaceShortcut({ key: "/", code: "Slash" })).toBe("focus-search");
+    expect(resolveWorkspaceShortcut({ key: "?", code: "Slash", shiftKey: true })).toBe("show-help");
+    expect(resolveWorkspaceShortcut({ key: "f", code: "KeyF" })).toBe("toggle-filter");
+    expect(resolveWorkspaceShortcut({ key: "d", code: "KeyD" })).toBe("toggle-display");
+    expect(resolveWorkspaceShortcut({ key: "X", code: "KeyX", shiftKey: true })).toBe(
+      "clear-filters",
+    );
+    expect(resolveWorkspaceShortcut({ key: "1", code: "Digit1" })).toBe("scope-all");
+    expect(resolveWorkspaceShortcut({ key: "2", code: "Digit2" })).toBe("scope-inbox");
+    expect(resolveWorkspaceShortcut({ key: "3", code: "Digit3" })).toBe("scope-projects");
+    expect(resolveWorkspaceShortcut({ key: "4", code: "Digit4" })).toBe("scope-initiatives");
+  });
+
+  it("works under Korean IME layouts via physical key codes", () => {
+    expect(resolveWorkspaceShortcut({ key: "ㅊ", code: "KeyC" })).toBe("create-issue");
+    expect(resolveWorkspaceShortcut({ key: "ㅍ", code: "KeyV" })).toBe("toggle-view-mode");
+    expect(resolveWorkspaceShortcut({ key: "ㅇ", code: "KeyD" })).toBe("toggle-display");
+    expect(resolveWorkspaceShortcut({ key: "ㅖ", code: "KeyP", shiftKey: true })).toBe(
+      "create-project",
+    );
+    expect(resolveWorkspaceShortcut({ key: "ㅓ", code: "KeyJ" })).toBe("select-next");
+    expect(resolveWorkspaceShortcut({ key: "ㄴ", code: "KeyS" })).toBe("change-selected-status");
+    expect(resolveWorkspaceShortcut({ key: "ㅔ", code: "KeyP" })).toBe("change-selected-priority");
+  });
+
+  it("falls back to key matching when code is omitted and supports non-US question mark and NumpadEnter", () => {
+    expect(resolveWorkspaceShortcut({ key: "c" })).toBe("create-issue");
+    expect(resolveWorkspaceShortcut({ key: "j" })).toBe("select-next");
+    expect(resolveWorkspaceShortcut({ key: "ArrowDown" })).toBe("select-next");
+    expect(resolveWorkspaceShortcut({ key: "Enter", code: "NumpadEnter" })).toBe("open-selected");
+    expect(resolveWorkspaceShortcut({ key: "?", code: "Minus", shiftKey: true })).toBe("show-help");
+  });
+
+  it("ignores events with Meta, Ctrl, or Alt modifiers so global hotkeys pass through", () => {
+    expect(resolveWorkspaceShortcut({ key: "c", code: "KeyC", metaKey: true })).toBeNull();
+    expect(
+      resolveWorkspaceShortcut({ key: "I", code: "KeyI", ctrlKey: true, shiftKey: true }),
+    ).toBeNull();
+    expect(resolveWorkspaceShortcut({ key: "d", code: "KeyD", altKey: true })).toBeNull();
+  });
+
+  it("allows key repeat for navigation only and suppresses repeat for actions", () => {
+    expect(resolveWorkspaceShortcut({ key: "j", code: "KeyJ", repeat: true })).toBe("select-next");
+    expect(resolveWorkspaceShortcut({ key: "ArrowUp", code: "ArrowUp", repeat: true })).toBe(
+      "select-prev",
+    );
+    expect(resolveWorkspaceShortcut({ key: "c", code: "KeyC", repeat: true })).toBeNull();
+    expect(resolveWorkspaceShortcut({ key: "Enter", code: "Enter", repeat: true })).toBeNull();
+    expect(
+      resolveWorkspaceShortcut({ key: "?", code: "Slash", shiftKey: true, repeat: true }),
+    ).toBeNull();
+  });
+});
+
+describe("editable target guards", () => {
+  it("identifies inputs, textareas, selects, and contenteditable elements", () => {
+    expect(isEditableTarget({ tagName: "INPUT" })).toBe(true);
+    expect(isEditableTarget({ tagName: "textarea" })).toBe(true);
+    expect(isEditableTarget({ tagName: "SELECT" })).toBe(true);
+    expect(isEditableTarget({ tagName: "DIV", isContentEditable: true })).toBe(true);
+    expect(
+      isEditableTarget({
+        tagName: "DIV",
+        getAttribute: (name: string) => (name === "contenteditable" ? "true" : null),
+      }),
+    ).toBe(true);
+    expect(isEditableTarget({ tagName: "DIV" })).toBe(false);
+    expect(isEditableTarget({ tagName: "BUTTON" })).toBe(false);
+    expect(isInteractiveControlTarget({ tagName: "BUTTON" })).toBe(true);
+    expect(isInteractiveControlTarget({ tagName: "A" })).toBe(true);
+    expect(isInteractiveControlTarget({ tagName: "ARTICLE" })).toBe(false);
+  });
+});
+
+describe("moveSelection", () => {
+  const issue = (id: string): SelectedTrackerItem => ({ kind: "issue", id });
+
+  it("navigates across non-empty Kanban columns and clamps vertical position", () => {
+    const layout: SelectionLayout = {
+      kind: "columns",
+      columns: [[issue("ISS-1"), issue("ISS-2"), issue("ISS-3")], [], [issue("ISS-4")]],
+    };
+
+    expect(moveSelection(layout, null, "down")).toEqual(issue("ISS-1"));
+    expect(moveSelection(layout, issue("ISS-1"), "down")).toEqual(issue("ISS-2"));
+    expect(moveSelection(layout, issue("ISS-3"), "down")).toEqual(issue("ISS-3"));
+    expect(moveSelection(layout, issue("ISS-3"), "right")).toEqual(issue("ISS-4"));
+    expect(moveSelection(layout, issue("ISS-4"), "left")).toEqual(issue("ISS-1"));
+    expect(moveSelection(layout, issue("ISS-1"), "left")).toEqual(issue("ISS-1"));
+    expect(moveSelection(layout, issue("ISS-4"), "right")).toEqual(issue("ISS-4"));
+    expect(isItemInLayout(layout, issue("ISS-4"))).toBe(true);
+    expect(isItemInLayout(layout, issue("ISS-99"))).toBe(false);
+  });
+
+  it("navigates list and grid layouts cleanly", () => {
+    const listLayout: SelectionLayout = {
+      kind: "list",
+      items: [issue("ISS-1"), issue("ISS-2")],
+    };
+    expect(moveSelection(listLayout, null, "down")).toEqual(issue("ISS-1"));
+    expect(moveSelection(listLayout, null, "up")).toEqual(issue("ISS-2"));
+    expect(moveSelection(listLayout, issue("ISS-1"), "down")).toEqual(issue("ISS-2"));
+    expect(moveSelection(listLayout, issue("ISS-2"), "right")).toEqual(issue("ISS-2"));
+
+    const gridLayout: SelectionLayout = {
+      kind: "grid",
+      items: [
+        { kind: "initiative", id: "INI-1" },
+        { kind: "initiative", id: "INI-2" },
+      ],
+    };
+    expect(moveSelection(gridLayout, null, "right")).toEqual({ kind: "initiative", id: "INI-1" });
+    expect(moveSelection(gridLayout, { kind: "initiative", id: "INI-1" }, "right")).toEqual({
+      kind: "initiative",
+      id: "INI-2",
+    });
+    expect(moveSelection(gridLayout, { kind: "initiative", id: "INI-2" }, "left")).toEqual({
+      kind: "initiative",
+      id: "INI-1",
+    });
+    expect(moveSelection({ kind: "list", items: [] }, null, "down")).toBeNull();
+  });
+});

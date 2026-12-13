@@ -15,6 +15,10 @@
   font-size: var(--font-ui-small);
 }
 
+.minutiae-tracker-root:focus {
+  outline: none;
+}
+
 /* Override Obsidian's default 32px button height and shadow inside Tracker UI */
 .minutiae-tracker-root button,
 .minutiae-tracker-sidebar-view button,
@@ -621,6 +625,11 @@
   border-color: var(--interactive-accent);
 }
 
+.minutiae-tracker-overview-card.is-keyboard-selected {
+  border-color: var(--interactive-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--interactive-accent) 32%, transparent);
+}
+
 .minutiae-tracker-overview-card-top {
   display: flex;
   align-items: center;
@@ -917,6 +926,11 @@
   );
 }
 
+.minutiae-tracker-card.is-keyboard-selected {
+  border-color: var(--interactive-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--interactive-accent) 32%, transparent);
+}
+
 .minutiae-tracker-card.is-dragging {
   opacity: 0.45;
   cursor: grabbing;
@@ -995,6 +1009,11 @@
 
 .minutiae-tracker-list-row:hover {
   background: var(--background-modifier-hover);
+}
+
+.minutiae-tracker-list-row.is-keyboard-selected {
+  background: color-mix(in srgb, var(--interactive-accent) 13%, transparent);
+  box-shadow: inset 3px 0 0 0 var(--interactive-accent);
 }
 
 .minutiae-tracker-list-title {
@@ -1200,4 +1219,72 @@
   background: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
   color: var(--text-accent);
   font-weight: 600;
+}
+
+/* Keyboard Shortcuts Help */
+.minutiae-tracker-help-btn {
+  font-weight: 600;
+}
+
+.minutiae-tracker-shortcut-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.minutiae-tracker-shortcut-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.minutiae-tracker-shortcut-section h3 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.minutiae-tracker-shortcut-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.minutiae-tracker-shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--background-secondary);
+}
+
+.minutiae-tracker-shortcut-desc {
+  font-size: var(--font-ui-small);
+  color: var(--text-normal);
+}
+
+.minutiae-tracker-kbd {
+  font-family: var(--font-monospace);
+  font-size: 11px;
+  line-height: 1.3;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  flex-shrink: 0;
+}
+
+.minutiae-tracker-shortcut-note {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  padding: 2px 2px 0;
 }

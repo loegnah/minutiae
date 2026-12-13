@@ -18,6 +18,7 @@ import {
   type ProjectFilterState,
   type ProjectStatus,
   type SavedView,
+  type TrackerEntity,
   type TrackerSnapshot,
   type ViewMode,
   getLabelColor,
@@ -45,6 +46,17 @@ import {
   resolveProjectForIssue,
   sortIssues,
 } from "./query";
+import {
+  type KeyboardEventLike,
+  type NavigationDirection,
+  type SelectedTrackerItem,
+  type SelectionLayout,
+  isEditableTarget,
+  isInteractiveControlTarget,
+  isItemInLayout,
+  moveSelection,
+  resolveWorkspaceShortcut,
+} from "./shortcuts";
 import type { TrackerStore } from "./store";
 
 export interface TrackerWorkspaceActions {
@@ -54,9 +66,13 @@ export interface TrackerWorkspaceActions {
   onEditProject(project: Project): void;
   onCreateIssue(defaults: { status?: IssueStatus; projectId?: string | null }): void;
   onEditIssue(issue: Issue): void;
+  onCreateView?(): void;
   onSaveAsView?(draft: Partial<Omit<SavedView, "id">>): void;
   onEditView?(view: SavedView): void;
   onUpdateView?(view: SavedView): void;
+  onShowShortcuts?(): void;
+  onQuickStatusMenu?(entity: TrackerEntity, anchorEl: HTMLElement): void;
+  onQuickPriorityMenu?(issue: Issue, anchorEl: HTMLElement): void;
   onContextMenuInitiative?(initiative: Initiative, event: MouseEvent): void;
   onContextMenuProject?(project: Project, event: MouseEvent): void;
   onContextMenuIssue?(issue: Issue, event: MouseEvent): void;
@@ -77,6 +93,7 @@ export interface TrackerWorkspaceOptions {
   getHiddenProjectStatuses?: () => readonly ProjectStatus[];
   onHiddenProjectStatusesChange?: (statuses: ProjectStatus[]) => void;
   onError?: (error: unknown) => void;
+  bindDocumentKeydown?: boolean;
   doc?: Document;
 }
 
@@ -119,6 +136,7 @@ export class TrackerWorkspace {
   private readonly externalGetHiddenProjectStatuses?: () => readonly ProjectStatus[];
   private readonly externalOnHiddenProjectStatusesChange?: (statuses: ProjectStatus[]) => void;
   private readonly onError: (error: unknown) => void;
+  private readonly bindDocumentKeydown: boolean;
 
   private internalScope: TrackerScope = { kind: "all" };
   private lastRenderedScopeKey = "all";
@@ -129,13 +147,16 @@ export class TrackerWorkspace {
   private internalHiddenIssueStatuses: IssueStatus[] = [];
   private internalHiddenProjectStatuses: ProjectStatus[] = [];
   private openPopover: OpenPopover = null;
+  private selectedItem: SelectedTrackerItem | null = null;
+  private selectionLayout: SelectionLayout = { kind: "list", items: [] };
+  private searchInputEl: HTMLInputElement | null = null;
 
   private draggingItem: DraggingItem | null = null;
   private dropIndicator: DropIndicator | null = null;
   private unsubscribe: (() => void) | null = null;
   private unsubscribeScope: (() => void) | null = null;
   private outsideClickHandler: ((event: MouseEvent) => void) | null = null;
-  private escapeKeyHandler: ((event: KeyboardEvent) => void) | null = null;
+  private keydownHandler: ((event: KeyboardEvent) => void) | null = null;
 
   private rootEl!: HTMLElement;
   private headerEl!: HTMLElement;
@@ -158,6 +179,7 @@ export class TrackerWorkspace {
     this.externalGetHiddenProjectStatuses = options.getHiddenProjectStatuses;
     this.externalOnHiddenProjectStatusesChange = options.onHiddenProjectStatusesChange;
     this.onError = options.onError ?? (() => {});
+    this.bindDocumentKeydown = options.bindDocumentKeydown ?? true;
   }
 
   private get scope(): TrackerScope {
@@ -325,6 +347,7 @@ export class TrackerWorkspace {
   mount(): void {
     this.container.innerHTML = "";
     this.rootEl = this.el("div", "minutiae-tracker-root");
+    this.rootEl.tabIndex = -1;
     const mainEl = this.el("div", "minutiae-tracker-main");
     this.headerEl = this.el("header", "minutiae-tracker-header");
     this.toolbarEl = this.el("div", "minutiae-tracker-toolbar");
@@ -343,24 +366,31 @@ export class TrackerWorkspace {
       if (target && openWrap && openWrap.contains(target)) return;
       this.closePopover();
     };
-    this.escapeKeyHandler = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && this.openPopover) {
-        this.closePopover();
-      }
-    };
+    this.keydownHandler = this.bindDocumentKeydown
+      ? (event: KeyboardEvent) => {
+          this.handleKeydown(event);
+        }
+      : null;
     if (typeof this.doc.addEventListener === "function") {
       this.doc.addEventListener("click", this.outsideClickHandler);
-      this.doc.addEventListener("keydown", this.escapeKeyHandler);
+      if (this.keydownHandler) this.doc.addEventListener("keydown", this.keydownHandler);
     }
 
     this.unsubscribe = this.store.subscribe(() => this.render());
     this.unsubscribeScope = this.externalSubscribeScope
       ? this.externalSubscribeScope(() => {
           this.openPopover = null;
+          if (this.scope.kind !== "all") {
+            this.issueFilters.project = null;
+          }
           this.render();
         })
       : null;
     this.render();
+  }
+
+  focus(): void {
+    this.rootEl?.focus?.();
   }
 
   destroy(): void {
@@ -370,12 +400,269 @@ export class TrackerWorkspace {
     this.unsubscribeScope = null;
     if (typeof this.doc.removeEventListener === "function") {
       if (this.outsideClickHandler) this.doc.removeEventListener("click", this.outsideClickHandler);
-      if (this.escapeKeyHandler) this.doc.removeEventListener("keydown", this.escapeKeyHandler);
+      if (this.keydownHandler) this.doc.removeEventListener("keydown", this.keydownHandler);
     }
     this.outsideClickHandler = null;
-    this.escapeKeyHandler = null;
+    this.keydownHandler = null;
     this.openPopover = null;
+    this.selectedItem = null;
+    this.selectionLayout = { kind: "list", items: [] };
+    this.searchInputEl = null;
     this.container.innerHTML = "";
+  }
+
+  getSelectedItem(): SelectedTrackerItem | null {
+    return this.selectedItem;
+  }
+
+  handleKeydown(event: KeyboardEventLike & { preventDefault?: () => void }): boolean {
+    if (isEditableTarget(event.target)) {
+      if (event.key === "Escape" && !event.isComposing) {
+        const node = event.target as Node | null;
+        if (node && this.rootEl.contains(node)) {
+          const focusable = event.target as { blur?: () => void };
+          focusable.blur?.();
+          event.preventDefault?.();
+          return true;
+        }
+      }
+      return false;
+    }
+
+    const action = resolveWorkspaceShortcut(event);
+    if (!action) return false;
+
+    const handled = this.executeShortcutAction(action, event.target);
+    if (handled) {
+      if (
+        this.openPopover &&
+        action !== "toggle-filter" &&
+        action !== "toggle-display" &&
+        action !== "escape"
+      ) {
+        this.closePopover();
+      }
+      event.preventDefault?.();
+    }
+    return handled;
+  }
+
+  private executeShortcutAction(
+    action: ReturnType<typeof resolveWorkspaceShortcut>,
+    target: unknown,
+  ): boolean {
+    if (!action) return false;
+    const boardKind = this.getActiveBoardKind();
+
+    switch (action) {
+      case "escape": {
+        if (this.openPopover) {
+          this.closePopover();
+          return true;
+        }
+        if (this.selectedItem) {
+          this.setSelectedItem(null, false);
+          return true;
+        }
+        return false;
+      }
+      case "create-issue": {
+        this.actions.onCreateIssue({
+          projectId: this.scope.kind === "project" ? this.scope.projectId : null,
+        });
+        return true;
+      }
+      case "create-project": {
+        this.actions.onCreateProject({
+          initiativeId: this.scope.kind === "initiative" ? this.scope.initiativeId : null,
+        });
+        return true;
+      }
+      case "create-initiative": {
+        this.actions.onCreateInitiative();
+        return true;
+      }
+      case "create-view": {
+        if (!this.actions.onCreateView) return false;
+        this.actions.onCreateView();
+        return true;
+      }
+      case "toggle-view-mode": {
+        if (boardKind === "initiatives") return false;
+        this.setViewMode(this.getEffectiveViewMode() === "kanban" ? "list" : "kanban");
+        return true;
+      }
+      case "focus-search": {
+        if (boardKind === "initiatives" || !this.searchInputEl) return false;
+        if (this.openPopover) this.closePopover();
+        this.searchInputEl.focus?.();
+        this.searchInputEl.select?.();
+        return true;
+      }
+      case "toggle-filter": {
+        if (boardKind === "initiatives") return false;
+        this.openPopover =
+          this.openPopover?.kind === "filter" ? null : { kind: "filter", activeField: null };
+        const snap = this.store.getSnapshot();
+        this.renderHeader(snap);
+        this.renderToolbar(snap);
+        return true;
+      }
+      case "toggle-display": {
+        if (boardKind === "initiatives") return false;
+        this.openPopover = this.openPopover?.kind === "display" ? null : { kind: "display" };
+        const snap = this.store.getSnapshot();
+        this.renderHeader(snap);
+        this.renderToolbar(snap);
+        return true;
+      }
+      case "clear-filters": {
+        if (boardKind === "initiatives") return false;
+        if (boardKind === "projects") {
+          this.updateEffectiveProjectFilters(createEmptyProjectFilters(), true);
+        } else {
+          this.updateEffectiveIssueFilters(createEmptyIssueFilters(), true);
+        }
+        return true;
+      }
+      case "scope-all":
+        this.setScope({ kind: "all" });
+        return true;
+      case "scope-inbox":
+        this.setScope({ kind: "inbox" });
+        return true;
+      case "scope-projects":
+        this.setScope({ kind: "projects" });
+        return true;
+      case "scope-initiatives":
+        this.setScope({ kind: "initiatives" });
+        return true;
+      case "select-next":
+        return this.navigateSelection("down");
+      case "select-prev":
+        return this.navigateSelection("up");
+      case "select-left":
+        return this.navigateSelection("left");
+      case "select-right":
+        return this.navigateSelection("right");
+      case "open-selected": {
+        if (!this.selectedItem || isInteractiveControlTarget(target)) return false;
+        const entity = this.resolveSelectedEntity();
+        if (!entity) return false;
+        if (entity.type === "issue") {
+          this.actions.onEditIssue(entity);
+        } else if (entity.type === "project") {
+          this.setScope({ kind: "project", projectId: entity.id });
+        } else {
+          this.setScope({ kind: "initiative", initiativeId: entity.id });
+        }
+        return true;
+      }
+      case "edit-selected": {
+        const entity = this.resolveSelectedEntity();
+        if (!entity) return false;
+        if (entity.type === "issue") this.actions.onEditIssue(entity);
+        else if (entity.type === "project") this.actions.onEditProject(entity);
+        else this.actions.onEditInitiative(entity);
+        return true;
+      }
+      case "open-selected-note": {
+        const entity = this.resolveSelectedEntity();
+        if (!entity) return false;
+        this.runAsync(() => this.store.openEntityNote(entity.filePath, true));
+        return true;
+      }
+      case "change-selected-status": {
+        if (!this.actions.onQuickStatusMenu) return false;
+        const entity = this.resolveSelectedEntity();
+        const anchor = this.findSelectedElement(this.selectedItem);
+        if (!entity || !anchor) return false;
+        if (typeof anchor.scrollIntoView === "function") {
+          anchor.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
+        this.actions.onQuickStatusMenu(entity, anchor);
+        return true;
+      }
+      case "change-selected-priority": {
+        if (!this.actions.onQuickPriorityMenu) return false;
+        const entity = this.resolveSelectedEntity();
+        const anchor = this.findSelectedElement(this.selectedItem);
+        if (!entity || entity.type !== "issue" || !anchor) return false;
+        if (typeof anchor.scrollIntoView === "function") {
+          anchor.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
+        this.actions.onQuickPriorityMenu(entity, anchor);
+        return true;
+      }
+      case "show-help": {
+        if (!this.actions.onShowShortcuts) return false;
+        this.actions.onShowShortcuts();
+        return true;
+      }
+    }
+  }
+
+  private navigateSelection(direction: NavigationDirection): boolean {
+    const next = moveSelection(this.selectionLayout, this.selectedItem, direction);
+    if (!next) return false;
+    this.blurFocusedControl();
+    this.setSelectedItem(next, true);
+    return true;
+  }
+
+  private blurFocusedControl(): void {
+    const ownerDoc = (this.rootEl?.ownerDocument ?? this.doc) as { activeElement?: unknown };
+    const active = ownerDoc.activeElement;
+    if (!active || isEditableTarget(active) || !isInteractiveControlTarget(active)) return;
+    (active as { blur?: () => void }).blur?.();
+  }
+
+  private resolveSelectedEntity(): TrackerEntity | null {
+    if (!this.selectedItem) return null;
+    const snapshot = this.store.getSnapshot();
+    if (this.selectedItem.kind === "issue") {
+      return snapshot.issues.find((item) => item.id === this.selectedItem!.id) ?? null;
+    }
+    if (this.selectedItem.kind === "project") {
+      return snapshot.projects.find((item) => item.id === this.selectedItem!.id) ?? null;
+    }
+    return snapshot.initiatives.find((item) => item.id === this.selectedItem!.id) ?? null;
+  }
+
+  private findSelectedElement(item: SelectedTrackerItem | null): HTMLElement | null {
+    if (!item) return null;
+    const selector =
+      item.kind === "issue"
+        ? ".minutiae-tracker-card, .minutiae-tracker-list-row"
+        : item.kind === "project"
+          ? ".minutiae-tracker-project-card, .minutiae-tracker-list-row"
+          : ".minutiae-tracker-overview-card";
+    const dataKey =
+      item.kind === "issue" ? "issueId" : item.kind === "project" ? "projectId" : "initiativeId";
+    for (const node of Array.from(this.bodyEl.querySelectorAll(selector))) {
+      const el = node as HTMLElement;
+      if (el.dataset[dataKey] === item.id) return el;
+    }
+    return null;
+  }
+
+  private setSelectedItem(item: SelectedTrackerItem | null, scrollIntoView: boolean): void {
+    this.selectedItem = item;
+    this.syncSelectionDom(scrollIntoView);
+  }
+
+  private syncSelectionDom(scrollIntoView: boolean): void {
+    for (const prev of Array.from(this.bodyEl.querySelectorAll(".is-keyboard-selected"))) {
+      prev.classList.remove("is-keyboard-selected");
+      prev.setAttribute("aria-selected", "false");
+    }
+    const target = this.findSelectedElement(this.selectedItem);
+    if (!target) return;
+    target.classList.add("is-keyboard-selected");
+    target.setAttribute("aria-selected", "true");
+    if (scrollIntoView && typeof target.scrollIntoView === "function") {
+      target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
   }
 
   private closePopover(): void {
@@ -644,6 +931,7 @@ export class TrackerWorkspace {
         "Kanban",
       );
       kanbanBtn.type = "button";
+      kanbanBtn.title = "Kanban view (V)";
       kanbanBtn.dataset.viewMode = "kanban";
       kanbanBtn.addEventListener("click", () => this.setViewMode("kanban"));
 
@@ -653,6 +941,7 @@ export class TrackerWorkspace {
         "List",
       );
       listBtn.type = "button";
+      listBtn.title = "List view (V)";
       listBtn.dataset.viewMode = "list";
       listBtn.addEventListener("click", () => this.setViewMode("list"));
 
@@ -664,11 +953,13 @@ export class TrackerWorkspace {
     if (boardKind === "initiatives") {
       const newInitBtn = this.el("button", "minutiae-tracker-primary-btn", "+ New Initiative");
       newInitBtn.type = "button";
+      newInitBtn.title = "New initiative (Shift+I)";
       newInitBtn.addEventListener("click", () => this.actions.onCreateInitiative());
       right.appendChild(newInitBtn);
     } else if (boardKind === "projects") {
       const newPrjBtn = this.el("button", "minutiae-tracker-primary-btn", "+ New Project");
       newPrjBtn.type = "button";
+      newPrjBtn.title = "New project (Shift+P)";
       newPrjBtn.addEventListener("click", () => this.actions.onCreateProject({}));
       right.appendChild(newPrjBtn);
     } else {
@@ -676,6 +967,7 @@ export class TrackerWorkspace {
         const initId = this.scope.initiativeId;
         const addProjectBtn = this.el("button", "minutiae-tracker-secondary-btn", "+ Project");
         addProjectBtn.type = "button";
+        addProjectBtn.title = "New project (Shift+P)";
         addProjectBtn.addEventListener("click", () =>
           this.actions.onCreateProject({ initiativeId: initId }),
         );
@@ -683,12 +975,23 @@ export class TrackerWorkspace {
       }
       const newIssueBtn = this.el("button", "minutiae-tracker-primary-btn", "+ New Issue");
       newIssueBtn.type = "button";
+      newIssueBtn.title = "New issue (C)";
       newIssueBtn.addEventListener("click", () =>
         this.actions.onCreateIssue({
           projectId: this.scope.kind === "project" ? this.scope.projectId : null,
         }),
       );
       right.appendChild(newIssueBtn);
+    }
+
+    if (this.actions.onShowShortcuts) {
+      const helpBtn = this.el("button", "minutiae-tracker-icon-btn minutiae-tracker-help-btn", "?");
+      helpBtn.type = "button";
+      helpBtn.title = "Keyboard shortcuts (?)";
+      helpBtn.setAttribute("aria-label", "Keyboard shortcuts");
+      helpBtn.dataset.control = "shortcuts-help";
+      helpBtn.addEventListener("click", () => this.actions.onShowShortcuts?.());
+      right.appendChild(helpBtn);
     }
 
     this.headerEl.appendChild(left);
@@ -708,6 +1011,7 @@ export class TrackerWorkspace {
       btnText,
     );
     triggerBtn.type = "button";
+    triggerBtn.title = "Display options (D)";
     triggerBtn.dataset.control = "display";
     triggerBtn.setAttribute("aria-expanded", String(isOpen));
     triggerBtn.addEventListener("click", (event) => {
@@ -782,6 +1086,7 @@ export class TrackerWorkspace {
     this.toolbarEl.innerHTML = "";
     const boardKind = this.getActiveBoardKind();
     if (boardKind === "initiatives") {
+      this.searchInputEl = null;
       this.toolbarEl.classList.add("is-hidden");
       return;
     }
@@ -793,10 +1098,12 @@ export class TrackerWorkspace {
 
     const searchInput = this.el("input", "minutiae-tracker-search");
     searchInput.type = "search";
+    searchInput.title = "Focus search (/)";
     searchInput.placeholder = isProjects
       ? "Search projects..."
       : "Search issues (ID, title, label)...";
     searchInput.value = isProjects ? projectFilters!.search : issueFilters!.search;
+    this.searchInputEl = searchInput;
     searchInput.addEventListener("input", () => {
       if (isProjects) {
         const next = cloneProjectFilters(this.getEffectiveProjectFilters());
@@ -857,6 +1164,7 @@ export class TrackerWorkspace {
       "Clear",
     );
     clearBtn.type = "button";
+    clearBtn.title = "Clear filters (Shift+X)";
     clearBtn.addEventListener("click", () => {
       if (isProjects) {
         this.updateEffectiveProjectFilters(createEmptyProjectFilters(), true);
@@ -1032,6 +1340,7 @@ export class TrackerWorkspace {
 
     const triggerBtn = this.el("button", "minutiae-tracker-secondary-btn", "+ Filter");
     triggerBtn.type = "button";
+    triggerBtn.title = "Filter items (F)";
     triggerBtn.dataset.control = "filter";
     triggerBtn.setAttribute("aria-expanded", String(isOpen));
     triggerBtn.addEventListener("click", (event) => {
@@ -1302,6 +1611,9 @@ export class TrackerWorkspace {
     const currentScopeKey = this.scopeKey(this.scope);
     const sameScope = currentScopeKey === this.lastRenderedScopeKey;
     this.lastRenderedScopeKey = currentScopeKey;
+    if (!sameScope) {
+      this.selectedItem = null;
+    }
 
     const prevScrollLeft = sameScope ? this.bodyEl.scrollLeft : 0;
     const prevScrollTop = sameScope ? this.bodyEl.scrollTop : 0;
@@ -1320,42 +1632,44 @@ export class TrackerWorkspace {
       }
     }
     this.bodyEl.innerHTML = "";
+    this.selectionLayout = { kind: "list", items: [] };
 
     const boardKind = this.getActiveBoardKind();
     if (boardKind === "initiatives") {
       this.renderInitiativesOverview(snapshot);
-      return;
-    }
-
-    if (boardKind === "projects") {
+    } else if (boardKind === "projects") {
       this.renderProjectsView(snapshot, prevKanbanScrollLeft, prevColumnScrollTops);
       this.bodyEl.scrollLeft = prevScrollLeft;
       this.bodyEl.scrollTop = prevScrollTop;
-      return;
-    }
-
-    if (this.scope.kind === "initiative") {
-      const childProjects = getProjectsForInitiative(snapshot, this.scope.initiativeId);
-      this.renderInitiativeProjectsStrip(snapshot, childProjects, this.scope.initiativeId);
-    }
-
-    const scopedIssues = getIssuesInScope(snapshot, this.scope);
-    const filters = this.getEffectiveIssueFilters();
-    const filteredIssues = filterIssues(
-      scopedIssues,
-      snapshot.projects,
-      filters,
-      snapshot.initiatives,
-    );
-
-    if (this.getEffectiveViewMode() === "kanban") {
-      this.renderKanban(snapshot, filteredIssues, prevKanbanScrollLeft, prevColumnScrollTops);
     } else {
-      this.renderList(snapshot, filteredIssues);
+      if (this.scope.kind === "initiative") {
+        const childProjects = getProjectsForInitiative(snapshot, this.scope.initiativeId);
+        this.renderInitiativeProjectsStrip(snapshot, childProjects, this.scope.initiativeId);
+      }
+
+      const scopedIssues = getIssuesInScope(snapshot, this.scope);
+      const filters = this.getEffectiveIssueFilters();
+      const filteredIssues = filterIssues(
+        scopedIssues,
+        snapshot.projects,
+        filters,
+        snapshot.initiatives,
+      );
+
+      if (this.getEffectiveViewMode() === "kanban") {
+        this.renderKanban(snapshot, filteredIssues, prevKanbanScrollLeft, prevColumnScrollTops);
+      } else {
+        this.renderList(snapshot, filteredIssues);
+      }
+
+      this.bodyEl.scrollLeft = prevScrollLeft;
+      this.bodyEl.scrollTop = prevScrollTop;
     }
 
-    this.bodyEl.scrollLeft = prevScrollLeft;
-    this.bodyEl.scrollTop = prevScrollTop;
+    if (this.selectedItem && !isItemInLayout(this.selectionLayout, this.selectedItem)) {
+      this.selectedItem = null;
+    }
+    this.syncSelectionDom(false);
   }
 
   private renderInitiativesOverview(snapshot: TrackerSnapshot): void {
@@ -1377,6 +1691,13 @@ export class TrackerWorkspace {
       return;
     }
 
+    this.selectionLayout = {
+      kind: "grid",
+      items: snapshot.initiatives.map((initiative) => ({
+        kind: "initiative",
+        id: initiative.id,
+      })),
+    };
     const grid = this.el("div", "minutiae-tracker-overview-grid");
     for (const initiative of snapshot.initiatives) {
       const stats = getInitiativeStats(initiative, snapshot);
@@ -1473,6 +1794,12 @@ export class TrackerWorkspace {
     }
 
     const grouped = groupProjectsByStatus(projects);
+    this.selectionLayout = {
+      kind: "columns",
+      columns: visibleStatuses.map((status) =>
+        grouped[status].map((project) => ({ kind: "project", id: project.id })),
+      ),
+    };
     const board = this.el("div", "minutiae-tracker-kanban");
     const initClause = this.getEffectiveProjectFilters().initiative;
     const defaultInitiativeId =
@@ -1711,6 +2038,12 @@ export class TrackerWorkspace {
     }
 
     const grouped = groupProjectsByStatus(visibleProjects);
+    this.selectionLayout = {
+      kind: "list",
+      items: visibleStatuses.flatMap((status) =>
+        grouped[status].map((project) => ({ kind: "project", id: project.id })),
+      ),
+    };
     for (const status of visibleStatuses) {
       const groupProjects = grouped[status];
       if (groupProjects.length === 0) continue;
@@ -1910,6 +2243,12 @@ export class TrackerWorkspace {
     }
 
     const grouped = groupIssuesByStatus(issues);
+    this.selectionLayout = {
+      kind: "columns",
+      columns: visibleStatuses.map((status) =>
+        grouped[status].map((issue) => ({ kind: "issue", id: issue.id })),
+      ),
+    };
     const board = this.el("div", "minutiae-tracker-kanban");
     const defaultProjectId = this.scope.kind === "project" ? this.scope.projectId : null;
     const columnScrollRestores: { el: HTMLElement; top: number }[] = [];
@@ -2034,6 +2373,7 @@ export class TrackerWorkspace {
     }
 
     card.addEventListener("click", (event) => {
+      this.setSelectedItem({ kind: "issue", id: issue.id }, false);
       if (event.metaKey || event.ctrlKey) {
         this.runAsync(() => this.store.openEntityNote(issue.filePath, true));
         return;
@@ -2185,6 +2525,12 @@ export class TrackerWorkspace {
     const currentSort = this.getEffectiveSortField();
     if (currentSort === "manual") {
       const grouped = groupIssuesByStatus(visibleIssues);
+      this.selectionLayout = {
+        kind: "list",
+        items: visibleStatuses.flatMap((status) =>
+          grouped[status].map((issue) => ({ kind: "issue", id: issue.id })),
+        ),
+      };
       for (const status of visibleStatuses) {
         const groupIssues = grouped[status];
         if (groupIssues.length === 0) continue;
@@ -2217,6 +2563,10 @@ export class TrackerWorkspace {
       }
     } else {
       const sorted = sortIssues(visibleIssues, currentSort);
+      this.selectionLayout = {
+        kind: "list",
+        items: sorted.map((issue) => ({ kind: "issue", id: issue.id })),
+      };
       for (const issue of sorted) {
         listWrap.appendChild(this.createListRow(snapshot, issue));
       }
@@ -2286,7 +2636,10 @@ export class TrackerWorkspace {
     metaWrap.appendChild(prioritySelect);
     row.appendChild(metaWrap);
 
-    row.addEventListener("click", () => this.actions.onEditIssue(issue));
+    row.addEventListener("click", () => {
+      this.setSelectedItem({ kind: "issue", id: issue.id }, false);
+      this.actions.onEditIssue(issue);
+    });
     this.bindContextMenu(
       row,
       this.actions.onContextMenuIssue

@@ -35,6 +35,12 @@ import {
   resolveInitiativeForProject,
   resolveProjectForIssue,
 } from "./query";
+import {
+  TRACKER_GLOBAL_COMMANDS,
+  WORKSPACE_SHORTCUT_HELP,
+  type WorkspaceShortcutCategory,
+  resolveWorkspaceShortcut,
+} from "./shortcuts";
 import type { TrackerStore } from "./store";
 
 function createField(container: HTMLElement, labelText: string): HTMLElement {
@@ -927,6 +933,71 @@ export class CustomViewModal extends Modal {
 
     bindSubmitShortcut(contentEl, nameInput, runSubmit);
     nameInput.focus();
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+const SHORTCUT_CATEGORY_LABELS: readonly { key: WorkspaceShortcutCategory; label: string }[] = [
+  { key: "create", label: "Create" },
+  { key: "view", label: "View & Filter" },
+  { key: "scope", label: "Scopes" },
+  { key: "navigation", label: "Card & Row Navigation" },
+  { key: "item", label: "Selected Item" },
+];
+
+export class ShortcutHelpModal extends Modal {
+  onOpen(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.addClass("minutiae-tracker-modal");
+    contentEl.addClass("minutiae-tracker-shortcut-modal");
+
+    this.scope.register(null, null, (evt) => {
+      if (resolveWorkspaceShortcut(evt) === "show-help") {
+        this.close();
+        return false;
+      }
+    });
+
+    contentEl.createEl("h2", { text: "Keyboard Shortcuts" });
+
+    const scrollArea = contentEl.createDiv({ cls: "minutiae-tracker-shortcut-sections" });
+
+    const globalSection = scrollArea.createDiv({ cls: "minutiae-tracker-shortcut-section" });
+    globalSection.createEl("h3", { text: "Global (Anywhere in Obsidian)" });
+    const globalList = globalSection.createDiv({ cls: "minutiae-tracker-shortcut-list" });
+    for (const cmd of TRACKER_GLOBAL_COMMANDS) {
+      if (!cmd.displayKeys) continue;
+      const row = globalList.createDiv({ cls: "minutiae-tracker-shortcut-row" });
+      row.createSpan({ cls: "minutiae-tracker-shortcut-desc", text: cmd.description });
+      row.createEl("kbd", { cls: "minutiae-tracker-kbd", text: cmd.displayKeys });
+    }
+    globalSection.createDiv({
+      cls: "minutiae-tracker-shortcut-note",
+      text: "Customize all global commands (including scope jumps) in Settings → Hotkeys.",
+    });
+
+    for (const category of SHORTCUT_CATEGORY_LABELS) {
+      const entries = WORKSPACE_SHORTCUT_HELP.filter((entry) => entry.category === category.key);
+      if (entries.length === 0) continue;
+      const section = scrollArea.createDiv({ cls: "minutiae-tracker-shortcut-section" });
+      section.createEl("h3", { text: category.label });
+      const list = section.createDiv({ cls: "minutiae-tracker-shortcut-list" });
+      for (const entry of entries) {
+        const row = list.createDiv({ cls: "minutiae-tracker-shortcut-row" });
+        row.createSpan({ cls: "minutiae-tracker-shortcut-desc", text: entry.description });
+        row.createEl("kbd", { cls: "minutiae-tracker-kbd", text: entry.keys });
+      }
+    }
+
+    const actions = contentEl.createDiv({ cls: "minutiae-tracker-modal-actions" });
+    actions.createDiv({ cls: "minutiae-tracker-modal-actions-left" });
+    const right = actions.createDiv({ cls: "minutiae-tracker-modal-actions-right" });
+    const closeBtn = right.createEl("button", { text: "Close", cls: "mod-cta" });
+    closeBtn.addEventListener("click", () => this.close());
   }
 
   onClose(): void {

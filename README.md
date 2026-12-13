@@ -15,6 +15,7 @@ Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 �
   - **3계층 작업 관리**: 볼트 마크다운 노트와 frontmatter(`type: initiative | project | issue`)로 이니셔티브, 프로젝트, 이슈를 관리한다. 프로젝트와 이슈는 상위 미지정 상태도 허용한다.
   - **이슈·프로젝트 칸반·리스트 뷰 & Display**: 이슈(`backlog`, `todo`, `paused`, `progressing`, `done`, `canceled`)와 프로젝트(`planned`, `paused`, `progressing`, `ongoing`, `completed`, `canceled`) 모두 칸반(드래그앤드롭 상태 이동·순서 정렬)과 리스트 뷰를 제공한다. `Display` 팝오버와 컬럼 숨김 버튼으로 상태를 완전히 숨기거나 다시 표시할 수 있다.
   - **Linear 스타일 필터 & 커스텀 뷰**: 속성별 `is` / `is not` 다중 필터 칩(`+ Filter`), `Save as view`, 오른쪽 사이드바 `Views` 섹션에서 커스텀 뷰를 생성·편집·조회할 수 있다. 우클릭 컨텍스트 메뉴로 편집·상태/우선순위 변경·삭제를 바로 실행한다.
+  - **전역 및 뷰 내부 키보드 단축키**: 트래커 화면 밖에서도 `Ctrl+Shift+T`(트래커 열기), `Ctrl+Shift+I`(새 이슈), `Ctrl+Shift+P`(새 프로젝트), `Ctrl+Shift+N`(새 이니셔티브), `Ctrl+Shift+V`(새 뷰), `Ctrl+Shift+B`(사이드바)로 바로 실행할 수 있으며 `설정 → 단축키`에서 스코프 이동 커맨드까지 자유롭게 변경할 수 있다. 트래커 뷰 내부에서는 `C`/`Shift+P`/`Shift+I`/`Shift+V`(생성), `V`(칸반↔리스트), `/`(검색), `F`(필터), `D`(Display), `1`~`4`(스코프 이동), `J`/`K`/`H`/`L`(카드·행 탐색), `Enter`/`E`/`O`/`S`/`P`(열기·편집·노트·상태·우선순위), `?`(단축키 안내)를 지원한다.
 
 ## 구조
 

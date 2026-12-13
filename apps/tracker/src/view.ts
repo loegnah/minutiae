@@ -1,4 +1,4 @@
-import { ItemView, Menu, Notice, WorkspaceLeaf } from "obsidian";
+import { ItemView, Menu, Notice, Scope, WorkspaceLeaf } from "obsidian";
 
 import type MinutiaeTrackerPlugin from "./main";
 import { InitiativeModal, IssueModal, ProjectModal } from "./modal";
@@ -15,6 +15,7 @@ import {
   PROJECT_STATUS_META,
   type Project,
   type SavedView,
+  type TrackerEntity,
 } from "./model";
 import { TrackerSidebar } from "./sidebar";
 import { TrackerWorkspace } from "./workspace";
@@ -26,6 +27,119 @@ function runSafely(task: () => Promise<unknown>, fallbackError: string): void {
   void task().catch((error) => {
     new Notice(error instanceof Error ? error.message : fallbackError);
   });
+}
+
+function appendIssueStatusMenuItems(menu: Menu, plugin: MinutiaeTrackerPlugin, issue: Issue): void {
+  for (const status of ISSUE_STATUSES) {
+    menu.addItem((item) =>
+      item
+        .setTitle(ISSUE_STATUS_META[status].label)
+        .setChecked(issue.status === status)
+        .onClick(() => {
+          if (issue.status === status) return;
+          runSafely(
+            () => plugin.store.moveIssue(issue.id, status),
+            "Failed to update issue status.",
+          );
+        }),
+    );
+  }
+}
+
+function appendIssuePriorityMenuItems(
+  menu: Menu,
+  plugin: MinutiaeTrackerPlugin,
+  issue: Issue,
+): void {
+  for (const priority of ISSUE_PRIORITIES) {
+    menu.addItem((item) =>
+      item
+        .setTitle(ISSUE_PRIORITY_META[priority].label)
+        .setChecked(issue.priority === priority)
+        .onClick(() => {
+          if (issue.priority === priority) return;
+          runSafely(
+            () => plugin.store.updateIssue(issue.id, { priority }),
+            "Failed to update issue priority.",
+          );
+        }),
+    );
+  }
+}
+
+function appendProjectStatusMenuItems(
+  menu: Menu,
+  plugin: MinutiaeTrackerPlugin,
+  project: Project,
+): void {
+  for (const status of PROJECT_STATUSES) {
+    menu.addItem((item) =>
+      item
+        .setTitle(PROJECT_STATUS_META[status].label)
+        .setChecked(project.status === status)
+        .onClick(() => {
+          if (project.status === status) return;
+          runSafely(
+            () => plugin.store.moveProject(project.id, status),
+            "Failed to update project status.",
+          );
+        }),
+    );
+  }
+}
+
+function appendInitiativeStatusMenuItems(
+  menu: Menu,
+  plugin: MinutiaeTrackerPlugin,
+  initiative: Initiative,
+): void {
+  for (const status of INITIATIVE_STATUSES) {
+    menu.addItem((item) =>
+      item
+        .setTitle(INITIATIVE_STATUS_LABELS[status])
+        .setChecked(initiative.status === status)
+        .onClick(() => {
+          if (initiative.status === status) return;
+          runSafely(
+            () => plugin.store.updateInitiative(initiative.id, { status }),
+            "Failed to update initiative status.",
+          );
+        }),
+    );
+  }
+}
+
+function anchorPosition(anchorEl: HTMLElement): { x: number; y: number } {
+  const rect = anchorEl.getBoundingClientRect();
+  return { x: Math.round(rect.left + 12), y: Math.round(rect.bottom + 4) };
+}
+
+function showQuickStatusMenu(
+  plugin: MinutiaeTrackerPlugin,
+  entity: TrackerEntity,
+  anchorEl: HTMLElement,
+): void {
+  const menu = new Menu();
+  menu.addItem((item) => item.setTitle(`Status · ${entity.id}`).setIsLabel(true));
+  if (entity.type === "issue") {
+    appendIssueStatusMenuItems(menu, plugin, entity);
+  } else if (entity.type === "project") {
+    appendProjectStatusMenuItems(menu, plugin, entity);
+  } else {
+    appendInitiativeStatusMenuItems(menu, plugin, entity);
+  }
+  menu.showAtPosition(anchorPosition(anchorEl), anchorEl.ownerDocument);
+}
+
+function showQuickPriorityMenu(
+  plugin: MinutiaeTrackerPlugin,
+  issue: Issue,
+  anchorEl: HTMLElement,
+): void {
+  const menu = new Menu();
+  menu.addItem((item) => item.setTitle(`Priority · ${issue.id}`).setIsLabel(true));
+  appendIssuePriorityMenuItems(menu, plugin, issue);
+  menu.showAtPosition(anchorPosition(anchorEl), anchorEl.ownerDocument);
 }
 
 function showViewContextMenu(
@@ -112,37 +226,11 @@ function showIssueContextMenu(
 
   menu.addSeparator();
   menu.addItem((item) => item.setTitle("Status").setIsLabel(true));
-  for (const status of ISSUE_STATUSES) {
-    menu.addItem((item) =>
-      item
-        .setTitle(ISSUE_STATUS_META[status].label)
-        .setChecked(issue.status === status)
-        .onClick(() => {
-          if (issue.status === status) return;
-          runSafely(
-            () => plugin.store.moveIssue(issue.id, status),
-            "Failed to update issue status.",
-          );
-        }),
-    );
-  }
+  appendIssueStatusMenuItems(menu, plugin, issue);
 
   menu.addSeparator();
   menu.addItem((item) => item.setTitle("Priority").setIsLabel(true));
-  for (const priority of ISSUE_PRIORITIES) {
-    menu.addItem((item) =>
-      item
-        .setTitle(ISSUE_PRIORITY_META[priority].label)
-        .setChecked(issue.priority === priority)
-        .onClick(() => {
-          if (issue.priority === priority) return;
-          runSafely(
-            () => plugin.store.updateIssue(issue.id, { priority }),
-            "Failed to update issue priority.",
-          );
-        }),
-    );
-  }
+  appendIssuePriorityMenuItems(menu, plugin, issue);
 
   menu.addSeparator();
   menu.addItem((item) =>
@@ -212,20 +300,7 @@ function showProjectContextMenu(
 
   menu.addSeparator();
   menu.addItem((item) => item.setTitle("Status").setIsLabel(true));
-  for (const status of PROJECT_STATUSES) {
-    menu.addItem((item) =>
-      item
-        .setTitle(PROJECT_STATUS_META[status].label)
-        .setChecked(project.status === status)
-        .onClick(() => {
-          if (project.status === status) return;
-          runSafely(
-            () => plugin.store.moveProject(project.id, status),
-            "Failed to update project status.",
-          );
-        }),
-    );
-  }
+  appendProjectStatusMenuItems(menu, plugin, project);
 
   menu.addSeparator();
   menu.addItem((item) =>
@@ -294,20 +369,7 @@ function showInitiativeContextMenu(
 
   menu.addSeparator();
   menu.addItem((item) => item.setTitle("Status").setIsLabel(true));
-  for (const status of INITIATIVE_STATUSES) {
-    menu.addItem((item) =>
-      item
-        .setTitle(INITIATIVE_STATUS_LABELS[status])
-        .setChecked(initiative.status === status)
-        .onClick(() => {
-          if (initiative.status === status) return;
-          runSafely(
-            () => plugin.store.updateInitiative(initiative.id, { status }),
-            "Failed to update initiative status.",
-          );
-        }),
-    );
-  }
+  appendInitiativeStatusMenuItems(menu, plugin, initiative);
 
   menu.addSeparator();
   menu.addItem((item) =>
@@ -371,6 +433,7 @@ export class TrackerView extends ItemView {
       onError: (error) => {
         new Notice(error instanceof Error ? error.message : "Tracker action failed.");
       },
+      bindDocumentKeydown: false,
       actions: {
         onCreateInitiative: () => {
           new InitiativeModal(this.app, this.plugin.store, null).open();
@@ -400,6 +463,9 @@ export class TrackerView extends ItemView {
             labelColors: this.plugin.settings.labelColors,
           }).open();
         },
+        onCreateView: () => {
+          this.plugin.openCustomViewModal();
+        },
         onSaveAsView: (draft) => {
           this.plugin.openCustomViewModal({ draft });
         },
@@ -409,6 +475,12 @@ export class TrackerView extends ItemView {
         onUpdateView: (view) => {
           void this.plugin.updateCustomViewInPlace(view);
         },
+        onShowShortcuts: () => {
+          this.plugin.openShortcutHelpModal();
+        },
+        onQuickStatusMenu: (entity, anchorEl) => showQuickStatusMenu(this.plugin, entity, anchorEl),
+        onQuickPriorityMenu: (issue, anchorEl) =>
+          showQuickPriorityMenu(this.plugin, issue, anchorEl),
         onContextMenuIssue: (issue, event) => showIssueContextMenu(this.plugin, issue, event),
         onContextMenuProject: (project, event) =>
           showProjectContextMenu(this.plugin, project, event),
@@ -418,18 +490,31 @@ export class TrackerView extends ItemView {
     });
     this.workspace.mount();
 
+    // View.scope isolates single-key shortcuts to the active Tracker leaf and yields to modals/menus.
+    this.scope = new Scope(this.app.scope);
+    this.scope.register(null, null, (evt) => {
+      if (this.workspace?.handleKeydown(evt)) {
+        return false;
+      }
+    });
+
     if (this.app.workspace.layoutReady) {
       void this.plugin.ensureSidebarRevealed(this.leaf);
     }
   }
 
   async onClose(): Promise<void> {
+    this.scope = null;
     this.workspace?.destroy();
     this.workspace = null;
   }
 
   refresh(): void {
     this.workspace?.render();
+  }
+
+  focusWorkspace(): void {
+    this.workspace?.focus();
   }
 }
 

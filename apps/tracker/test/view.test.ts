@@ -75,10 +75,33 @@ class MockElement {
   selected = false;
   draggable = false;
   isConnectedRoot = false;
+  focused = false;
+  selectedText = false;
+  scrolledIntoView = 0;
   private _scrollTop = 0;
   private _scrollLeft = 0;
   mockRect = { top: 0, height: 60 };
   private readonly listeners = new Map<string, Listener[]>();
+
+  focus(): void {
+    this.focused = true;
+    this.ownerDocument.activeElement = this;
+  }
+
+  blur(): void {
+    this.focused = false;
+    if (this.ownerDocument.activeElement === this) {
+      this.ownerDocument.activeElement = null;
+    }
+  }
+
+  select(): void {
+    this.selectedText = true;
+  }
+
+  scrollIntoView(): void {
+    this.scrolledIntoView += 1;
+  }
 
   get isConnected(): boolean {
     if (this.isConnectedRoot) return true;
@@ -222,8 +245,41 @@ class MockElement {
 }
 
 class MockDocument {
+  activeElement: MockElement | null = null;
+  private readonly listeners = new Map<string, Listener[]>();
+
   createElement(tag: string): MockElement {
     return new MockElement(tag, this);
+  }
+
+  addEventListener(type: string, listener: Listener): void {
+    const list = this.listeners.get(type) ?? [];
+    list.push(listener);
+    this.listeners.set(type, list);
+  }
+
+  removeEventListener(type: string, listener: Listener): void {
+    const list = this.listeners.get(type);
+    if (!list) return;
+    this.listeners.set(
+      type,
+      list.filter((item) => item !== listener),
+    );
+  }
+
+  dispatch(type: string, event: Record<string, unknown> = {}): { defaultPrevented: boolean } {
+    let defaultPrevented = false;
+    const fullEvent = {
+      preventDefault() {
+        defaultPrevented = true;
+      },
+      stopPropagation() {},
+      ...event,
+    };
+    for (const listener of this.listeners.get(type) ?? []) {
+      listener(fullEvent);
+    }
+    return { defaultPrevented };
   }
 }
 
@@ -283,7 +339,11 @@ class SimpleVaultAdapter implements TrackerVaultAdapter {
     this.files.delete(normalizeVaultPath(path));
   }
 
-  async openFile(): Promise<void> {}
+  readonly openedFiles: string[] = [];
+
+  async openFile(path: string): Promise<void> {
+    this.openedFiles.push(path);
+  }
 }
 
 function createWorkspaceHarness() {
@@ -848,5 +908,296 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
       { kind: "project", id: "PRJ-1" },
       { kind: "initiative", id: "INI-1" },
     ]);
+  });
+
+  it("handles workspace shortcuts, protects editable inputs, and works under Korean IME codes", () => {
+    const { store } = createWorkspaceHarness();
+    const doc = new MockDocument();
+    const container = doc.createElement("div");
+    container.isConnectedRoot = true;
+
+    const events: string[] = [];
+    const workspace = new TrackerWorkspace({
+      container: container as unknown as HTMLElement,
+      store,
+      defaultViewMode: "kanban",
+      getLabelColors: () => ({}),
+      doc: doc as unknown as Document,
+      actions: {
+        onCreateInitiative() {
+          events.push("create-initiative");
+        },
+        onEditInitiative() {},
+        onCreateProject(defaults) {
+          events.push(`create-project:${defaults.initiativeId ?? "none"}`);
+        },
+        onEditProject() {},
+        onCreateIssue(defaults) {
+          events.push(`create-issue:${defaults.projectId ?? "none"}`);
+        },
+        onEditIssue() {},
+        onCreateView() {
+          events.push("create-view");
+        },
+        onShowShortcuts() {
+          events.push("show-help");
+        },
+      },
+    });
+    workspace.mount();
+
+    // Creation shortcuts (including Korean IME key with physical code)
+    expect(doc.dispatch("keydown", { key: "ㅊ", code: "KeyC" }).defaultPrevented).toBe(true);
+    expect(
+      doc.dispatch("keydown", { key: "P", code: "KeyP", shiftKey: true }).defaultPrevented,
+    ).toBe(true);
+    expect(
+      doc.dispatch("keydown", { key: "I", code: "KeyI", shiftKey: true }).defaultPrevented,
+    ).toBe(true);
+    expect(
+      doc.dispatch("keydown", { key: "V", code: "KeyV", shiftKey: true }).defaultPrevented,
+    ).toBe(true);
+    expect(
+      doc.dispatch("keydown", { key: "?", code: "Slash", shiftKey: true }).defaultPrevented,
+    ).toBe(true);
+    expect(events).toEqual([
+      "create-issue:none",
+      "create-project:none",
+      "create-initiative",
+      "create-view",
+      "show-help",
+    ]);
+
+    // View mode, Display popover, Filter popover, and search focus + Escape blur
+    expect(workspace.getViewMode()).toBe("kanban");
+    doc.dispatch("keydown", { key: "v", code: "KeyV" });
+    expect(workspace.getViewMode()).toBe("list");
+
+    doc.dispatch("keydown", { key: "d", code: "KeyD" });
+    expect(container.querySelector(".minutiae-tracker-display-popover")).not.toBeNull();
+    doc.dispatch("keydown", { key: "Escape", code: "Escape" });
+    expect(container.querySelector(".minutiae-tracker-display-popover")).toBeNull();
+
+    doc.dispatch("keydown", { key: "f", code: "KeyF" });
+    expect(container.querySelector(".minutiae-tracker-filter-popover")).not.toBeNull();
+
+    doc.dispatch("keydown", { key: "/", code: "Slash" });
+    const searchInput = container.querySelector(".minutiae-tracker-search")!;
+    expect(searchInput.focused).toBe(true);
+    expect(searchInput.selectedText).toBe(true);
+    expect(container.querySelector(".minutiae-tracker-filter-popover")).toBeNull();
+
+    // Typing single keys while focused in search input must NOT trigger shortcuts
+    const beforeCount = events.length;
+    expect(
+      doc.dispatch("keydown", { key: "c", code: "KeyC", target: searchInput }).defaultPrevented,
+    ).toBe(false);
+    expect(
+      doc.dispatch("keydown", { key: "d", code: "KeyD", target: searchInput }).defaultPrevented,
+    ).toBe(false);
+    expect(events.length).toBe(beforeCount);
+
+    // Escape during IME composition inside search input must NOT blur it
+    expect(
+      doc.dispatch("keydown", {
+        key: "Escape",
+        code: "Escape",
+        isComposing: true,
+        target: searchInput,
+      }).defaultPrevented,
+    ).toBe(false);
+    expect(searchInput.focused).toBe(true);
+
+    // Escape outside IME composition blurs search input
+    expect(
+      doc.dispatch("keydown", { key: "Escape", code: "Escape", target: searchInput })
+        .defaultPrevented,
+    ).toBe(true);
+    expect(searchInput.focused).toBe(false);
+
+    // Scope switching 1-4 and Shift+X filter clearing
+    searchInput.value = "First";
+    searchInput.dispatch("input");
+    expect(container.querySelectorAll(".minutiae-tracker-list-row").length).toBe(1);
+    doc.dispatch("keydown", { key: "X", code: "KeyX", shiftKey: true });
+    expect(container.querySelectorAll(".minutiae-tracker-list-row").length).toBe(4);
+
+    doc.dispatch("keydown", { key: "2", code: "Digit2" });
+    expect(workspace.getScope()).toEqual({ kind: "inbox" });
+    doc.dispatch("keydown", { key: "3", code: "Digit3" });
+    expect(workspace.getScope()).toEqual({ kind: "projects" });
+    doc.dispatch("keydown", { key: "4", code: "Digit4" });
+    expect(workspace.getScope()).toEqual({ kind: "initiatives" });
+    doc.dispatch("keydown", { key: "1", code: "Digit1" });
+    expect(workspace.getScope()).toEqual({ kind: "all" });
+
+    workspace.destroy();
+  });
+
+  it("navigates cards/rows via j/k/h/l, preserves selection across moves, and runs Enter/e/o/s/p", async () => {
+    const { store, vault } = createWorkspaceHarness();
+    await store.moveIssue("ISS-2", "progressing");
+
+    const doc = new MockDocument();
+    const container = doc.createElement("div");
+    container.isConnectedRoot = true;
+
+    const edited: string[] = [];
+    const quickStatus: string[] = [];
+    const quickPriority: string[] = [];
+
+    const workspace = new TrackerWorkspace({
+      container: container as unknown as HTMLElement,
+      store,
+      defaultViewMode: "kanban",
+      bindDocumentKeydown: false,
+      getLabelColors: () => ({}),
+      doc: doc as unknown as Document,
+      actions: {
+        onCreateInitiative() {},
+        onEditInitiative(initiative) {
+          edited.push(initiative.id);
+        },
+        onCreateProject() {},
+        onEditProject(project) {
+          edited.push(project.id);
+        },
+        onCreateIssue() {},
+        onEditIssue(issue) {
+          edited.push(issue.id);
+        },
+        onQuickStatusMenu(entity) {
+          quickStatus.push(entity.id);
+        },
+        onQuickPriorityMenu(issue) {
+          quickPriority.push(issue.id);
+        },
+      },
+    });
+    workspace.mount();
+
+    // Document listener is disabled when bindDocumentKeydown is false (View.scope drives handleKeydown)
+    expect(doc.dispatch("keydown", { key: "j", code: "KeyJ" }).defaultPrevented).toBe(false);
+    expect(workspace.getSelectedItem()).toBeNull();
+
+    // First j selects first card in first non-empty column (backlog: ISS-4)
+    expect(workspace.handleKeydown({ key: "j", code: "KeyJ" })).toBe(true);
+    expect(workspace.getSelectedItem()).toEqual({ kind: "issue", id: "ISS-4" });
+    expect(
+      container
+        .querySelector('.minutiae-tracker-card[data-issue-id="ISS-4"]')!
+        .classList.contains("is-keyboard-selected"),
+    ).toBe(true);
+
+    // l moves right to next non-empty column (todo: ISS-1), j moves to ISS-3, l skips empty paused to progressing (ISS-2)
+    workspace.handleKeydown({ key: "l", code: "KeyL" });
+    expect(workspace.getSelectedItem()).toEqual({ kind: "issue", id: "ISS-1" });
+    workspace.handleKeydown({ key: "j", code: "KeyJ" });
+    expect(workspace.getSelectedItem()).toEqual({ kind: "issue", id: "ISS-3" });
+    workspace.handleKeydown({ key: "l", code: "KeyL" });
+    expect(workspace.getSelectedItem()).toEqual({ kind: "issue", id: "ISS-2" });
+
+    // Moving ISS-2 to done keeps ISS-2 selected after store re-render
+    await store.moveIssue("ISS-2", "done");
+    expect(workspace.getSelectedItem()).toEqual({ kind: "issue", id: "ISS-2" });
+    expect(
+      container
+        .querySelector('.minutiae-tracker-card[data-issue-id="ISS-2"]')!
+        .classList.contains("is-keyboard-selected"),
+    ).toBe(true);
+
+    // Enter / e / o / s / p on selected issue (s/p scroll anchor into view before opening menu)
+    const selectedCard = container.querySelector('.minutiae-tracker-card[data-issue-id="ISS-2"]')!;
+    const beforeScrolls = selectedCard.scrolledIntoView;
+    expect(workspace.handleKeydown({ key: "Enter", code: "Enter" })).toBe(true);
+    expect(workspace.handleKeydown({ key: "e", code: "KeyE" })).toBe(true);
+    expect(workspace.handleKeydown({ key: "o", code: "KeyO" })).toBe(true);
+    expect(workspace.handleKeydown({ key: "s", code: "KeyS" })).toBe(true);
+    expect(workspace.handleKeydown({ key: "p", code: "KeyP" })).toBe(true);
+    expect(selectedCard.scrolledIntoView).toBe(beforeScrolls + 2);
+    expect(edited).toEqual(["ISS-2", "ISS-2"]);
+    expect(vault.openedFiles).toEqual(["Tracker/Issues/ISS-2 Other project.md"]);
+    expect(quickStatus).toEqual(["ISS-2"]);
+    expect(quickPriority).toEqual(["ISS-2"]);
+
+    // Focusing an external button (e.g. Obsidian view header button) is blurred by j/k navigation
+    const externalHeaderBtn = doc.createElement("button");
+    externalHeaderBtn.focus();
+    expect(doc.activeElement).toBe(externalHeaderBtn);
+    expect(
+      workspace.handleKeydown({ key: "Enter", code: "Enter", target: externalHeaderBtn }),
+    ).toBe(false);
+    workspace.handleKeydown({ key: "k", code: "KeyK" });
+    expect(doc.activeElement).toBeNull();
+
+    // Escape clears selection
+    expect(workspace.handleKeydown({ key: "Escape", code: "Escape" })).toBe(true);
+    expect(workspace.getSelectedItem()).toBeNull();
+
+    // Switch to Projects (3): first non-empty column is progressing (PRJ-1); e edits, p is no-op, Enter drills into project
+    workspace.handleKeydown({ key: "3", code: "Digit3" });
+    workspace.handleKeydown({ key: "j", code: "KeyJ" });
+    expect(workspace.getSelectedItem()).toEqual({ kind: "project", id: "PRJ-1" });
+    expect(workspace.handleKeydown({ key: "p", code: "KeyP" })).toBe(false);
+    expect(workspace.handleKeydown({ key: "e", code: "KeyE" })).toBe(true);
+    expect(edited).toContain("PRJ-1");
+    expect(workspace.handleKeydown({ key: "Enter", code: "Enter" })).toBe(true);
+    expect(workspace.getScope()).toEqual({ kind: "project", projectId: "PRJ-1" });
+    expect(workspace.getSelectedItem()).toBeNull();
+
+    workspace.destroy();
+  });
+
+  it("clears stale project filters when switching from All Issues to Inbox via external scope change", () => {
+    const { store } = createWorkspaceHarness();
+    const doc = new MockDocument();
+    const container = doc.createElement("div");
+    container.isConnectedRoot = true;
+
+    let sharedScope: TrackerScope = { kind: "all" };
+    const listeners = new Set<() => void>();
+    const setExternalScope = (next: TrackerScope) => {
+      sharedScope = next;
+      for (const listener of listeners) listener();
+    };
+
+    const workspace = new TrackerWorkspace({
+      container: container as unknown as HTMLElement,
+      store,
+      defaultViewMode: "list",
+      getLabelColors: () => ({}),
+      getScope: () => sharedScope,
+      onScopeChange: setExternalScope,
+      subscribeScope: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      doc: doc as unknown as Document,
+      actions: {
+        onCreateInitiative() {},
+        onEditInitiative() {},
+        onCreateProject() {},
+        onEditProject() {},
+        onCreateIssue() {},
+        onEditIssue() {},
+      },
+    });
+    workspace.mount();
+
+    // Filter by PRJ-1 in All Issues
+    container.querySelector('[data-control="filter"]')!.dispatch("click");
+    container.querySelector('[data-filter-field="project"]')!.dispatch("click");
+    container.querySelector('[data-filter-value="PRJ-1"]')!.dispatch("click");
+    expect(
+      container.querySelectorAll(".minutiae-tracker-list-row").map((row) => row.dataset.issueId),
+    ).toEqual(["ISS-1", "ISS-3"]);
+
+    // External scope change to Inbox (like global Open Tracker: Inbox command) clears stale project filter
+    setExternalScope({ kind: "inbox" });
+    expect(
+      container.querySelectorAll(".minutiae-tracker-list-row").map((row) => row.dataset.issueId),
+    ).toEqual(["ISS-4"]);
+
+    workspace.destroy();
   });
 });
