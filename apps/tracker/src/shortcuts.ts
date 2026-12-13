@@ -108,6 +108,7 @@ export type WorkspaceShortcutAction =
   | "open-selected-note"
   | "change-selected-status"
   | "change-selected-priority"
+  | "delete-selected-issue"
   | "escape"
   | "show-help";
 
@@ -148,6 +149,7 @@ export const WORKSPACE_SHORTCUT_HELP: readonly WorkspaceShortcutHelpEntry[] = [
   { keys: "O", description: "Open selected item's markdown note", category: "item" },
   { keys: "S", description: "Change selected item's status", category: "item" },
   { keys: "P", description: "Change selected issue's priority", category: "item" },
+  { keys: "Ctrl+Shift+Backspace", description: "Delete selected issue", category: "item" },
 ];
 
 export interface KeyboardEventLike {
@@ -166,6 +168,7 @@ interface ShortcutBinding {
   action: WorkspaceShortcutAction;
   codes: readonly string[];
   keys: readonly string[];
+  ctrl?: boolean;
   shift?: boolean;
   repeatable?: boolean;
 }
@@ -219,6 +222,13 @@ const WORKSPACE_BINDINGS: readonly ShortcutBinding[] = [
   { action: "open-selected-note", codes: ["KeyO"], keys: ["o"], shift: false },
   { action: "change-selected-status", codes: ["KeyS"], keys: ["s"], shift: false },
   { action: "change-selected-priority", codes: ["KeyP"], keys: ["p"], shift: false },
+  {
+    action: "delete-selected-issue",
+    codes: ["Backspace"],
+    keys: ["Backspace"],
+    ctrl: true,
+    shift: true,
+  },
 ];
 
 export function isEditableTarget(target: unknown): boolean {
@@ -246,15 +256,18 @@ export function isInteractiveControlTarget(target: unknown): boolean {
 }
 
 export function resolveWorkspaceShortcut(event: KeyboardEventLike): WorkspaceShortcutAction | null {
-  if (event.metaKey || event.ctrlKey || event.altKey) return null;
+  if (event.metaKey || event.altKey) return null;
 
+  const ctrl = Boolean(event.ctrlKey);
   const shift = Boolean(event.shiftKey);
   const code = event.code ?? "";
   const key = event.key;
   const lowerKey = key.length === 1 ? key.toLowerCase() : key;
 
-  // Physical code matching keeps single-key shortcuts responsive under non-Latin IME layouts.
+  // Physical code matching keeps shortcuts responsive under non-Latin IME layouts.
   for (const binding of WORKSPACE_BINDINGS) {
+    const expectCtrl = Boolean(binding.ctrl);
+    if (expectCtrl !== ctrl) continue;
     if (binding.shift !== undefined && binding.shift !== shift) continue;
     const matched =
       code.length > 0 ? binding.codes.includes(code) : binding.keys.includes(lowerKey);
@@ -264,11 +277,16 @@ export function resolveWorkspaceShortcut(event: KeyboardEventLike): WorkspaceSho
   }
 
   // Fallback for keyboard layouts where `?` is not on Shift+Slash.
-  if (key === "?" && !event.repeat) {
+  if (!ctrl && key === "?" && !event.repeat) {
     return "show-help";
   }
 
   return null;
+}
+
+export function isDeleteIssueShortcut(event: KeyboardEventLike): boolean {
+  if (event.isComposing) return false;
+  return resolveWorkspaceShortcut(event) === "delete-selected-issue";
 }
 
 export type SelectedTrackerItem =

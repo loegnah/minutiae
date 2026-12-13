@@ -66,6 +66,7 @@ export interface TrackerWorkspaceActions {
   onEditProject(project: Project): void;
   onCreateIssue(defaults: { status?: IssueStatus; projectId?: string | null }): void;
   onEditIssue(issue: Issue): void;
+  onDeleteIssue?(issue: Issue): void;
   onCreateView?(): void;
   onSaveAsView?(draft: Partial<Omit<SavedView, "id">>): void;
   onEditView?(view: SavedView): void;
@@ -594,6 +595,16 @@ export class TrackerWorkspace {
         this.actions.onQuickPriorityMenu(entity, anchor);
         return true;
       }
+      case "delete-selected-issue": {
+        const entity = this.resolveSelectedEntity();
+        if (!entity || entity.type !== "issue") return false;
+        if (this.actions.onDeleteIssue) {
+          this.actions.onDeleteIssue(entity);
+        } else {
+          this.runAsync(() => this.store.deleteEntity("issue", entity.id));
+        }
+        return true;
+      }
       case "show-help": {
         if (!this.actions.onShowShortcuts) return false;
         this.actions.onShowShortcuts();
@@ -1099,9 +1110,7 @@ export class TrackerWorkspace {
     const searchInput = this.el("input", "minutiae-tracker-search");
     searchInput.type = "search";
     searchInput.title = "Focus search (/)";
-    searchInput.placeholder = isProjects
-      ? "Search projects..."
-      : "Search issues (ID, title, label)...";
+    searchInput.placeholder = isProjects ? "Search projects..." : "Search issues (title, label)...";
     searchInput.value = isProjects ? projectFilters!.search : issueFilters!.search;
     this.searchInputEl = searchInput;
     searchInput.addEventListener("input", () => {
@@ -2336,11 +2345,11 @@ export class TrackerWorkspace {
       this.clearDropHighlights();
     });
 
-    const top = this.el("div", "minutiae-tracker-card-top");
-    top.appendChild(this.el("span", "minutiae-tracker-id", issue.id));
+    const top = this.el("div", "minutiae-tracker-card-top minutiae-tracker-issue-card-top");
+    top.appendChild(this.el("div", "minutiae-tracker-card-title", issue.title));
 
-    const topRight = this.el("div", "minutiae-tracker-card-top-right");
     if (issue.priority !== "none") {
+      const topRight = this.el("div", "minutiae-tracker-card-top-right");
       topRight.appendChild(
         this.el(
           "span",
@@ -2348,11 +2357,9 @@ export class TrackerWorkspace {
           ISSUE_PRIORITY_META[issue.priority].shortLabel,
         ),
       );
+      top.appendChild(topRight);
     }
-    top.appendChild(topRight);
     card.appendChild(top);
-
-    card.appendChild(this.el("div", "minutiae-tracker-card-title", issue.title));
 
     const project = resolveProjectForIssue(issue, snapshot.projects);
     if (project || issue.labels.length > 0) {
@@ -2594,7 +2601,6 @@ export class TrackerWorkspace {
     });
     row.appendChild(statusSelect);
 
-    row.appendChild(this.el("span", "minutiae-tracker-id", issue.id));
     row.appendChild(this.el("span", "minutiae-tracker-list-title", issue.title));
 
     const metaWrap = this.el("div", "minutiae-tracker-list-meta");

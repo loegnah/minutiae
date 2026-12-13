@@ -288,4 +288,31 @@ describe("TrackerStore CRUD and Kanban moves", () => {
     expect(grouped.progressing.map((p) => p.id)).toEqual([p2.id]);
     expect(grouped.ongoing.map((p) => p.id)).toEqual([p1.id, p3.id]);
   });
+
+  it("deduplicates concurrent deleteEntity calls for the same issue", async () => {
+    const vault = new MemoryVaultAdapter();
+    let deleteCalls = 0;
+    let releaseDelete!: () => void;
+    const origDelete = vault.deleteFile.bind(vault);
+    vault.deleteFile = async (path: string) => {
+      deleteCalls += 1;
+      await new Promise<void>((resolve) => {
+        releaseDelete = resolve;
+      });
+      await origDelete(path);
+    };
+
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+    const issue = await store.createIssue({ title: "Rapid delete target" });
+
+    const first = store.deleteEntity("issue", issue.id);
+    const second = store.deleteEntity("issue", issue.id);
+    expect(await second).toBe(false);
+    expect(deleteCalls).toBe(1);
+
+    releaseDelete();
+    expect(await first).toBe(true);
+    expect(store.getSnapshot().issues).toHaveLength(0);
+  });
 });

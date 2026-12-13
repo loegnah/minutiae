@@ -5,6 +5,7 @@ import {
   type SelectionLayout,
   TRACKER_GLOBAL_COMMANDS,
   WORKSPACE_SHORTCUT_HELP,
+  isDeleteIssueShortcut,
   isEditableTarget,
   isInteractiveControlTarget,
   isItemInLayout,
@@ -34,6 +35,9 @@ describe("tracker shortcut registry", () => {
   it("exposes help entries covering creation, view, scope, navigation, and item actions", () => {
     const categories = new Set(WORKSPACE_SHORTCUT_HELP.map((entry) => entry.category));
     expect(categories).toEqual(new Set(["create", "view", "scope", "navigation", "item"]));
+    expect(WORKSPACE_SHORTCUT_HELP.some((entry) => entry.keys === "Ctrl+Shift+Backspace")).toBe(
+      true,
+    );
   });
 });
 
@@ -81,6 +85,65 @@ describe("resolveWorkspaceShortcut", () => {
     expect(resolveWorkspaceShortcut({ key: "ArrowDown" })).toBe("select-next");
     expect(resolveWorkspaceShortcut({ key: "Enter", code: "NumpadEnter" })).toBe("open-selected");
     expect(resolveWorkspaceShortcut({ key: "?", code: "Minus", shiftKey: true })).toBe("show-help");
+  });
+
+  it("resolves Ctrl+Shift+Backspace as delete-selected-issue and guards modifiers, repeat, and IME", () => {
+    expect(
+      resolveWorkspaceShortcut({
+        key: "Backspace",
+        code: "Backspace",
+        ctrlKey: true,
+        shiftKey: true,
+      }),
+    ).toBe("delete-selected-issue");
+    expect(
+      resolveWorkspaceShortcut({
+        key: "Backspace",
+        ctrlKey: true,
+        shiftKey: true,
+      }),
+    ).toBe("delete-selected-issue");
+    expect(
+      isDeleteIssueShortcut({
+        key: "Backspace",
+        code: "Backspace",
+        ctrlKey: true,
+        shiftKey: true,
+      }),
+    ).toBe(true);
+    expect(isDeleteIssueShortcut({ key: "Backspace", code: "Backspace" })).toBe(false);
+    expect(isDeleteIssueShortcut({ key: "Backspace", code: "Backspace", shiftKey: true })).toBe(
+      false,
+    );
+    expect(isDeleteIssueShortcut({ key: "Backspace", code: "Backspace", ctrlKey: true })).toBe(
+      false,
+    );
+    expect(
+      isDeleteIssueShortcut({
+        key: "Backspace",
+        code: "Backspace",
+        metaKey: true,
+        shiftKey: true,
+      }),
+    ).toBe(false);
+    expect(
+      isDeleteIssueShortcut({
+        key: "Backspace",
+        code: "Backspace",
+        ctrlKey: true,
+        shiftKey: true,
+        repeat: true,
+      }),
+    ).toBe(false);
+    expect(
+      isDeleteIssueShortcut({
+        key: "Backspace",
+        code: "Backspace",
+        ctrlKey: true,
+        shiftKey: true,
+        isComposing: true,
+      }),
+    ).toBe(false);
   });
 
   it("ignores events with Meta, Ctrl, or Alt modifiers so global hotkeys pass through", () => {

@@ -120,7 +120,8 @@ function showQuickStatusMenu(
   anchorEl: HTMLElement,
 ): void {
   const menu = new Menu();
-  menu.addItem((item) => item.setTitle(`Status · ${entity.id}`).setIsLabel(true));
+  const label = entity.type === "issue" ? "Status" : `Status · ${entity.id}`;
+  menu.addItem((item) => item.setTitle(label).setIsLabel(true));
   if (entity.type === "issue") {
     appendIssueStatusMenuItems(menu, plugin, entity);
   } else if (entity.type === "project") {
@@ -137,7 +138,7 @@ function showQuickPriorityMenu(
   anchorEl: HTMLElement,
 ): void {
   const menu = new Menu();
-  menu.addItem((item) => item.setTitle(`Priority · ${issue.id}`).setIsLabel(true));
+  menu.addItem((item) => item.setTitle("Priority").setIsLabel(true));
   appendIssuePriorityMenuItems(menu, plugin, issue);
   menu.showAtPosition(anchorPosition(anchorEl), anchorEl.ownerDocument);
 }
@@ -241,7 +242,7 @@ function showIssueContextMenu(
       .onClick(() => {
         runSafely(async () => {
           const deleted = await plugin.store.deleteEntity("issue", issue.id);
-          if (deleted) new Notice(`Deleted ${issue.id}.`);
+          if (deleted) new Notice(`Deleted "${issue.title}".`);
         }, "Failed to delete issue.");
       }),
   );
@@ -462,6 +463,12 @@ export class TrackerView extends ItemView {
             existing: issue,
             labelColors: this.plugin.settings.labelColors,
           }).open();
+        },
+        onDeleteIssue: (issue) => {
+          runSafely(async () => {
+            const deleted = await this.plugin.store.deleteEntity("issue", issue.id);
+            if (deleted) new Notice(`Deleted "${issue.title}".`);
+          }, "Failed to delete issue.");
         },
         onCreateView: () => {
           this.plugin.openCustomViewModal();

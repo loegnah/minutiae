@@ -265,6 +265,7 @@ export function createObsidianVaultAdapter(app: App): TrackerVaultAdapter {
 export class TrackerStore {
   private snapshot: TrackerSnapshot = { initiatives: [], projects: [], issues: [] };
   private readonly listeners = new Set<(snapshot: TrackerSnapshot) => void>();
+  private readonly pendingDeletes = new Set<string>();
   private config: TrackerStoreConfig;
 
   constructor(
@@ -797,39 +798,46 @@ export class TrackerStore {
   }
 
   async deleteEntity(type: EntityType, id: string): Promise<boolean> {
-    if (type === "initiative") {
-      const target = this.snapshot.initiatives.find((item) => item.id === id);
+    const deleteKey = `${type}:${id}`;
+    if (this.pendingDeletes.has(deleteKey)) return false;
+    this.pendingDeletes.add(deleteKey);
+    try {
+      if (type === "initiative") {
+        const target = this.snapshot.initiatives.find((item) => item.id === id);
+        if (!target) return false;
+        await this.adapter.deleteFile(target.filePath);
+        this.snapshot = {
+          ...this.snapshot,
+          initiatives: this.snapshot.initiatives.filter((item) => item.id !== id),
+        };
+        this.emit();
+        return true;
+      }
+
+      if (type === "project") {
+        const target = this.snapshot.projects.find((item) => item.id === id);
+        if (!target) return false;
+        await this.adapter.deleteFile(target.filePath);
+        this.snapshot = {
+          ...this.snapshot,
+          projects: this.snapshot.projects.filter((item) => item.id !== id),
+        };
+        this.emit();
+        return true;
+      }
+
+      const target = this.snapshot.issues.find((item) => item.id === id);
       if (!target) return false;
       await this.adapter.deleteFile(target.filePath);
       this.snapshot = {
         ...this.snapshot,
-        initiatives: this.snapshot.initiatives.filter((item) => item.id !== id),
+        issues: this.snapshot.issues.filter((item) => item.id !== id),
       };
       this.emit();
       return true;
+    } finally {
+      this.pendingDeletes.delete(deleteKey);
     }
-
-    if (type === "project") {
-      const target = this.snapshot.projects.find((item) => item.id === id);
-      if (!target) return false;
-      await this.adapter.deleteFile(target.filePath);
-      this.snapshot = {
-        ...this.snapshot,
-        projects: this.snapshot.projects.filter((item) => item.id !== id),
-      };
-      this.emit();
-      return true;
-    }
-
-    const target = this.snapshot.issues.find((item) => item.id === id);
-    if (!target) return false;
-    await this.adapter.deleteFile(target.filePath);
-    this.snapshot = {
-      ...this.snapshot,
-      issues: this.snapshot.issues.filter((item) => item.id !== id),
-    };
-    this.emit();
-    return true;
   }
 
   async openEntityNote(filePath: string, newLeaf = true): Promise<void> {

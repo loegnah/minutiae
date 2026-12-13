@@ -1,5 +1,6 @@
-import { App, Modal, Notice } from "obsidian";
+import { App, Modal, Notice, setIcon } from "obsidian";
 
+import { AutoSaveController, type AutoSaveStatus } from "./autosave";
 import {
   type FilterClause,
   type FilterOperator,
@@ -39,6 +40,7 @@ import {
   TRACKER_GLOBAL_COMMANDS,
   WORKSPACE_SHORTCUT_HELP,
   type WorkspaceShortcutCategory,
+  isDeleteIssueShortcut,
   resolveWorkspaceShortcut,
 } from "./shortcuts";
 import type { TrackerStore } from "./store";
@@ -401,12 +403,70 @@ export interface IssueModalOptions {
   labelColors?: Record<string, string>;
 }
 
+interface IssueEditDraft {
+  title: string;
+  status: IssueStatus;
+  priority: IssuePriority;
+  labels: string[];
+  projectId: string | null;
+}
+
+function isSameIssueDraft(a: IssueEditDraft, b: IssueEditDraft): boolean {
+  if (
+    a.title !== b.title ||
+    a.status !== b.status ||
+    a.priority !== b.priority ||
+    a.projectId !== b.projectId ||
+    a.labels.length !== b.labels.length
+  ) {
+    return false;
+  }
+  for (let i = 0; i < a.labels.length; i += 1) {
+    if (a.labels[i] !== b.labels[i]) return false;
+  }
+  return true;
+}
+
+function renderAutoSaveBadge(badge: HTMLElement, status: AutoSaveStatus): void {
+  badge.empty();
+  badge.className = `minutiae-tracker-save-status is-${status.kind}`;
+  badge.title = "";
+
+  if (status.kind === "saving") {
+    badge.createSpan({ cls: "minutiae-tracker-spinner" });
+    badge.createSpan({ text: "Saving…" });
+    return;
+  }
+  if (status.kind === "pending") {
+    badge.createSpan({ cls: "minutiae-tracker-save-dot" });
+    badge.createSpan({ text: "Unsaved" });
+    return;
+  }
+  if (status.kind === "invalid") {
+    const icon = badge.createSpan({ cls: "minutiae-tracker-save-icon" });
+    setIcon(icon, "alert-circle");
+    badge.createSpan({ text: status.reason });
+    return;
+  }
+  if (status.kind === "error") {
+    const icon = badge.createSpan({ cls: "minutiae-tracker-save-icon" });
+    setIcon(icon, "alert-triangle");
+    badge.createSpan({ text: "Save failed" });
+    badge.title = status.message;
+    return;
+  }
+  const icon = badge.createSpan({ cls: "minutiae-tracker-save-icon" });
+  setIcon(icon, "check");
+  badge.createSpan({ text: "Saved" });
+}
+
 export class IssueModal extends Modal {
   private readonly store: TrackerStore;
   private readonly existing: Issue | null;
   private readonly defaultStatus: IssueStatus;
   private readonly defaultProjectId: string | null;
   private readonly labelColors: Record<string, string>;
+  private onCloseCleanup: (() => void) | null = null;
 
   constructor(app: App, store: TrackerStore, options: IssueModalOptions = {}) {
     super(app);
@@ -433,9 +493,14 @@ export class IssueModal extends Modal {
     const selectedProjectId =
       resolvedProject?.id ?? unresolvedProjectRef ?? this.defaultProjectId ?? "";
 
-    contentEl.createEl("h2", {
-      text: this.existing ? `Edit Issue (${this.existing.id})` : "New Issue",
-    });
+    let headerRight: HTMLElement | null = null;
+    if (this.existing) {
+      const header = contentEl.createDiv({ cls: "minutiae-tracker-modal-header" });
+      header.createEl("h2", { text: "Edit Issue" });
+      headerRight = header.createDiv({ cls: "minutiae-tracker-modal-header-right" });
+    } else {
+      contentEl.createEl("h2", { text: "New Issue" });
+    }
 
     const titleField = createField(contentEl, "Title");
     const titleInput = titleField.createEl("input", {
@@ -509,6 +574,8 @@ export class IssueModal extends Modal {
       attr: { type: "button" },
     });
 
+    let onDraftMutated: () => void = () => {};
+
     const renderChips = () => {
       chipsEl.empty();
       for (const label of currentLabels) {
@@ -525,6 +592,7 @@ export class IssueModal extends Modal {
         removeBtn.addEventListener("click", () => {
           currentLabels = currentLabels.filter((item) => item !== label);
           renderChips();
+          onDraftMutated();
         });
       }
     };
@@ -535,6 +603,7 @@ export class IssueModal extends Modal {
       currentLabels = normalizeLabels([...currentLabels, ...raw.split(",")]);
       labelInput.value = "";
       renderChips();
+      onDraftMutated();
     };
 
     addLabelBtn.addEventListener("click", commitPendingLabels);
@@ -547,15 +616,219 @@ export class IssueModal extends Modal {
     });
     renderChips();
 
-    let bodyInput: HTMLTextAreaElement | null = null;
-    if (!this.existing) {
-      const bodyField = createField(contentEl, "Description (optional)");
-      bodyInput = bodyField.createEl("textarea", {
-        cls: "minutiae-tracker-textarea",
-        placeholder: "Markdown details written to the issue note",
+    if (this.existing && headerRight) {
+      const existing = this.existing;
+      let closed = false;
+      let deleted = false;
+      let deleting = false;
+      let openingNote = false;
+      let armed = false;
+      let lastSavedTitle = existing.title;
+      let disarmTimer: ReturnType<typeof setTimeout> | null = null;
+
+      const readDraft = (includePendingLabelInput: boolean): IssueEditDraft => {
+        const rawPending = includePendingLabelInput ? labelInput.value.trim() : "";
+        const labels = rawPending
+          ? normalizeLabels([...currentLabels, ...rawPending.split(",")])
+          : [...currentLabels];
+        return {
+          title: titleInput.value.trim(),
+          status: statusSelect.value as IssueStatus,
+          priority: prioritySelect.value as IssuePriority,
+          labels,
+          projectId: projectSelect.value || null,
+        };
+      };
+
+      const statusBadge = headerRight.createSpan({
+        cls: "minutiae-tracker-save-status is-saved",
+        attr: { role: "status", "aria-live": "polite" },
       });
-      bodyInput.rows = 4;
+      renderAutoSaveBadge(statusBadge, { kind: "saved" });
+
+      const autoSaver = new AutoSaveController<IssueEditDraft>({
+        initialValue: readDraft(false),
+        isEqual: isSameIssueDraft,
+        validate: (draft) => (draft.title.length === 0 ? "Title required" : null),
+        save: async (draft) => {
+          const updated = await this.store.updateIssue(existing.id, {
+            title: draft.title,
+            status: draft.status,
+            priority: draft.priority,
+            labels: draft.labels,
+            projectId: draft.projectId,
+          });
+          if (!updated) {
+            throw new Error("Issue no longer exists.");
+          }
+          lastSavedTitle = updated.title;
+        },
+        onStatusChange: (status) => {
+          if (closed) return;
+          renderAutoSaveBadge(statusBadge, status);
+        },
+        onError: (error) => {
+          new Notice(error instanceof Error ? error.message : "Failed to save issue.");
+        },
+      });
+
+      onDraftMutated = () => {
+        autoSaver.notifyChange(readDraft(false));
+      };
+
+      titleInput.addEventListener("input", onDraftMutated);
+      statusSelect.addEventListener("change", onDraftMutated);
+      prioritySelect.addEventListener("change", onDraftMutated);
+      projectSelect.addEventListener("change", onDraftMutated);
+
+      const actions = contentEl.createDiv({
+        cls: "minutiae-tracker-modal-actions is-autosave",
+      });
+      const left = actions.createDiv({ cls: "minutiae-tracker-modal-actions-left" });
+      const deleteBtn = left.createEl("button", {
+        cls: "minutiae-tracker-modal-delete-btn",
+        attr: {
+          type: "button",
+          "aria-label": "Delete issue",
+          title: "Delete issue (Ctrl+Shift+Backspace)",
+        },
+      });
+      const renderDeleteBtn = () => {
+        deleteBtn.empty();
+        deleteBtn.toggleClass("is-armed", armed);
+        const iconWrap = deleteBtn.createSpan({ cls: "minutiae-tracker-modal-delete-icon" });
+        setIcon(iconWrap, "trash");
+        if (armed) {
+          deleteBtn.createSpan({ text: "Delete?" });
+        }
+      };
+      renderDeleteBtn();
+
+      const right = actions.createDiv({ cls: "minutiae-tracker-modal-actions-right" });
+      const openNoteBtn = right.createEl("button", {
+        cls: "minutiae-tracker-modal-icon-btn",
+        attr: {
+          type: "button",
+          "aria-label": "Open note",
+          title: "Open note",
+        },
+      });
+      setIcon(openNoteBtn, "external-link");
+      openNoteBtn.addEventListener("click", () => {
+        if (openingNote || deleting || deleted || closed) return;
+        openingNote = true;
+        commitPendingLabels();
+        const draft = readDraft(false);
+        void (async () => {
+          try {
+            await autoSaver.flush(draft);
+            if (deleted || deleting || closed) return;
+            const status = autoSaver.getStatus();
+            if (status.kind !== "saved") {
+              if (status.kind === "invalid") {
+                new Notice("Title is required.");
+                titleInput.focus();
+              }
+              return;
+            }
+            await this.store.openEntityNote(existing.filePath, true);
+            if (!deleted && !closed) {
+              this.close();
+            }
+          } catch (error) {
+            new Notice(error instanceof Error ? error.message : "Failed to open note.");
+          } finally {
+            openingNote = false;
+          }
+        })();
+      });
+
+      const triggerDelete = async () => {
+        if (deleting) return;
+        deleting = true;
+        deleted = true;
+        if (disarmTimer !== null) {
+          clearTimeout(disarmTimer);
+          disarmTimer = null;
+        }
+        try {
+          await autoSaver.cancel();
+          const removed = await this.store.deleteEntity("issue", existing.id);
+          if (removed) {
+            new Notice(`Deleted "${titleInput.value.trim() || lastSavedTitle}".`);
+          }
+          this.close();
+        } catch (error) {
+          deleting = false;
+          deleted = false;
+          autoSaver.resume();
+          if (!closed) {
+            armed = false;
+            renderDeleteBtn();
+            autoSaver.notifyChange(readDraft(false));
+          }
+          new Notice(error instanceof Error ? error.message : "Failed to delete issue.");
+        }
+      };
+
+      deleteBtn.addEventListener("click", () => {
+        if (!armed) {
+          armed = true;
+          renderDeleteBtn();
+          if (disarmTimer !== null) clearTimeout(disarmTimer);
+          disarmTimer = setTimeout(() => {
+            disarmTimer = null;
+            if (closed || deleting) return;
+            armed = false;
+            renderDeleteBtn();
+          }, 3000);
+          return;
+        }
+        void triggerDelete();
+      });
+
+      this.scope.register(null, null, (evt) => {
+        if (isDeleteIssueShortcut(evt)) {
+          void triggerDelete();
+          return false;
+        }
+      });
+
+      bindSubmitShortcut(contentEl, titleInput, () => {
+        if (titleInput.value.trim().length === 0) {
+          new Notice("Title is required.");
+          titleInput.focus();
+          return;
+        }
+        this.close();
+      });
+
+      this.onCloseCleanup = () => {
+        closed = true;
+        if (disarmTimer !== null) {
+          clearTimeout(disarmTimer);
+          disarmTimer = null;
+        }
+        if (deleted) return;
+        const draft = readDraft(true);
+        if (draft.title.length === 0) {
+          new Notice("Title is required; title change was not saved.");
+          void autoSaver.flush({ ...draft, title: lastSavedTitle });
+          return;
+        }
+        void autoSaver.flush(draft);
+      };
+
+      titleInput.focus();
+      return;
     }
+
+    const bodyField = createField(contentEl, "Description (optional)");
+    const bodyInput = bodyField.createEl("textarea", {
+      cls: "minutiae-tracker-textarea",
+      placeholder: "Markdown details written to the issue note",
+    });
+    bodyInput.rows = 4;
 
     const submit = async () => {
       commitPendingLabels();
@@ -569,24 +842,14 @@ export class IssueModal extends Modal {
       const priority = prioritySelect.value as IssuePriority;
       const projectId = projectSelect.value || null;
       try {
-        if (this.existing) {
-          await this.store.updateIssue(this.existing.id, {
-            title,
-            status,
-            priority,
-            labels: currentLabels,
-            projectId,
-          });
-        } else {
-          await this.store.createIssue({
-            title,
-            status,
-            priority,
-            labels: currentLabels,
-            projectId,
-            body: bodyInput?.value ?? "",
-          });
-        }
+        await this.store.createIssue({
+          title,
+          status,
+          priority,
+          labels: currentLabels,
+          projectId,
+          body: bodyInput.value,
+        });
         this.close();
       } catch (error) {
         new Notice(error instanceof Error ? error.message : "Failed to save issue.");
@@ -594,21 +857,11 @@ export class IssueModal extends Modal {
     };
 
     const actions = contentEl.createDiv({ cls: "minutiae-tracker-modal-actions" });
-    if (this.existing) {
-      const existing = this.existing;
-      const left = actions.createDiv({ cls: "minutiae-tracker-modal-actions-left" });
-      addOpenNoteButton(left, this.store, existing.filePath, () => this.close());
-      addTwoStepDeleteButton(left, async () => {
-        await this.store.deleteEntity("issue", existing.id);
-        this.close();
-      });
-    }
-
     const right = actions.createDiv({ cls: "minutiae-tracker-modal-actions-right" });
     const cancelBtn = right.createEl("button", { text: "Cancel" });
     cancelBtn.addEventListener("click", () => this.close());
     const saveBtn = right.createEl("button", {
-      text: this.existing ? "Save" : "Create",
+      text: "Create",
       cls: "mod-cta",
     });
     const runSubmit = createSingleFlightSubmit(saveBtn, submit);
@@ -619,6 +872,8 @@ export class IssueModal extends Modal {
   }
 
   onClose(): void {
+    this.onCloseCleanup?.();
+    this.onCloseCleanup = null;
     this.contentEl.empty();
   }
 }

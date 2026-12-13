@@ -1200,4 +1200,84 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
 
     workspace.destroy();
   });
+
+  it("hides issue IDs on Kanban cards and List rows while preserving data-issue-id and priority badges", () => {
+    const { container, workspace } = createWorkspaceHarness();
+
+    const kanbanCard = container.querySelector('.minutiae-tracker-card[data-issue-id="ISS-1"]')!;
+    expect(kanbanCard.querySelector(".minutiae-tracker-id")).toBeNull();
+    expect(kanbanCard.querySelector(".minutiae-tracker-card-title")!.textContent).toBe(
+      "First task",
+    );
+    expect(kanbanCard.querySelector(".minutiae-tracker-priority")!.textContent).toBe("High");
+
+    workspace.setViewMode("list");
+    const listRow = container.querySelector('.minutiae-tracker-list-row[data-issue-id="ISS-1"]')!;
+    expect(listRow.querySelector(".minutiae-tracker-id")).toBeNull();
+    expect(listRow.querySelector(".minutiae-tracker-list-title")!.textContent).toBe("First task");
+
+    workspace.destroy();
+  });
+
+  it("deletes only a selected issue on Ctrl+Shift+Backspace and ignores editable inputs or projects", async () => {
+    const { store } = createWorkspaceHarness();
+    const doc = new MockDocument();
+    const container = doc.createElement("div");
+    container.isConnectedRoot = true;
+
+    const deletedViaCallback: string[] = [];
+    const workspace = new TrackerWorkspace({
+      container: container as unknown as HTMLElement,
+      store,
+      defaultViewMode: "kanban",
+      bindDocumentKeydown: false,
+      getLabelColors: () => ({}),
+      doc: doc as unknown as Document,
+      actions: {
+        onCreateInitiative() {},
+        onEditInitiative() {},
+        onCreateProject() {},
+        onEditProject() {},
+        onCreateIssue() {},
+        onEditIssue() {},
+        onDeleteIssue(issue) {
+          deletedViaCallback.push(issue.id);
+          void store.deleteEntity("issue", issue.id);
+        },
+      },
+    });
+    workspace.mount();
+
+    const deleteEvent = {
+      key: "Backspace",
+      code: "Backspace",
+      ctrlKey: true,
+      shiftKey: true,
+    };
+
+    // Nothing selected -> returns false
+    expect(workspace.handleKeydown(deleteEvent)).toBe(false);
+
+    // Select first issue (ISS-4) and press Ctrl+Shift+Backspace inside search input -> ignored
+    workspace.handleKeydown({ key: "j", code: "KeyJ" });
+    expect(workspace.getSelectedItem()).toEqual({ kind: "issue", id: "ISS-4" });
+    const searchInput = container.querySelector(".minutiae-tracker-search")!;
+    expect(workspace.handleKeydown({ ...deleteEvent, target: searchInput })).toBe(false);
+    expect(deletedViaCallback).toEqual([]);
+
+    // Press Ctrl+Shift+Backspace on selected issue -> deletes issue
+    expect(workspace.handleKeydown(deleteEvent)).toBe(true);
+    await Promise.resolve();
+    expect(deletedViaCallback).toEqual(["ISS-4"]);
+    expect(store.getSnapshot().issues.some((i) => i.id === "ISS-4")).toBe(false);
+
+    // Selecting a project and pressing Ctrl+Shift+Backspace -> ignored (issues only)
+    workspace.handleKeydown({ key: "3", code: "Digit3" });
+    workspace.handleKeydown({ key: "j", code: "KeyJ" });
+    expect(workspace.getSelectedItem()).toEqual({ kind: "project", id: "PRJ-1" });
+    expect(workspace.handleKeydown(deleteEvent)).toBe(false);
+    expect(store.getSnapshot().projects.some((p) => p.id === "PRJ-1")).toBe(true);
+
+    workspace.destroy();
+  });
 });
