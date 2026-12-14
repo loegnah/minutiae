@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { ISSUE_STATUSES, PROJECT_STATUSES, type SavedView } from "../src/model";
+import { PROJECT_STATUSES, type SavedView } from "../src/model";
 import { type TrackerScope, createEmptyIssueFilters } from "../src/query";
 import { type SidebarSectionId, TrackerSidebar } from "../src/sidebar";
 import {
@@ -9,7 +9,11 @@ import {
   type VaultFileEntry,
   normalizeVaultPath,
 } from "../src/store";
-import { TrackerWorkspace } from "../src/workspace";
+import {
+  type IssueArchiveRequest,
+  TrackerWorkspace,
+  type TrackerWorkspaceActions,
+} from "../src/workspace";
 
 type Listener = (event: Record<string, unknown>) => void;
 
@@ -346,7 +350,7 @@ class SimpleVaultAdapter implements TrackerVaultAdapter {
   }
 }
 
-function createWorkspaceHarness() {
+function createWorkspaceHarness(extraActions: Partial<TrackerWorkspaceActions> = {}) {
   const doc = new MockDocument();
   const container = doc.createElement("div");
   container.isConnectedRoot = true;
@@ -441,6 +445,7 @@ function createWorkspaceHarness() {
       onContextMenuIssue(issue) {
         contextMenus.push({ kind: "issue", id: issue.id });
       },
+      ...extraActions,
     },
   });
   workspace.mount();
@@ -449,11 +454,16 @@ function createWorkspaceHarness() {
 }
 
 describe("TrackerWorkspace DOM rendering and interactions", () => {
-  it("renders all 6 status columns in Kanban view and moves cards via HTML5 drag-and-drop", async () => {
+  it("renders the four Kanban columns and moves cards via HTML5 drag-and-drop", async () => {
     const { container, store } = createWorkspaceHarness();
 
     const columns = container.querySelectorAll(".minutiae-tracker-column");
-    expect(columns.map((col) => col.dataset.status)).toEqual([...ISSUE_STATUSES]);
+    expect(columns.map((col) => col.dataset.status)).toEqual([
+      "backlog",
+      "todo",
+      "progressing",
+      "done",
+    ]);
 
     const draggedCard = container.querySelector('.minutiae-tracker-card[data-issue-id="ISS-4"]')!;
     const progressingBody = container.querySelector(
@@ -653,11 +663,10 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
   it("hides statuses cleanly without collapsed strips and restores them via the Display popover", () => {
     const { container } = createWorkspaceHarness();
 
-    // Hide `canceled` directly from its column header
-    container.querySelector('button[data-hide-status="canceled"]')!.dispatch("click");
+    container.querySelector('button[data-hide-status="progressing"]')!.dispatch("click");
     expect(
       container.querySelectorAll(".minutiae-tracker-column").map((col) => col.dataset.status),
-    ).toEqual(["backlog", "todo", "paused", "progressing", "done"]);
+    ).toEqual(["backlog", "todo", "done"]);
     expect(container.querySelector('button[data-control="display"]')!.textContent).toBe(
       "Display · 1 hidden",
     );
@@ -667,12 +676,12 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     container.querySelector('button[data-toggle-status="backlog"]')!.dispatch("click");
     expect(
       container.querySelectorAll(".minutiae-tracker-column").map((col) => col.dataset.status),
-    ).toEqual(["todo", "paused", "progressing", "done"]);
+    ).toEqual(["todo", "done"]);
 
     container.querySelector('button[data-action="show-all-statuses"]')!.dispatch("click");
     expect(
       container.querySelectorAll(".minutiae-tracker-column").map((col) => col.dataset.status),
-    ).toEqual([...ISSUE_STATUSES]);
+    ).toEqual(["backlog", "todo", "progressing", "done"]);
   });
 
   it("routes async move errors to onError instead of leaking unhandled rejections", async () => {
@@ -883,7 +892,7 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     expect(workspace.getScope()).toEqual({ kind: "view", viewId: "VIEW-1" });
     expect(
       mainContainer.querySelectorAll(".minutiae-tracker-column").map((c) => c.dataset.status),
-    ).toEqual(["todo", "paused", "progressing", "done"]);
+    ).toEqual(["todo", "progressing", "done"]);
     expect(
       mainContainer.querySelectorAll(".minutiae-tracker-card").map((c) => c.dataset.issueId),
     ).toEqual(["ISS-1"]);
@@ -1467,7 +1476,7 @@ describe("TrackerWorkspace project grouping on the issue Kanban", () => {
     const iconOf = (id: string) =>
       container
         .querySelector(`.minutiae-tracker-card[data-issue-id="${id}"]`)!
-        .querySelector(".minutiae-tracker-card-top")!.children[0];
+        .querySelector(".minutiae-tracker-card-footer")!.children[0];
 
     expect(iconOf("ISS-4").dataset.priority).toBe("none");
     expect(iconOf("ISS-4").getAttribute("aria-label")).toBe("No priority");
@@ -1505,5 +1514,191 @@ describe("TrackerWorkspace project grouping on the issue Kanban", () => {
     await Promise.resolve();
     expect(orderOf("ISS-2").status).toBe("done");
     expect(orderOf("ISS-2").order!).toBeGreaterThan(orderOf("ISS-1").order!);
+  });
+});
+
+describe("TrackerWorkspace folds paused, done, and canceled issues out of regular columns", () => {
+  const columnOf = (container: MockElement, status: string) =>
+    container.querySelector(`.minutiae-tracker-column[data-status="${status}"]`)!;
+  const titleOf = (column: MockElement) =>
+    column.querySelector(".minutiae-tracker-column-title")!.textContent;
+  const cardIdsIn = (el: MockElement) =>
+    el.querySelectorAll(".minutiae-tracker-card").map((card) => card.dataset.issueId);
+  const dragTransfer = (id: string) => ({
+    effectAllowed: "",
+    dropEffect: "",
+    setData() {},
+    getData: () => id,
+  });
+
+  function seedDoneIssues(vault: SimpleVaultAdapter, count: number): string[] {
+    const ids: string[] = [];
+    for (let day = 1; day <= count; day += 1) {
+      const id = `ISS-${100 + day}`;
+      ids.push(id);
+      vault.seed(`Tracker/Issues/${id} Done.md`, {
+        type: "issue",
+        id,
+        title: `Done ${day}`,
+        status: "done",
+        project: "PRJ-1",
+        completed: `2026-11-${String(day).padStart(2, "0")}T09:00:00`,
+      });
+    }
+    // Most recently completed first; the seed clock gives earlier days the newer mtime on purpose.
+    return ids.reverse();
+  }
+
+  it("shows visible paused issues ungrouped at the top of a Todo/Paused column", async () => {
+    const { container, store } = createWorkspaceHarness();
+    expect(titleOf(columnOf(container, "todo"))).toBe("Todo");
+
+    await store.updateIssue("ISS-2", { status: "paused" });
+
+    const todoColumn = columnOf(container, "todo");
+    expect(titleOf(todoColumn)).toBe("Todo/Paused");
+    expect(todoColumn.querySelector(".minutiae-tracker-column-count")!.textContent).toBe("3");
+    expect(container.querySelector('.minutiae-tracker-column[data-status="paused"]')).toBeNull();
+
+    const todoBody = todoColumn.querySelector(".minutiae-tracker-column-body")!;
+    const pausedCard = todoBody.children[0];
+    expect(pausedCard.dataset.issueId).toBe("ISS-2");
+    expect(pausedCard.querySelector(".minutiae-tracker-card-status-badge")!.textContent).toBe(
+      "Paused",
+    );
+    expect(pausedCard.querySelector(".minutiae-tracker-card-project")!.textContent).toBe("Other");
+
+    container.querySelector('button[data-control="display"]')!.dispatch("click");
+    container.querySelector('button[data-toggle-status="paused"]')!.dispatch("click");
+    expect(titleOf(columnOf(container, "todo"))).toBe("Todo");
+    expect(container.querySelector('.minutiae-tracker-card[data-issue-id="ISS-2"]')).toBeNull();
+  });
+
+  it("keeps a paused card paused when dropped back into Todo/Paused, and moves it elsewhere", async () => {
+    const { container, store } = createWorkspaceHarness();
+    await store.updateIssue("ISS-2", { status: "paused" });
+    await store.updateIssue("ISS-4", { status: "paused" });
+
+    const todoBody = columnOf(container, "todo").querySelector(".minutiae-tracker-column-body")!;
+    const dataTransfer = dragTransfer("ISS-2");
+    todoBody
+      .querySelector('.minutiae-tracker-card[data-issue-id="ISS-2"]')!
+      .dispatch("dragstart", { dataTransfer });
+    todoBody.dispatch("dragover", { clientY: 5, dataTransfer });
+    expect(todoBody.querySelectorAll(".is-drop-before, .is-drop-after")).toHaveLength(0);
+    todoBody.dispatch("drop", { clientY: 5, dataTransfer });
+    await Promise.resolve();
+    const statusOf = (id: string) => store.getSnapshot().issues.find((i) => i.id === id)!.status;
+    expect(statusOf("ISS-2")).toBe("paused");
+
+    container
+      .querySelector('.minutiae-tracker-card[data-issue-id="ISS-2"]')!
+      .dispatch("dragstart", { dataTransfer });
+    columnOf(container, "progressing")
+      .querySelector(".minutiae-tracker-column-body")!
+      .dispatch("drop", { clientY: 5, dataTransfer });
+    await Promise.resolve();
+    expect(statusOf("ISS-2")).toBe("progressing");
+    expect(statusOf("ISS-4")).toBe("paused");
+  });
+
+  it("lists the 20 most recently completed issues as compact cards in the Done column", () => {
+    const { container, vault, store } = createWorkspaceHarness();
+    const recentFirst = seedDoneIssues(vault, 22);
+    store.refresh();
+
+    const doneColumn = columnOf(container, "done");
+    expect(doneColumn.querySelector(".minutiae-tracker-column-count")!.textContent).toBe("22");
+    const doneBody = doneColumn.querySelector(".minutiae-tracker-column-body")!;
+    expect(cardIdsIn(doneBody)).toEqual(recentFirst.slice(0, 20));
+    expect(doneBody.querySelectorAll(".minutiae-tracker-project-group")).toHaveLength(0);
+
+    const firstCard = doneBody.querySelector(".minutiae-tracker-card")!;
+    expect(firstCard.querySelector(".minutiae-tracker-card-project")!.textContent).toBe("Board");
+    expect(firstCard.querySelector(".minutiae-tracker-card-footer")).toBeNull();
+  });
+
+  it("groups Done under completion-day headers, latest day and latest completion first", () => {
+    const { container, vault, store } = createWorkspaceHarness();
+    const year = new Date().getFullYear();
+    const seedDone = (id: string, completed: string) =>
+      vault.seed(`Tracker/Issues/${id}.md`, {
+        type: "issue",
+        id,
+        title: id,
+        status: "done",
+        completed: `${year}-${completed}:00`,
+      });
+    seedDone("ISS-A", "12-10T09:00");
+    seedDone("ISS-B", "12-10T15:00");
+    seedDone("ISS-C", "12-11T08:00");
+    seedDone("ISS-D", "12-10T11:00");
+    store.refresh();
+
+    const doneBody = columnOf(container, "done").querySelector(".minutiae-tracker-column-body")!;
+    const days = doneBody.querySelectorAll(".minutiae-tracker-done-day");
+    expect(
+      days.map((day) => day.querySelector(".minutiae-tracker-done-day-label")!.textContent),
+    ).toEqual(["12/11", "12/10"]);
+    expect(
+      days.map((day) => day.querySelector(".minutiae-tracker-done-day-count")!.textContent),
+    ).toEqual(["1", "3"]);
+    expect(
+      doneBody.children.map((child) => child.dataset.issueId ?? `day:${child.textContent}`),
+    ).toEqual([
+      expect.stringMatching(/^day:/),
+      "ISS-C",
+      expect.stringMatching(/^day:/),
+      "ISS-B",
+      "ISS-D",
+      "ISS-A",
+    ]);
+  });
+
+  it("opens the full done list and the canceled list from the Done column footer", async () => {
+    const requests: IssueArchiveRequest[] = [];
+    const { container, vault, store } = createWorkspaceHarness({
+      onShowIssueArchive: (request) => requests.push(request),
+    });
+    expect(container.querySelector("button[data-archive-status]")).toBeNull();
+
+    const recentFirst = seedDoneIssues(vault, 21);
+    store.refresh();
+    await store.updateIssue("ISS-4", { status: "canceled" });
+    expect(container.querySelector('.minutiae-tracker-column[data-status="canceled"]')).toBeNull();
+
+    const viewAll = container.querySelector('button[data-archive-status="done"]')!;
+    expect(viewAll.textContent).toBe("View all 21");
+    viewAll.dispatch("click");
+    const canceledBtn = container.querySelector('button[data-archive-status="canceled"]')!;
+    expect(canceledBtn.textContent).toBe("Canceled 1");
+    canceledBtn.dispatch("click");
+
+    expect(requests.map((request) => request.status)).toEqual(["done", "canceled"]);
+    expect(requests[0].getIssues().map((issue) => issue.id)).toEqual(recentFirst);
+    expect(requests[1].getIssues().map((issue) => issue.id)).toEqual(["ISS-4"]);
+
+    await store.updateIssue("ISS-4", { status: "backlog" });
+    expect(requests[1].getIssues()).toEqual([]);
+  });
+
+  it("reaches the canceled list from Display even when the Done column is hidden", async () => {
+    const requests: IssueArchiveRequest[] = [];
+    const { container, store } = createWorkspaceHarness({
+      onShowIssueArchive: (request) => requests.push(request),
+    });
+    await store.updateIssue("ISS-4", { status: "canceled" });
+    expect(container.querySelector('button[data-archive-status="canceled"]')).not.toBeNull();
+
+    container.querySelector('button[data-control="display"]')!.dispatch("click");
+    container.querySelector('button[data-toggle-status="canceled"]')!.dispatch("click");
+    expect(container.querySelector('button[data-archive-status="canceled"]')).toBeNull();
+    container.querySelector('button[data-toggle-status="done"]')!.dispatch("click");
+    expect(container.querySelector('.minutiae-tracker-column[data-status="done"]')).toBeNull();
+
+    container.querySelector('button[data-archive-link="canceled"]')!.dispatch("click");
+    expect(container.querySelector(".minutiae-tracker-display-popover")).toBeNull();
+    expect(requests.map((request) => request.status)).toEqual(["canceled"]);
+    expect(requests[0].getIssues().map((issue) => issue.id)).toEqual(["ISS-4"]);
   });
 });

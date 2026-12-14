@@ -391,6 +391,51 @@ export function groupIssuesByStatus(issues: readonly Issue[]): Record<IssueStatu
   return grouped;
 }
 
+/** Workflow columns only: paused folds into todo, done gets its own tray, canceled a modal. */
+export const KANBAN_ISSUE_COLUMNS = [
+  "backlog",
+  "todo",
+  "progressing",
+] as const satisfies readonly IssueStatus[];
+export type KanbanIssueColumn = (typeof KANBAN_ISSUE_COLUMNS)[number];
+
+export const KANBAN_DONE_LIMIT = 20;
+
+/** Notes without `completed` fall back to their mtime. */
+export function completionTimeOf(issue: Issue): number {
+  return issue.completedAt ?? issue.mtime;
+}
+
+/** Most recently completed first. */
+export function sortIssuesByCompletion(issues: readonly Issue[]): Issue[] {
+  return [...issues].sort(
+    (a, b) => completionTimeOf(b) - completionTimeOf(a) || compareIssuesManual(a, b),
+  );
+}
+
+export interface CompletionDayGroup {
+  /** Local midnight of the completion day, epoch ms. */
+  dayStart: number;
+  issues: Issue[];
+}
+
+/** Buckets by local calendar day; days and the issues inside them run most recent first. */
+export function groupIssuesByCompletionDay(issues: readonly Issue[]): CompletionDayGroup[] {
+  const groups: CompletionDayGroup[] = [];
+  for (const issue of sortIssuesByCompletion(issues)) {
+    const completed = new Date(completionTimeOf(issue));
+    const dayStart = new Date(
+      completed.getFullYear(),
+      completed.getMonth(),
+      completed.getDate(),
+    ).getTime();
+    const last = groups[groups.length - 1];
+    if (last?.dayStart === dayStart) last.issues.push(issue);
+    else groups.push({ dayStart, issues: [issue] });
+  }
+  return groups;
+}
+
 export interface ProjectIssueGroup {
   project: Project | null;
   issues: Issue[];

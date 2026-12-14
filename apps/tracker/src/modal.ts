@@ -44,6 +44,7 @@ import {
   resolveWorkspaceShortcut,
 } from "./shortcuts";
 import type { TrackerStore } from "./store";
+import type { IssueArchiveRequest } from "./workspace";
 
 function createField(container: HTMLElement, labelText: string): HTMLElement {
   const field = container.createDiv({ cls: "minutiae-tracker-field" });
@@ -1202,6 +1203,83 @@ const SHORTCUT_CATEGORY_LABELS: readonly { key: WorkspaceShortcutCategory; label
   { key: "navigation", label: "Card & Row Navigation" },
   { key: "item", label: "Selected Item" },
 ];
+
+function formatShortDate(epochMs: number): string {
+  return new Date(epochMs).toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+/** Lists issues kept off the Kanban (all done, canceled); follows store updates while open. */
+export class IssueArchiveModal extends Modal {
+  private unsubscribe: (() => void) | null = null;
+
+  constructor(
+    app: App,
+    private readonly store: TrackerStore,
+    private readonly request: IssueArchiveRequest,
+    private readonly onOpenIssue: (issue: Issue) => void,
+  ) {
+    super(app);
+  }
+
+  onOpen(): void {
+    this.contentEl.addClass("minutiae-tracker-modal");
+    this.contentEl.addClass("minutiae-tracker-archive-modal");
+    this.render();
+    this.unsubscribe = this.store.subscribe(() => this.render());
+  }
+
+  private render(): void {
+    const { contentEl } = this;
+    const prevScrollTop = contentEl.querySelector(".minutiae-tracker-archive-list")?.scrollTop ?? 0;
+    contentEl.empty();
+    const issues = this.request.getIssues();
+    const label = ISSUE_STATUS_META[this.request.status].label;
+
+    const header = contentEl.createDiv({ cls: "minutiae-tracker-modal-header" });
+    const titleWrap = header.createDiv({ cls: "minutiae-tracker-archive-heading" });
+    titleWrap.createEl("h2", { text: `${label} issues` });
+    titleWrap.createSpan({ cls: "minutiae-tracker-archive-count", text: String(issues.length) });
+
+    if (issues.length === 0) {
+      contentEl.createDiv({
+        cls: "minutiae-tracker-archive-empty",
+        text: `No ${label.toLowerCase()} issues.`,
+      });
+      return;
+    }
+
+    const projects = this.store.getSnapshot().projects;
+    const list = contentEl.createDiv({ cls: "minutiae-tracker-archive-list" });
+    for (const issue of issues) {
+      const row = list.createEl("button", { cls: "minutiae-tracker-archive-row" });
+      row.type = "button";
+      const main = row.createDiv({ cls: "minutiae-tracker-archive-main" });
+      const project = resolveProjectForIssue(issue, projects);
+      if (project) {
+        main.createDiv({ cls: "minutiae-tracker-card-project", text: project.title });
+      }
+      main.createDiv({ cls: "minutiae-tracker-archive-title", text: issue.title });
+      if (issue.completedAt !== null) {
+        row.createSpan({
+          cls: "minutiae-tracker-archive-date",
+          text: formatShortDate(issue.completedAt),
+        });
+      }
+      row.addEventListener("click", () => this.onOpenIssue(issue));
+    }
+    list.scrollTop = prevScrollTop;
+  }
+
+  onClose(): void {
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+    this.contentEl.empty();
+  }
+}
 
 export class ShortcutHelpModal extends Modal {
   onOpen(): void {

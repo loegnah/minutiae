@@ -21,6 +21,7 @@ import {
   resolveInitiativeForProject,
   resolveProjectForIssue,
   sortIssues,
+  sortIssuesByCompletion,
 } from "../src/query";
 
 const initiatives: Initiative[] = [
@@ -73,6 +74,7 @@ const issues: Issue[] = [
     labels: ["kanban", "ux"],
     projectRef: "PRJ-1",
     order: 1000,
+    completedAt: null,
     filePath: "Tracker/Issues/ISS-1 Implement column drop.md",
     basename: "ISS-1 Implement column drop",
     mtime: 300,
@@ -86,6 +88,7 @@ const issues: Issue[] = [
     labels: ["docs"],
     projectRef: "PRJ-1 Kanban Board",
     order: 2000,
+    completedAt: null,
     filePath: "Tracker/Issues/ISS-2 Write release notes.md",
     basename: "ISS-2 Write release notes",
     mtime: 400,
@@ -99,6 +102,7 @@ const issues: Issue[] = [
     labels: ["ux"],
     projectRef: null,
     order: null,
+    completedAt: null,
     filePath: "Tracker/Issues/ISS-3 Triage incoming idea.md",
     basename: "ISS-3 Triage incoming idea",
     mtime: 500,
@@ -112,6 +116,7 @@ const issues: Issue[] = [
     labels: [],
     projectRef: "Kanban Board",
     order: 3000,
+    completedAt: null,
     filePath: "Tracker/Issues/ISS-4 Dropped spike.md",
     basename: "ISS-4 Dropped spike",
     mtime: 350,
@@ -319,6 +324,23 @@ describe("filtering, sorting, grouping, and labels", () => {
     ]);
     expect(grouped.progressing.map((p) => p.id)).toEqual(["PRJ-1"]);
     expect(grouped.ongoing.map((p) => p.id)).toEqual(["PRJ-2"]);
+  });
+});
+
+describe("sortIssuesByCompletion", () => {
+  it("puts the latest completion first and falls back to mtime without `completed`", () => {
+    const done = (id: string, completedAt: number | null, mtime: number): Issue => ({
+      ...issues[1],
+      id,
+      completedAt,
+      mtime,
+    });
+    const sorted = sortIssuesByCompletion([
+      done("OLD", 1_000, 9_000),
+      done("LEGACY", null, 5_000),
+      done("NEW", 8_000, 2_000),
+    ]);
+    expect(sorted.map((issue) => issue.id)).toEqual(["NEW", "LEGACY", "OLD"]);
   });
 });
 

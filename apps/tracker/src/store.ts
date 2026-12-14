@@ -11,6 +11,7 @@ import {
   type ProjectStatus,
   type TrackerSnapshot,
   buildEntityFileName,
+  formatTimestamp,
   nextEntityId,
   normalizeInitiativeStatus,
   normalizeIssuePriority,
@@ -29,6 +30,23 @@ import {
   resolveInitiativeForProject,
   resolveProjectForIssue,
 } from "./query";
+
+function completedAtAfterStatus(
+  previous: Pick<Issue, "status" | "completedAt"> | null,
+  nextStatus: IssueStatus,
+  now: number,
+): number | null {
+  if (nextStatus !== "done") return null;
+  if (previous?.status === "done") return previous.completedAt;
+  // Second precision matches the stored text, so a refresh yields the same value.
+  return Math.floor(now / 1000) * 1000;
+}
+
+/** Only status transitions touch `completed`, so a hand-written value survives other edits. */
+function writeCompletedField(fm: Record<string, unknown>, completedAt: number | null): void {
+  if (completedAt !== null) fm.completed = formatTimestamp(completedAt);
+  else delete fm.completed;
+}
 
 export interface VaultFileEntry {
   path: string;
@@ -632,6 +650,7 @@ export class TrackerStore {
     const labels = normalizeLabels(input.labels ?? []);
     const projectRef = input.projectId?.trim() || null;
     const order = this.nextTailOrderForStatus(this.snapshot.issues, status);
+    const completedAt = completedAtAfterStatus(null, status, Date.now());
 
     const folder = this.getFolderForType("issue");
     await this.adapter.ensureFolder(folder);
@@ -647,6 +666,7 @@ export class TrackerStore {
       order,
     };
     if (projectRef) frontmatter.project = projectRef;
+    if (completedAt !== null) writeCompletedField(frontmatter, completedAt);
 
     const created = await this.adapter.createFile(
       filePath,
@@ -661,6 +681,7 @@ export class TrackerStore {
       labels,
       projectRef,
       order,
+      completedAt,
       filePath: created.path,
       basename: created.basename,
       mtime: created.mtime,
@@ -692,12 +713,17 @@ export class TrackerStore {
         : nextStatus !== existing.status
           ? this.nextTailOrderForStatus(this.snapshot.issues, nextStatus)
           : existing.order;
+    const statusChanged = nextStatus !== existing.status;
+    const nextCompletedAt = statusChanged
+      ? completedAtAfterStatus(existing, nextStatus, Date.now())
+      : existing.completedAt;
 
     await this.adapter.updateFrontmatter(existing.filePath, (fm) => {
       fm.type = "issue";
       fm.id = existing.id;
       fm.title = nextTitle;
       fm.status = nextStatus;
+      if (statusChanged) writeCompletedField(fm, nextCompletedAt);
       fm.priority = nextPriority;
       fm.labels = nextLabels;
       if (nextProjectRef) fm.project = nextProjectRef;
@@ -713,6 +739,7 @@ export class TrackerStore {
       labels: nextLabels,
       projectRef: nextProjectRef,
       order: nextOrder,
+      completedAt: nextCompletedAt,
       mtime: Date.now(),
     };
     this.snapshot = {
@@ -754,8 +781,17 @@ export class TrackerStore {
       }
     }
 
-    const orderUpdates = computeKanbanDrop(columnIssues, issueId, dropIndex);
+    // Done is shown by completion time, so renumbering it would only bump every done note's mtime.
+    const orderUpdates =
+      status === "done"
+        ? [{ issueId, order: this.nextTailOrderForStatus(remaining, status) }]
+        : computeKanbanDrop(columnIssues, issueId, dropIndex);
     const orderById = new Map(orderUpdates.map((update) => [update.issueId, update.order]));
+
+    const statusChanged = existing.status !== status;
+    const completedAt = statusChanged
+      ? completedAtAfterStatus(existing, status, Date.now())
+      : existing.completedAt;
 
     const issueById = new Map(this.snapshot.issues.map((item) => [item.id, item]));
     try {
@@ -765,7 +801,10 @@ export class TrackerStore {
         await this.adapter.updateFrontmatter(target.filePath, (fm) => {
           fm.type = "issue";
           fm.id = target.id;
-          if (target.id === issueId) fm.status = status;
+          if (target.id === issueId) {
+            fm.status = status;
+            if (statusChanged) writeCompletedField(fm, completedAt);
+          }
           fm.order = update.order;
         });
       }
@@ -782,6 +821,7 @@ export class TrackerStore {
         movedIssue = {
           ...item,
           status,
+          completedAt,
           order: newOrder ?? item.order,
           mtime: now,
         };

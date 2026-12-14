@@ -1069,8 +1069,8 @@
   gap: 1.5px;
   width: 14px;
   height: 14px;
-  margin-top: 2px;
-  padding-bottom: 1px;
+  margin-right: 2px;
+  padding-bottom: 1.5px;
   border-radius: 3px;
   color: var(--mt-text-muted);
 }
@@ -1083,15 +1083,15 @@
 }
 
 .minutiae-tracker-priority-icon > span:nth-child(1) {
-  height: 6px;
+  height: 5px;
 }
 
 .minutiae-tracker-priority-icon > span:nth-child(2) {
-  height: 9px;
+  height: 8px;
 }
 
 .minutiae-tracker-priority-icon > span:nth-child(3) {
-  height: 12px;
+  height: 11px;
 }
 
 .minutiae-tracker-priority-icon.is-low > span:nth-child(1),
@@ -1114,9 +1114,11 @@
 .minutiae-tracker-priority-icon.is-urgent {
   align-items: center;
   padding-bottom: 0;
+  width: 13px;
+  height: 13px;
   background: var(--mt-orange);
   color: #fff;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 800;
   line-height: 1;
 }
@@ -1218,15 +1220,17 @@
 }
 
 .minutiae-tracker-label-dot {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
-  background: var(--label-color, #6366f1);
+  background: color-mix(in srgb, var(--label-color, #6366f1) 65%, transparent);
+  transform: translateY(1px);
   flex-shrink: 0;
 }
 
 /* Kanban Board */
 .minutiae-tracker-kanban {
+  container-type: inline-size;
   display: flex;
   align-items: stretch;
   gap: 8px;
@@ -1236,9 +1240,11 @@
   padding-bottom: 4px;
 }
 
+/* Tracks the board width a little, within a narrow band */
 .minutiae-tracker-column {
-  flex: 0 0 280px;
-  width: 280px;
+  --mt-column-width: clamp(284px, calc(206px + 8.7cqw), 340px);
+  flex: 0 0 var(--mt-column-width);
+  width: var(--mt-column-width);
   max-height: 100%;
   display: flex;
   flex-direction: column;
@@ -1317,9 +1323,9 @@
 .minutiae-tracker-project-group-header {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   height: 26px;
-  padding: 0 4px 0 6px;
+  padding: 0 4px 0 2px;
   border-radius: var(--mt-radius);
   cursor: pointer;
   user-select: none;
@@ -1327,6 +1333,14 @@
 
 .minutiae-tracker-project-group-header:hover {
   background: var(--mt-hover);
+}
+
+.minutiae-tracker-project-group-header .minutiae-tracker-project-glyph {
+  width: 6px;
+  height: 6px;
+  margin: 0 1px;
+  border-width: 1.25px;
+  border-radius: 1.5px;
 }
 
 .minutiae-tracker-root .minutiae-tracker-project-group-title {
@@ -1407,13 +1421,13 @@
   color: var(--mt-text-muted);
 }
 
-/* Rail x = glyph centre (12px); opaque colour so overlapping segments do not darken */
+/* Rail x = glyph centre (6px); opaque colour so overlapping segments do not darken */
 .minutiae-tracker-project-group-children {
   --mt-rail: color-mix(in srgb, var(--mt-tone) 40%, var(--mt-column));
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding-left: 22px;
+  padding-left: 17px;
 }
 
 .minutiae-tracker-project-group-children > .minutiae-tracker-card::before,
@@ -1425,22 +1439,167 @@
   border-left: 1.5px solid var(--mt-rail);
 }
 
+.minutiae-tracker-project-group-children > .minutiae-tracker-card {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
 .minutiae-tracker-project-group-children > .minutiae-tracker-card::before {
   top: -7px;
   width: 10px;
-  height: 26px;
+  height: 24px;
   border-bottom: 1.5px solid var(--mt-rail);
-  border-bottom-left-radius: 7px;
+  border-bottom-left-radius: 5px;
 }
 
 .minutiae-tracker-project-group-children > .minutiae-tracker-card:first-child::before {
   top: -10px;
-  height: 29px;
+  height: 27px;
 }
 
 .minutiae-tracker-project-group-children > .minutiae-tracker-card:not(:last-child)::after {
   top: 12px;
   bottom: -8px;
+}
+
+/* Done column: the same slot as a workflow column, drawn as a day-grouped completion log */
+.minutiae-tracker-column.minutiae-tracker-done-column {
+  --mt-tone: var(--mt-green);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--mt-border-subtle);
+}
+
+.minutiae-tracker-done-glyph {
+  position: relative;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--mt-green) 85%, transparent);
+}
+
+.minutiae-tracker-done-glyph::after {
+  content: "";
+  position: absolute;
+  left: 4.75px;
+  top: 2.5px;
+  width: 3px;
+  height: 6px;
+  border: solid var(--mt-bg);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.minutiae-tracker-done-column .minutiae-tracker-column-title {
+  color: var(--mt-text-muted);
+}
+
+.minutiae-tracker-done-column .minutiae-tracker-column-body {
+  gap: 0;
+  padding: 0 6px 8px;
+}
+
+.minutiae-tracker-done-day {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 12px 8px 4px;
+  background: var(--mt-bg);
+  font-size: 11px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  color: var(--mt-text-faint);
+}
+
+.minutiae-tracker-done-day:first-child {
+  padding-top: 2px;
+}
+
+.minutiae-tracker-done-day-label {
+  font-weight: 600;
+  color: var(--mt-text-muted);
+}
+
+.minutiae-tracker-done-day-count {
+  margin-left: auto;
+}
+
+.minutiae-tracker-done-column .minutiae-tracker-card {
+  gap: 1px;
+  padding: 6px 8px 6px 26px;
+  border: none;
+  border-radius: var(--mt-radius);
+  background: transparent;
+}
+
+.minutiae-tracker-done-column .minutiae-tracker-card::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  width: 4px;
+  height: 8px;
+  border: solid color-mix(in srgb, var(--mt-green) 65%, transparent);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-65%) rotate(45deg);
+}
+
+.minutiae-tracker-done-column .minutiae-tracker-card:hover {
+  background: var(--mt-hover);
+}
+
+.minutiae-tracker-done-column .minutiae-tracker-card.is-keyboard-selected {
+  background: var(--mt-hover);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mt-accent) 70%, transparent);
+}
+
+.minutiae-tracker-done-column .minutiae-tracker-card-meta {
+  margin-bottom: 0;
+}
+
+.minutiae-tracker-done-column .minutiae-tracker-card-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--font-ui-small);
+  font-weight: 400;
+  color: var(--mt-text-muted);
+}
+
+.minutiae-tracker-done-empty {
+  padding: 16px 8px;
+  text-align: center;
+  font-size: var(--font-ui-smaller);
+  color: var(--mt-text-faint);
+}
+
+.minutiae-tracker-done-footer {
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 2px;
+  padding: 4px 6px 6px;
+  border-top: 1px solid var(--mt-border-subtle);
+}
+
+.minutiae-tracker-root .minutiae-tracker-done-link {
+  appearance: none;
+  padding: 4px 8px;
+  border: none;
+  border-radius: var(--mt-radius);
+  background: transparent;
+  color: var(--mt-text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.minutiae-tracker-root .minutiae-tracker-done-link:hover {
+  background: var(--mt-hover);
+  color: var(--mt-text-strong);
 }
 
 .minutiae-tracker-column-empty {
@@ -1454,7 +1613,7 @@
 
 .minutiae-tracker-card {
   background: var(--mt-surface);
-  border: 1px solid var(--mt-border-subtle);
+  border: 1px solid var(--mt-border);
   border-radius: var(--mt-radius-lg);
   padding: 10px 12px;
   display: flex;
@@ -1470,7 +1629,7 @@
 
 .minutiae-tracker-card:hover {
   background: var(--mt-surface-hover);
-  border-color: var(--mt-border);
+  border-color: var(--mt-border-strong);
 }
 
 .minutiae-tracker-card.is-keyboard-selected {
@@ -1489,6 +1648,35 @@
 
 .minutiae-tracker-card.is-drop-after {
   box-shadow: 0 2px 0 0 var(--mt-accent);
+}
+
+.minutiae-tracker-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-bottom: -4px;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.minutiae-tracker-card-project {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--mt-text-faint);
+}
+
+.minutiae-tracker-card-status-badge {
+  flex: none;
+  padding: 0 5px;
+  border-radius: var(--mt-radius-sm);
+  background: color-mix(in srgb, var(--mt-tone) 14%, transparent);
+  color: var(--mt-tone);
+  font-weight: 500;
 }
 
 .minutiae-tracker-card-top {
@@ -1669,6 +1857,77 @@
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+}
+
+.minutiae-tracker-archive-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.minutiae-tracker-archive-count {
+  color: var(--mt-text-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.minutiae-tracker-archive-empty {
+  padding: 24px 0;
+  text-align: center;
+  color: var(--mt-text-faint);
+}
+
+.minutiae-tracker-archive-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 60vh;
+  margin: 0 -8px;
+  overflow-y: auto;
+}
+
+.minutiae-tracker-modal .minutiae-tracker-archive-row {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  padding: 7px 8px;
+  border: none;
+  border-radius: var(--mt-radius);
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.minutiae-tracker-modal .minutiae-tracker-archive-row:hover {
+  background: var(--mt-hover);
+}
+
+.minutiae-tracker-archive-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.minutiae-tracker-archive-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--mt-text-strong);
+}
+
+.minutiae-tracker-archive-date {
+  flex: none;
+  color: var(--mt-text-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .minutiae-tracker-save-status {

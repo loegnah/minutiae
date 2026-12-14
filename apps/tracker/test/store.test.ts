@@ -166,6 +166,81 @@ describe("path helpers and YAML serialization", () => {
   });
 });
 
+describe("TrackerStore completion time", () => {
+  const STORED_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/;
+
+  it("records `completed` on entering done and clears it on leaving", async () => {
+    const vault = new MemoryVaultAdapter();
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+    const fmOf = (filePath: string) => vault.files.get(filePath)!.frontmatter;
+    const issueOf = (id: string) => store.getSnapshot().issues.find((i) => i.id === id)!;
+
+    const created = await store.createIssue({ title: "Born done", status: "done" });
+    expect(fmOf(created.filePath).completed).toMatch(STORED_TIME);
+
+    const issue = await store.createIssue({ title: "Work", status: "todo" });
+    expect(fmOf(issue.filePath).completed).toBeUndefined();
+
+    await store.moveIssue(issue.id, "done");
+    const stored = fmOf(issue.filePath).completed as string;
+    expect(stored).toMatch(STORED_TIME);
+    expect(issueOf(issue.id).completedAt).toBe(Date.parse(stored));
+
+    await store.updateIssue(issue.id, { priority: "high" });
+    expect(fmOf(issue.filePath).completed).toBe(stored);
+
+    await store.updateIssue(issue.id, { status: "todo" });
+    expect(fmOf(issue.filePath).completed).toBeUndefined();
+    expect(issueOf(issue.id).completedAt).toBeNull();
+
+    await store.updateIssue(issue.id, { status: "done" });
+    expect(fmOf(issue.filePath).completed).toMatch(STORED_TIME);
+    expect(store.refresh().issues.find((i) => i.id === issue.id)!.completedAt).toBe(
+      issueOf(issue.id).completedAt,
+    );
+  });
+
+  it("moves into done without renumbering other done notes", async () => {
+    const vault = new MemoryVaultAdapter();
+    vault.seedFile("Tracker/Issues/ISS-1 Manual.md", {
+      type: "issue",
+      id: "ISS-1",
+      title: "Hand-made done note without order",
+      status: "done",
+    });
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+    const manual = vault.files.get("Tracker/Issues/ISS-1 Manual.md")!;
+    const manualMtime = manual.mtime;
+
+    const issue = await store.createIssue({ title: "Work", status: "todo" });
+    await store.moveIssue(issue.id, "done", 0);
+
+    expect(manual.mtime).toBe(manualMtime);
+    expect(manual.frontmatter.order).toBeUndefined();
+    expect(vault.files.get(issue.filePath)!.frontmatter.status).toBe("done");
+  });
+
+  it("keeps a hand-written `completed` value on edits that keep the status", async () => {
+    const vault = new MemoryVaultAdapter();
+    vault.seedFile("Tracker/Issues/ISS-1 Legacy.md", {
+      type: "issue",
+      id: "ISS-1",
+      title: "Legacy",
+      status: "done",
+      completed: "2026-01-02",
+    });
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+
+    await store.updateIssue("ISS-1", { title: "Legacy renamed" });
+    expect(vault.files.get("Tracker/Issues/ISS-1 Legacy.md")!.frontmatter.completed).toBe(
+      "2026-01-02",
+    );
+  });
+});
+
 describe("TrackerStore CRUD and Kanban moves", () => {
   it("creates initiative -> project -> issues, preserves body and custom frontmatter on update, and survives file renames", async () => {
     const vault = new MemoryVaultAdapter();

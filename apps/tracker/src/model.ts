@@ -148,6 +148,8 @@ export interface Issue extends TrackerEntityBase {
   labels: string[];
   projectRef: string | null;
   order: number | null;
+  /** Epoch ms of the latest move into `done`; null for other statuses and legacy notes. */
+  completedAt: number | null;
 }
 
 export type TrackerEntity = Initiative | Project | Issue;
@@ -256,6 +258,25 @@ export function normalizeEntityRef(value: unknown): string | null {
   return withoutHeading.length > 0 ? withoutHeading : null;
 }
 
+export function normalizeTimestamp(value: unknown): number | null {
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : null;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  const raw = readNonEmptyString(value);
+  if (!raw) return null;
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** Local `YYYY-MM-DDTHH:mm:ss`, the shape Obsidian's date & time property reads. */
+export function formatTimestamp(epochMs: number): string {
+  const date = new Date(epochMs);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return (
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+    `T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+  );
+}
+
 export function normalizeOrder(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value === "string") {
@@ -331,6 +352,7 @@ export function parseEntityFromFrontmatter(
     labels: normalizeLabels(frontmatter.labels),
     projectRef: normalizeEntityRef(frontmatter.project),
     order: normalizeOrder(frontmatter.order),
+    completedAt: normalizeTimestamp(frontmatter.completed),
   };
 }
 

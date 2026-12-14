@@ -1,7 +1,7 @@
 import { ItemView, Menu, Notice, Scope, WorkspaceLeaf, setIcon } from "obsidian";
 
 import type MinutiaeTrackerPlugin from "./main";
-import { InitiativeModal, IssueModal, ProjectModal } from "./modal";
+import { InitiativeModal, IssueArchiveModal, IssueModal, ProjectModal } from "./modal";
 import {
   INITIATIVE_STATUSES,
   INITIATIVE_STATUS_LABELS,
@@ -466,6 +466,14 @@ export class TrackerView extends ItemView {
           new IssueModal(this.app, this.plugin.store, {
             existing: issue,
             labelColors: this.plugin.settings.labelColors,
+          }).open();
+        },
+        onShowIssueArchive: (request) => {
+          new IssueArchiveModal(this.app, this.plugin.store, request, (issue) => {
+            new IssueModal(this.app, this.plugin.store, {
+              existing: issue,
+              labelColors: this.plugin.settings.labelColors,
+            }).open();
           }).open();
         },
         onDeleteIssue: (issue) => {
