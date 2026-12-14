@@ -1,4 +1,4 @@
-import { ItemView, Menu, Notice, Scope, WorkspaceLeaf } from "obsidian";
+import { ItemView, Menu, Notice, Scope, WorkspaceLeaf, setIcon } from "obsidian";
 
 import type MinutiaeTrackerPlugin from "./main";
 import { InitiativeModal, IssueModal, ProjectModal } from "./modal";
@@ -17,7 +17,7 @@ import {
   type SavedView,
   type TrackerEntity,
 } from "./model";
-import { TrackerSidebar } from "./sidebar";
+import { SIDEBAR_SECTION_IDS, type SidebarSectionId, TrackerSidebar } from "./sidebar";
 import { TrackerWorkspace } from "./workspace";
 
 export const TRACKER_VIEW_TYPE = "minutiae-tracker-view";
@@ -525,6 +525,13 @@ export class TrackerView extends ItemView {
   }
 }
 
+const SIDEBAR_COLLAPSED_STORAGE_KEY = "minutiae-tracker-sidebar-collapsed";
+
+function parseCollapsedSections(raw: unknown): SidebarSectionId[] {
+  if (!Array.isArray(raw)) return [];
+  return SIDEBAR_SECTION_IDS.filter((id) => raw.includes(id));
+}
+
 export class TrackerSidebarView extends ItemView {
   private readonly plugin: MinutiaeTrackerPlugin;
   private sidebar: TrackerSidebar | null = null;
@@ -556,6 +563,12 @@ export class TrackerSidebarView extends ItemView {
       getScope: () => this.plugin.getScope(),
       getViews: () => this.plugin.getViews(),
       subscribeScope: (listener) => this.plugin.subscribeScope(listener),
+      renderIcon: setIcon,
+      collapsedSections: parseCollapsedSections(
+        this.app.loadLocalStorage(SIDEBAR_COLLAPSED_STORAGE_KEY),
+      ),
+      onCollapsedSectionsChange: (collapsed) =>
+        this.app.saveLocalStorage(SIDEBAR_COLLAPSED_STORAGE_KEY, collapsed),
       actions: {
         onSelectScope: (scope) => {
           void this.plugin.selectScopeFromSidebar(scope);

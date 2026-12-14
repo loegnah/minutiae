@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import { ISSUE_STATUSES, PROJECT_STATUSES, type SavedView } from "../src/model";
 import { type TrackerScope, createEmptyIssueFilters } from "../src/query";
-import { TrackerSidebar } from "../src/sidebar";
+import { type SidebarSectionId, TrackerSidebar } from "../src/sidebar";
 import {
   TrackerStore,
   type TrackerVaultAdapter,
@@ -908,6 +908,67 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
       { kind: "project", id: "PRJ-1" },
       { kind: "initiative", id: "INI-1" },
     ]);
+  });
+
+  it("collapses sidebar sections, reports the collapsed set, and restores it on remount", () => {
+    const doc = new MockDocument();
+    const container = doc.createElement("div");
+    container.isConnectedRoot = true;
+    const vault = new SimpleVaultAdapter();
+    vault.seed("Tracker/Projects/PRJ-1 Board.md", {
+      type: "project",
+      id: "PRJ-1",
+      title: "Board",
+      status: "progressing",
+      order: 1000,
+    });
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+
+    const reported: SidebarSectionId[][] = [];
+    const mountSidebar = (collapsedSections: SidebarSectionId[]) => {
+      const sidebar = new TrackerSidebar({
+        container: container as unknown as HTMLElement,
+        store,
+        getScope: () => ({ kind: "all" }),
+        getViews: () => [],
+        doc: doc as unknown as Document,
+        collapsedSections,
+        onCollapsedSectionsChange: (collapsed) => reported.push(collapsed),
+        actions: {
+          onSelectScope() {},
+          onCreateView() {},
+          onCreateInitiative() {},
+          onCreateProject() {},
+          onCreateIssue() {},
+        },
+      });
+      sidebar.mount();
+      return sidebar;
+    };
+    const projectItem = () =>
+      container.querySelector('.minutiae-tracker-nav-item[data-project-id="PRJ-1"]');
+    const projectsToggle = () =>
+      container
+        .querySelector('.minutiae-tracker-nav-section[data-section="projects"]')!
+        .querySelector(".minutiae-tracker-nav-section-toggle")!;
+
+    const first = mountSidebar([]);
+    expect(projectItem()).not.toBeNull();
+    expect(projectsToggle().getAttribute("aria-expanded")).toBe("true");
+
+    projectsToggle().dispatch("click");
+    expect(projectItem()).toBeNull();
+    expect(projectsToggle().getAttribute("aria-expanded")).toBe("false");
+    expect(reported).toEqual([["projects"]]);
+    first.destroy();
+
+    const second = mountSidebar(reported[0]);
+    expect(projectItem()).toBeNull();
+    projectsToggle().dispatch("click");
+    expect(projectItem()).not.toBeNull();
+    expect(reported).toEqual([["projects"], []]);
+    second.destroy();
   });
 
   it("handles workspace shortcuts, protects editable inputs, and works under Korean IME codes", () => {

@@ -257,6 +257,65 @@ describe("TrackerStore CRUD and Kanban moves", () => {
     ]);
   });
 
+  it("removes the project link from every issue that referenced a deleted project", async () => {
+    const vault = new MemoryVaultAdapter();
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+
+    const doomed = await store.createProject({ title: "Doomed" });
+    const kept = await store.createProject({ title: "Kept" });
+    const byId = await store.createIssue({ title: "Linked by id", projectId: doomed.id });
+    const byTitle = await store.createIssue({ title: "Linked by wikilink" });
+    vault.files.get(byTitle.filePath)!.frontmatter.project = "[[Doomed]]";
+    const other = await store.createIssue({ title: "Other project", projectId: kept.id });
+    store.refresh();
+
+    expect(await store.deleteEntity("project", doomed.id)).toBe(true);
+
+    expect(vault.files.get(byId.filePath)!.frontmatter).not.toHaveProperty("project");
+    expect(vault.files.get(byTitle.filePath)!.frontmatter).not.toHaveProperty("project");
+    expect(vault.files.get(other.filePath)!.frontmatter.project).toBe(kept.id);
+    const projectRefs = (snapshot: ReturnType<typeof store.getSnapshot>) =>
+      Object.fromEntries(snapshot.issues.map((i) => [i.id, i.projectRef]));
+    const expected = { [byId.id]: null, [byTitle.id]: null, [other.id]: kept.id };
+    expect(projectRefs(store.getSnapshot())).toEqual(expected);
+    expect(projectRefs(store.refresh())).toEqual(expected);
+  });
+
+  it("keeps unlinking the remaining issues when one linked issue cannot be updated", async () => {
+    const vault = new MemoryVaultAdapter();
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+
+    const prj = await store.createProject({ title: "Doomed" });
+    const vanished = await store.createIssue({ title: "Vanished", projectId: prj.id });
+    const survivor = await store.createIssue({ title: "Survivor", projectId: prj.id });
+    vault.files.delete(vanished.filePath);
+
+    await expect(store.deleteEntity("project", prj.id)).rejects.toThrow(vanished.filePath);
+
+    expect(vault.files.get(survivor.filePath)!.frontmatter).not.toHaveProperty("project");
+    expect(store.getSnapshot().projects).toHaveLength(0);
+    expect(store.getSnapshot().issues.map((i) => [i.id, i.projectRef])).toEqual([
+      [survivor.id, null],
+    ]);
+  });
+
+  it("removes the initiative link from every project that referenced a deleted initiative", async () => {
+    const vault = new MemoryVaultAdapter();
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+
+    const ini = await store.createInitiative({ title: "Sunset" });
+    const linked = await store.createProject({ title: "Child", initiativeId: ini.id });
+
+    expect(await store.deleteEntity("initiative", ini.id)).toBe(true);
+
+    expect(vault.files.get(linked.filePath)!.frontmatter).not.toHaveProperty("initiative");
+    expect(store.getSnapshot().projects[0].initiativeRef).toBeNull();
+    expect(store.refresh().projects[0].initiativeRef).toBeNull();
+  });
+
   it("refreshes snapshot from vault when moveIssue fails on a missing file", async () => {
     const vault = new MemoryVaultAdapter();
     const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });

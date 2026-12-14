@@ -26,6 +26,8 @@ import {
   compareOrderedManual,
   computeKanbanDrop,
   computeOrderedDrop,
+  resolveInitiativeForProject,
+  resolveProjectForIssue,
 } from "./query";
 
 export interface VaultFileEntry {
@@ -805,10 +807,19 @@ export class TrackerStore {
       if (type === "initiative") {
         const target = this.snapshot.initiatives.find((item) => item.id === id);
         if (!target) return false;
+        const linkedProjects = this.snapshot.projects.filter(
+          (project) => resolveInitiativeForProject(project, this.snapshot.initiatives) === target,
+        );
         await this.adapter.deleteFile(target.filePath);
+        await this.clearFrontmatterLink(linkedProjects, "initiative");
+        const unlinkedIds = new Set(linkedProjects.map((project) => project.id));
+        const now = Date.now();
         this.snapshot = {
           ...this.snapshot,
           initiatives: this.snapshot.initiatives.filter((item) => item.id !== id),
+          projects: this.snapshot.projects.map((project) =>
+            unlinkedIds.has(project.id) ? { ...project, initiativeRef: null, mtime: now } : project,
+          ),
         };
         this.emit();
         return true;
@@ -817,10 +828,19 @@ export class TrackerStore {
       if (type === "project") {
         const target = this.snapshot.projects.find((item) => item.id === id);
         if (!target) return false;
+        const linkedIssues = this.snapshot.issues.filter(
+          (issue) => resolveProjectForIssue(issue, this.snapshot.projects) === target,
+        );
         await this.adapter.deleteFile(target.filePath);
+        await this.clearFrontmatterLink(linkedIssues, "project");
+        const unlinkedIds = new Set(linkedIssues.map((issue) => issue.id));
+        const now = Date.now();
         this.snapshot = {
           ...this.snapshot,
           projects: this.snapshot.projects.filter((item) => item.id !== id),
+          issues: this.snapshot.issues.map((issue) =>
+            unlinkedIds.has(issue.id) ? { ...issue, projectRef: null, mtime: now } : issue,
+          ),
         };
         this.emit();
         return true;
@@ -837,6 +857,26 @@ export class TrackerStore {
       return true;
     } finally {
       this.pendingDeletes.delete(deleteKey);
+    }
+  }
+
+  private async clearFrontmatterLink(
+    entities: readonly { filePath: string }[],
+    key: "project" | "initiative",
+  ): Promise<void> {
+    const failedPaths: string[] = [];
+    for (const entity of entities) {
+      try {
+        await this.adapter.updateFrontmatter(entity.filePath, (fm) => {
+          delete fm[key];
+        });
+      } catch {
+        failedPaths.push(entity.filePath);
+      }
+    }
+    if (failedPaths.length > 0) {
+      this.refresh();
+      throw new Error(`Could not remove the "${key}" link from: ${failedPaths.join(", ")}`);
     }
   }
 
