@@ -690,6 +690,50 @@
   flex-shrink: 0;
 }
 
+.minutiae-tracker-popover-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--mt-border-subtle);
+}
+
+.minutiae-tracker-popover-section > .minutiae-tracker-popover-title {
+  padding: 2px 8px 4px;
+}
+
+.minutiae-tracker-switch {
+  position: relative;
+  flex: none;
+  width: 24px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--mt-border-strong);
+  transition: background-color 120ms ease;
+}
+
+.minutiae-tracker-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 120ms ease;
+}
+
+.minutiae-tracker-switch.is-on {
+  background: var(--mt-accent);
+}
+
+.minutiae-tracker-switch.is-on::after {
+  transform: translateX(10px);
+}
+
 .minutiae-tracker-filter-chips {
   display: inline-flex;
   align-items: center;
@@ -1015,49 +1059,136 @@
   background: #ef4444;
 }
 
-.minutiae-tracker-priority {
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.35;
-  padding: 0 2px;
+/* Linear-style priority icon: signal bars, dashes for none, filled "!" square for urgent */
+.minutiae-tracker-priority-icon {
+  box-sizing: border-box;
+  flex: none;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 1.5px;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  padding-bottom: 1px;
+  border-radius: 3px;
   color: var(--mt-text-muted);
 }
 
-.minutiae-tracker-priority.is-urgent {
-  color: var(--mt-red);
+.minutiae-tracker-priority-icon > span {
+  width: 3px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.28;
 }
 
-.minutiae-tracker-priority.is-high {
-  color: var(--mt-orange);
+.minutiae-tracker-priority-icon > span:nth-child(1) {
+  height: 6px;
 }
 
-.minutiae-tracker-priority.is-medium {
-  color: var(--mt-yellow);
+.minutiae-tracker-priority-icon > span:nth-child(2) {
+  height: 9px;
 }
 
-.minutiae-tracker-priority.is-low {
-  color: var(--mt-blue);
+.minutiae-tracker-priority-icon > span:nth-child(3) {
+  height: 12px;
 }
 
-.minutiae-tracker-project-pill {
-  appearance: none;
-  border: none;
-  background: transparent;
+.minutiae-tracker-priority-icon.is-low > span:nth-child(1),
+.minutiae-tracker-priority-icon.is-medium > span:nth-child(-n + 2),
+.minutiae-tracker-priority-icon.is-high > span {
+  opacity: 1;
+}
+
+.minutiae-tracker-priority-icon.is-none {
+  align-items: center;
+  padding-bottom: 0;
   color: var(--mt-text-faint);
-  font-size: 11px;
-  line-height: 1.35;
-  padding: 1px 4px;
-  border-radius: var(--mt-radius-sm);
+}
+
+.minutiae-tracker-priority-icon.is-none > span {
+  height: 1.5px;
+  opacity: 0.9;
+}
+
+.minutiae-tracker-priority-icon.is-urgent {
+  align-items: center;
+  padding-bottom: 0;
+  background: var(--mt-orange);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.minutiae-tracker-priority-icon.is-clickable {
   cursor: pointer;
 }
 
-.minutiae-tracker-card-footer > .minutiae-tracker-project-pill:first-child {
+.minutiae-tracker-priority-icon.is-clickable:not(.is-urgent):hover {
+  color: var(--mt-text-strong);
+}
+
+/* Project / initiative reference: glyph + text, no chip. Root-scoped to beat Obsidian's button fill. */
+.minutiae-tracker-root .minutiae-tracker-entity-ref {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 1px 4px;
+  border: none;
+  border-radius: var(--mt-radius-sm);
+  background: transparent;
+  color: var(--mt-text-muted);
+  font-size: 11px;
+  font-weight: 450;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.minutiae-tracker-root .minutiae-tracker-entity-ref:hover {
+  background: transparent;
+  color: var(--mt-text-strong);
+}
+
+.minutiae-tracker-root .minutiae-tracker-entity-ref:hover .minutiae-tracker-entity-ref-title {
+  text-decoration: underline;
+  text-decoration-color: var(--mt-border-strong);
+  text-underline-offset: 2px;
+}
+
+.minutiae-tracker-card-footer > .minutiae-tracker-entity-ref:first-child {
   margin-left: -4px;
 }
 
-.minutiae-tracker-project-pill:hover {
-  color: var(--mt-text);
-  background: var(--mt-hover);
+.minutiae-tracker-entity-ref-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.minutiae-tracker-project-glyph {
+  box-sizing: border-box;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 2px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  border: 1.5px solid var(--mt-tone, var(--mt-text-faint));
+  background: color-mix(in srgb, var(--mt-tone, var(--mt-text-faint)) 30%, transparent);
+}
+
+.minutiae-tracker-initiative-glyph {
+  box-sizing: border-box;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--mt-text-faint);
 }
 
 .minutiae-tracker-label-pill,
@@ -1074,12 +1205,13 @@
   color: var(--mt-text-muted);
 }
 
-.minutiae-tracker-label-pill {
+.minutiae-tracker-root .minutiae-tracker-label-pill {
   appearance: none;
+  background: transparent;
   cursor: pointer;
 }
 
-.minutiae-tracker-label-pill:hover {
+.minutiae-tracker-root .minutiae-tracker-label-pill:hover {
   background: var(--mt-hover);
   border-color: var(--mt-border-strong);
   color: var(--mt-text);
@@ -1168,6 +1300,147 @@
 
 .minutiae-tracker-column-body.is-drag-over {
   background: color-mix(in srgb, var(--mt-tone, var(--mt-accent)) 4%, transparent);
+}
+
+/* Project groups inside an issue column: header + children joined by a tree rail */
+.minutiae-tracker-project-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.minutiae-tracker-project-group + .minutiae-tracker-project-group,
+.minutiae-tracker-project-group + .minutiae-tracker-card {
+  margin-top: 6px;
+}
+
+.minutiae-tracker-project-group-header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  padding: 0 4px 0 6px;
+  border-radius: var(--mt-radius);
+  cursor: pointer;
+  user-select: none;
+}
+
+.minutiae-tracker-project-group-header:hover {
+  background: var(--mt-hover);
+}
+
+.minutiae-tracker-root .minutiae-tracker-project-group-title {
+  appearance: none;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--mt-text-strong);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.minutiae-tracker-root .minutiae-tracker-project-group-title:hover {
+  background: transparent;
+  text-decoration: underline;
+  text-decoration-color: var(--mt-border-strong);
+  text-underline-offset: 2px;
+}
+
+.minutiae-tracker-project-group-count {
+  flex: none;
+  color: var(--mt-text-faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.minutiae-tracker-root .minutiae-tracker-project-group-toggle {
+  appearance: none;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  border-radius: var(--mt-radius-sm);
+  background: transparent;
+  color: var(--mt-text-faint);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 100ms ease;
+}
+
+.minutiae-tracker-project-group-toggle::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-1px) rotate(45deg);
+  transition: transform 120ms ease;
+}
+
+.minutiae-tracker-project-group-header:hover .minutiae-tracker-project-group-toggle,
+.minutiae-tracker-project-group.is-collapsed .minutiae-tracker-project-group-toggle,
+.minutiae-tracker-root .minutiae-tracker-project-group-toggle:focus-visible {
+  opacity: 1;
+}
+
+.minutiae-tracker-root .minutiae-tracker-project-group-toggle:hover {
+  background: transparent;
+  color: var(--mt-text-strong);
+}
+
+.minutiae-tracker-project-group.is-collapsed .minutiae-tracker-project-group-toggle::before {
+  transform: translateX(-1px) rotate(-45deg);
+}
+
+.minutiae-tracker-project-group.is-collapsed .minutiae-tracker-project-group-title {
+  color: var(--mt-text-muted);
+}
+
+/* Rail x = glyph centre (12px); opaque colour so overlapping segments do not darken */
+.minutiae-tracker-project-group-children {
+  --mt-rail: color-mix(in srgb, var(--mt-tone) 40%, var(--mt-column));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 22px;
+}
+
+.minutiae-tracker-project-group-children > .minutiae-tracker-card::before,
+.minutiae-tracker-project-group-children > .minutiae-tracker-card:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: -11.75px;
+  pointer-events: none;
+  border-left: 1.5px solid var(--mt-rail);
+}
+
+.minutiae-tracker-project-group-children > .minutiae-tracker-card::before {
+  top: -7px;
+  width: 10px;
+  height: 26px;
+  border-bottom: 1.5px solid var(--mt-rail);
+  border-bottom-left-radius: 7px;
+}
+
+.minutiae-tracker-project-group-children > .minutiae-tracker-card:first-child::before {
+  top: -10px;
+  height: 29px;
+}
+
+.minutiae-tracker-project-group-children > .minutiae-tracker-card:not(:last-child)::after {
+  top: 12px;
+  bottom: -8px;
 }
 
 .minutiae-tracker-column-empty {

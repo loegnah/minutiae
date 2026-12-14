@@ -15,6 +15,7 @@ import {
   getProjectStats,
   getVisibleIssueStatuses,
   getVisibleProjectStatuses,
+  groupIssuesByProject,
   groupIssuesByStatus,
   groupProjectsByStatus,
   resolveInitiativeForProject,
@@ -286,6 +287,24 @@ describe("filtering, sorting, grouping, and labels", () => {
     ]);
     expect(grouped.progressing.map((i) => i.id)).toEqual(["ISS-1"]);
     expect(grouped.paused).toEqual([]);
+  });
+
+  it("groups a column's issues by project title, keeps input order, and puts unassigned last", () => {
+    const docsIssue: Issue = { ...issues[2], id: "ISS-9", projectRef: "PRJ-2" };
+    const groups = groupIssuesByProject(
+      [issues[2], docsIssue, issues[3], issues[0]],
+      [projects[1], projects[0]],
+    );
+    expect(
+      groups.map((group) => [group.project?.id ?? null, group.issues.map((i) => i.id)]),
+    ).toEqual([
+      ["PRJ-1", ["ISS-4", "ISS-1"]],
+      ["PRJ-2", ["ISS-9"]],
+      [null, ["ISS-3"]],
+    ]);
+    expect(groupIssuesByProject([issues[2]], projects)).toEqual([
+      { project: null, issues: [issues[2]] },
+    ]);
   });
 
   it("groups projects across all six project statuses", () => {

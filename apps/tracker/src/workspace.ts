@@ -38,6 +38,7 @@ import {
   getProjectsForInitiative,
   getVisibleIssueStatuses,
   getVisibleProjectStatuses,
+  groupIssuesByProject,
   groupIssuesByStatus,
   groupProjectsByStatus,
   hasActiveIssueFilters,
@@ -93,6 +94,8 @@ export interface TrackerWorkspaceOptions {
   onHiddenIssueStatusesChange?: (statuses: IssueStatus[]) => void;
   getHiddenProjectStatuses?: () => readonly ProjectStatus[];
   onHiddenProjectStatusesChange?: (statuses: ProjectStatus[]) => void;
+  getGroupIssuesByProject?: () => boolean;
+  onGroupIssuesByProjectChange?: (enabled: boolean) => void;
   onError?: (error: unknown) => void;
   bindDocumentKeydown?: boolean;
   doc?: Document;
@@ -106,6 +109,8 @@ interface DropIndicator {
 interface DraggingItem {
   kind: "issue" | "project";
   id: string;
+  /** Set while Kanban groups issues by project; drops stay among cards of the same project and priority. */
+  groupKey?: string;
 }
 
 type IssueFilterField = "status" | "priority" | "labels" | "project" | "initiative";
@@ -122,6 +127,14 @@ interface FilterFieldOption {
   tone?: string;
 }
 
+function projectGroupKey(status: IssueStatus, projectId: string): string {
+  return `${status}:${projectId}`;
+}
+
+function dropBandKey(projectId: string | null, priority: IssuePriority): string {
+  return `${projectId ?? ""}:${priority}`;
+}
+
 export class TrackerWorkspace {
   private readonly doc: Document;
   private readonly container: HTMLElement;
@@ -136,6 +149,8 @@ export class TrackerWorkspace {
   private readonly externalOnHiddenIssueStatusesChange?: (statuses: IssueStatus[]) => void;
   private readonly externalGetHiddenProjectStatuses?: () => readonly ProjectStatus[];
   private readonly externalOnHiddenProjectStatusesChange?: (statuses: ProjectStatus[]) => void;
+  private readonly externalGetGroupIssuesByProject?: () => boolean;
+  private readonly externalOnGroupIssuesByProjectChange?: (enabled: boolean) => void;
   private readonly onError: (error: unknown) => void;
   private readonly bindDocumentKeydown: boolean;
 
@@ -147,6 +162,8 @@ export class TrackerWorkspace {
   private projectFilters: ProjectFilterState = createEmptyProjectFilters();
   private internalHiddenIssueStatuses: IssueStatus[] = [];
   private internalHiddenProjectStatuses: ProjectStatus[] = [];
+  private internalGroupIssuesByProject = true;
+  private readonly collapsedProjectGroups = new Set<string>();
   private openPopover: OpenPopover = null;
   private selectedItem: SelectedTrackerItem | null = null;
   private selectionLayout: SelectionLayout = { kind: "list", items: [] };
@@ -179,6 +196,8 @@ export class TrackerWorkspace {
     this.externalOnHiddenIssueStatusesChange = options.onHiddenIssueStatusesChange;
     this.externalGetHiddenProjectStatuses = options.getHiddenProjectStatuses;
     this.externalOnHiddenProjectStatusesChange = options.onHiddenProjectStatusesChange;
+    this.externalGetGroupIssuesByProject = options.getGroupIssuesByProject;
+    this.externalOnGroupIssuesByProjectChange = options.onGroupIssuesByProjectChange;
     this.onError = options.onError ?? (() => {});
     this.bindDocumentKeydown = options.bindDocumentKeydown ?? true;
   }
@@ -267,6 +286,29 @@ export class TrackerWorkspace {
     } else {
       this.render();
     }
+  }
+
+  private getGroupIssuesByProject(): boolean {
+    return this.externalGetGroupIssuesByProject
+      ? this.externalGetGroupIssuesByProject()
+      : this.internalGroupIssuesByProject;
+  }
+
+  private setGroupIssuesByProject(enabled: boolean): void {
+    this.internalGroupIssuesByProject = enabled;
+    if (this.externalOnGroupIssuesByProjectChange) {
+      this.externalOnGroupIssuesByProjectChange(enabled);
+    } else {
+      this.render();
+    }
+  }
+
+  private canGroupIssuesByProject(): boolean {
+    return (
+      this.getActiveBoardKind() === "issues" &&
+      this.getEffectiveViewMode() === "kanban" &&
+      this.scope.kind !== "project"
+    );
   }
 
   private toggleStatusVisibility(boardKind: "issues" | "projects", status: string): void {
@@ -1087,10 +1129,38 @@ export class TrackerWorkspace {
       }
 
       popover.appendChild(list);
+      if (boardKind === "issues" && this.canGroupIssuesByProject()) {
+        popover.appendChild(this.createGroupByProjectSwitch());
+      }
       anchor.appendChild(popover);
     }
 
     return anchor;
+  }
+
+  private createGroupByProjectSwitch(): HTMLElement {
+    const section = this.el("div", "minutiae-tracker-popover-section");
+    section.appendChild(this.el("span", "minutiae-tracker-popover-title", "Board"));
+
+    const enabled = this.getGroupIssuesByProject();
+    const rowBtn = this.el(
+      "button",
+      `minutiae-tracker-popover-item${enabled ? " is-selected" : ""}`,
+    );
+    rowBtn.type = "button";
+    rowBtn.dataset.action = "toggle-group-by-project";
+    rowBtn.setAttribute("role", "switch");
+    rowBtn.setAttribute("aria-checked", String(enabled));
+
+    const left = this.el("span", "minutiae-tracker-popover-item-left");
+    left.appendChild(this.el("span", "minutiae-tracker-project-glyph is-tone-accent"));
+    left.appendChild(this.el("span", undefined, "Group by project"));
+    rowBtn.appendChild(left);
+    rowBtn.appendChild(this.el("span", `minutiae-tracker-switch${enabled ? " is-on" : ""}`));
+
+    rowBtn.addEventListener("click", () => this.setGroupIssuesByProject(!enabled));
+    section.appendChild(rowBtn);
+    return section;
   }
 
   private renderToolbar(snapshot: TrackerSnapshot): void {
@@ -1921,12 +1991,7 @@ export class TrackerWorkspace {
     card.appendChild(this.el("div", "minutiae-tracker-card-title", project.title));
 
     if (parentInitiative) {
-      const initBtn = this.el("button", "minutiae-tracker-project-pill", parentInitiative.title);
-      initBtn.type = "button";
-      initBtn.addEventListener("click", (event) => {
-        event.stopPropagation();
-        this.setScope({ kind: "initiative", initiativeId: parentInitiative.id });
-      });
+      const initBtn = this.createInitiativeRef(parentInitiative);
       const tagWrap = this.el("div", "minutiae-tracker-card-footer");
       tagWrap.appendChild(initBtn);
       card.appendChild(tagWrap);
@@ -2111,12 +2176,7 @@ export class TrackerWorkspace {
 
     const metaWrap = this.el("div", "minutiae-tracker-list-meta");
     if (parentInitiative) {
-      const initBtn = this.el("button", "minutiae-tracker-project-pill", parentInitiative.title);
-      initBtn.type = "button";
-      initBtn.addEventListener("click", (event) => {
-        event.stopPropagation();
-        this.setScope({ kind: "initiative", initiativeId: parentInitiative.id });
-      });
+      const initBtn = this.createInitiativeRef(parentInitiative);
       metaWrap.appendChild(initBtn);
     }
     metaWrap.appendChild(
@@ -2252,13 +2312,32 @@ export class TrackerWorkspace {
     }
 
     const grouped = groupIssuesByStatus(issues);
+    const groupByProject = this.getGroupIssuesByProject() && this.canGroupIssuesByProject();
+    const columnGroups = new Map(
+      visibleStatuses.map((status) => [
+        status,
+        groupByProject
+          ? groupIssuesByProject(sortIssues(grouped[status], "priority"), snapshot.projects)
+          : [{ project: null, issues: grouped[status] }],
+      ]),
+    );
     this.selectionLayout = {
       kind: "columns",
       columns: visibleStatuses.map((status) =>
-        grouped[status].map((issue) => ({ kind: "issue", id: issue.id })),
+        columnGroups
+          .get(status)!
+          .filter(
+            (group) =>
+              !group.project ||
+              !this.collapsedProjectGroups.has(projectGroupKey(status, group.project.id)),
+          )
+          .flatMap((group) =>
+            group.issues.map((issue) => ({ kind: "issue" as const, id: issue.id })),
+          ),
       ),
     };
     const board = this.el("div", "minutiae-tracker-kanban");
+    const showProjectRef = !groupByProject && this.scope.kind !== "project";
     const defaultProjectId = this.scope.kind === "project" ? this.scope.projectId : null;
     const columnScrollRestores: { el: HTMLElement; top: number }[] = [];
 
@@ -2300,8 +2379,18 @@ export class TrackerWorkspace {
       body.dataset.status = status;
       this.bindColumnDropZone(body, status);
 
-      for (const issue of columnIssues) {
-        body.appendChild(this.createKanbanCard(snapshot, issue));
+      for (const group of columnGroups.get(status)!) {
+        if (group.project) {
+          body.appendChild(
+            this.createProjectIssueGroup(snapshot, status, group.project, group.issues),
+          );
+          continue;
+        }
+        for (const issue of group.issues) {
+          const card = this.createKanbanCard(snapshot, issue, showProjectRef);
+          if (groupByProject) card.dataset.groupKey = dropBandKey(null, issue.priority);
+          body.appendChild(card);
+        }
       }
 
       if (columnIssues.length === 0) {
@@ -2323,14 +2412,86 @@ export class TrackerWorkspace {
     }
   }
 
-  private createKanbanCard(snapshot: TrackerSnapshot, issue: Issue): HTMLElement {
+  private createProjectIssueGroup(
+    snapshot: TrackerSnapshot,
+    status: IssueStatus,
+    project: Project,
+    issues: readonly Issue[],
+  ): HTMLElement {
+    const key = projectGroupKey(status, project.id);
+    const collapsed = this.collapsedProjectGroups.has(key);
+    const tone = PROJECT_STATUS_META[project.status].tone;
+    const group = this.el(
+      "div",
+      `minutiae-tracker-project-group is-tone-${tone}${collapsed ? " is-collapsed" : ""}`,
+    );
+    group.dataset.projectGroup = project.id;
+
+    const toggleCollapsed = () => {
+      if (collapsed) this.collapsedProjectGroups.delete(key);
+      else this.collapsedProjectGroups.add(key);
+      this.renderBody(this.store.getSnapshot());
+    };
+
+    const header = this.el("div", "minutiae-tracker-project-group-header");
+    header.title = `${project.title} · ${PROJECT_STATUS_META[project.status].label}`;
+    header.addEventListener("click", toggleCollapsed);
+    this.bindContextMenu(
+      header,
+      this.actions.onContextMenuProject
+        ? (event) => this.actions.onContextMenuProject?.(project, event)
+        : undefined,
+    );
+    header.appendChild(this.el("span", "minutiae-tracker-project-glyph"));
+
+    const titleBtn = this.el("button", "minutiae-tracker-project-group-title", project.title);
+    titleBtn.type = "button";
+    titleBtn.title = `Show only ${project.title}`;
+    titleBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      this.setScope({ kind: "project", projectId: project.id });
+    });
+    header.appendChild(titleBtn);
+    header.appendChild(
+      this.el("span", "minutiae-tracker-project-group-count", String(issues.length)),
+    );
+
+    const toggleBtn = this.el("button", "minutiae-tracker-project-group-toggle");
+    toggleBtn.type = "button";
+    toggleBtn.dataset.action = "toggle-project-group";
+    toggleBtn.setAttribute("aria-expanded", String(!collapsed));
+    toggleBtn.setAttribute("aria-label", `${collapsed ? "Expand" : "Collapse"} ${project.title}`);
+    toggleBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      toggleCollapsed();
+    });
+    header.appendChild(toggleBtn);
+    group.appendChild(header);
+
+    if (!collapsed) {
+      const children = this.el("div", "minutiae-tracker-project-group-children");
+      for (const issue of issues) {
+        const card = this.createKanbanCard(snapshot, issue, false);
+        card.dataset.groupKey = dropBandKey(project.id, issue.priority);
+        children.appendChild(card);
+      }
+      group.appendChild(children);
+    }
+    return group;
+  }
+
+  private createKanbanCard(
+    snapshot: TrackerSnapshot,
+    issue: Issue,
+    showProjectRef: boolean,
+  ): HTMLElement {
     const card = this.el("article", "minutiae-tracker-card");
     card.draggable = true;
     card.dataset.issueId = issue.id;
     card.dataset.status = issue.status;
 
     card.addEventListener("dragstart", (event) => {
-      this.draggingItem = { kind: "issue", id: issue.id };
+      this.draggingItem = { kind: "issue", id: issue.id, groupKey: card.dataset.groupKey };
       card.classList.add("is-dragging");
       if (event.dataTransfer) {
         event.dataTransfer.effectAllowed = "move";
@@ -2346,32 +2507,15 @@ export class TrackerWorkspace {
     });
 
     const top = this.el("div", "minutiae-tracker-card-top minutiae-tracker-issue-card-top");
+    top.appendChild(this.createPriorityIcon(issue));
     top.appendChild(this.el("div", "minutiae-tracker-card-title", issue.title));
-
-    if (issue.priority !== "none") {
-      const topRight = this.el("div", "minutiae-tracker-card-top-right");
-      topRight.appendChild(
-        this.el(
-          "span",
-          `minutiae-tracker-priority is-${issue.priority}`,
-          ISSUE_PRIORITY_META[issue.priority].shortLabel,
-        ),
-      );
-      top.appendChild(topRight);
-    }
     card.appendChild(top);
 
-    const project = resolveProjectForIssue(issue, snapshot.projects);
+    const project = showProjectRef ? resolveProjectForIssue(issue, snapshot.projects) : null;
     if (project || issue.labels.length > 0) {
       const footer = this.el("div", "minutiae-tracker-card-footer");
-      if (project && this.scope.kind !== "project") {
-        const projectBtn = this.el("button", "minutiae-tracker-project-pill", project.title);
-        projectBtn.type = "button";
-        projectBtn.addEventListener("click", (event) => {
-          event.stopPropagation();
-          this.setScope({ kind: "project", projectId: project.id });
-        });
-        footer.appendChild(projectBtn);
+      if (project) {
+        footer.appendChild(this.createProjectRef(project));
       }
       for (const label of issue.labels) {
         footer.appendChild(this.createLabelPill(label));
@@ -2423,18 +2567,29 @@ export class TrackerWorkspace {
         (this.draggingItem?.kind === "issue" ? this.draggingItem.id : null) ??
         event.dataTransfer?.getData("text/plain")?.trim() ??
         "";
-      const visibleIds = Array.from(columnBody.querySelectorAll(".minutiae-tracker-card"))
-        .map((card) => (card as HTMLElement).dataset.issueId ?? "")
+      const visibleIds = this.getDropCandidateCards(columnBody, "issueId")
+        .map((card) => card.dataset.issueId ?? "")
         .filter((id) => id.length > 0 && id !== draggedId);
       const targetIndex =
         this.dropIndicator && this.dropIndicator.status === status
           ? this.dropIndicator.index
           : this.computeDropIndex(columnBody, event.clientY, "issueId");
+      const landsInEmptyGroup =
+        this.draggingItem?.groupKey !== undefined && visibleIds.length === 0;
       this.draggingItem = null;
       this.dropIndicator = null;
       this.clearDropHighlights();
 
       if (!draggedId) return;
+      if (landsInEmptyGroup) {
+        const currentStatus = this.store
+          .getSnapshot()
+          .issues.find((issue) => issue.id === draggedId)?.status;
+        if (currentStatus !== status) {
+          this.runAsync(() => this.store.moveIssue(draggedId, status));
+        }
+        return;
+      }
       const beforeIssueId = targetIndex < visibleIds.length ? visibleIds[targetIndex] : null;
       const afterIssueId =
         !beforeIssueId && visibleIds.length > 0 ? visibleIds[visibleIds.length - 1] : null;
@@ -2453,10 +2608,7 @@ export class TrackerWorkspace {
     clientY: number,
     dataKey: "issueId" | "projectId",
   ): number {
-    const draggedId = this.draggingItem?.id ?? null;
-    const cards = Array.from(columnBody.querySelectorAll(".minutiae-tracker-card")).filter(
-      (card) => (card as HTMLElement).dataset[dataKey] !== draggedId,
-    );
+    const cards = this.getDropCandidateCards(columnBody, dataKey);
     if (cards.length === 0) return 0;
 
     for (let i = 0; i < cards.length; i += 1) {
@@ -2465,6 +2617,82 @@ export class TrackerWorkspace {
       if (clientY < midpoint) return i;
     }
     return cards.length;
+  }
+
+  private getDropCandidateCards(
+    columnBody: HTMLElement,
+    dataKey: "issueId" | "projectId",
+  ): HTMLElement[] {
+    const dragging = this.draggingItem;
+    return (
+      Array.from(columnBody.querySelectorAll(".minutiae-tracker-card")) as HTMLElement[]
+    ).filter(
+      (card) =>
+        card.dataset[dataKey] !== dragging?.id &&
+        (dragging?.groupKey === undefined || card.dataset.groupKey === dragging.groupKey),
+    );
+  }
+
+  private createPriorityIcon(issue: Issue): HTMLElement {
+    const label =
+      issue.priority === "none"
+        ? ISSUE_PRIORITY_META.none.label
+        : `Priority: ${ISSUE_PRIORITY_META[issue.priority].label}`;
+    const icon = this.el("span", `minutiae-tracker-priority-icon is-${issue.priority}`);
+    icon.dataset.priority = issue.priority;
+    icon.setAttribute("role", "img");
+    icon.setAttribute("aria-label", label);
+    icon.title = label;
+    if (issue.priority === "urgent") {
+      icon.textContent = "!";
+    } else {
+      for (let i = 0; i < 3; i += 1) icon.appendChild(this.el("span"));
+    }
+    if (this.actions.onQuickPriorityMenu) {
+      icon.classList.add("is-clickable");
+      icon.addEventListener("click", (event) => {
+        event.stopPropagation();
+        this.actions.onQuickPriorityMenu?.(issue, icon);
+      });
+    }
+    return icon;
+  }
+
+  private createProjectRef(project: Project): HTMLButtonElement {
+    const tone = PROJECT_STATUS_META[project.status].tone;
+    return this.createEntityRef(
+      `minutiae-tracker-entity-ref is-tone-${tone}`,
+      "minutiae-tracker-project-glyph",
+      project.title,
+      () => this.setScope({ kind: "project", projectId: project.id }),
+    );
+  }
+
+  private createInitiativeRef(initiative: Initiative): HTMLButtonElement {
+    return this.createEntityRef(
+      "minutiae-tracker-entity-ref",
+      "minutiae-tracker-initiative-glyph",
+      initiative.title,
+      () => this.setScope({ kind: "initiative", initiativeId: initiative.id }),
+    );
+  }
+
+  private createEntityRef(
+    className: string,
+    glyphClassName: string,
+    title: string,
+    onClick: () => void,
+  ): HTMLButtonElement {
+    const btn = this.el("button", className);
+    btn.type = "button";
+    btn.title = title;
+    btn.appendChild(this.el("span", glyphClassName));
+    btn.appendChild(this.el("span", "minutiae-tracker-entity-ref-title", title));
+    btn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      onClick();
+    });
+    return btn;
   }
 
   private clearDropHighlights(): void {
@@ -2482,10 +2710,7 @@ export class TrackerWorkspace {
   ): void {
     this.clearDropHighlights();
     columnBody.classList.add("is-drag-over");
-    const draggedId = this.draggingItem?.id ?? null;
-    const cards = Array.from(columnBody.querySelectorAll(".minutiae-tracker-card")).filter(
-      (card) => (card as HTMLElement).dataset[dataKey] !== draggedId,
-    );
+    const cards = this.getDropCandidateCards(columnBody, dataKey);
     if (cards.length === 0) return;
     if (targetIndex < cards.length) {
       cards[targetIndex].classList.add("is-drop-before");
@@ -2610,13 +2835,7 @@ export class TrackerWorkspace {
 
     const project = resolveProjectForIssue(issue, snapshot.projects);
     if (project && this.scope.kind !== "project") {
-      const projectBtn = this.el("button", "minutiae-tracker-project-pill", project.title);
-      projectBtn.type = "button";
-      projectBtn.addEventListener("click", (event) => {
-        event.stopPropagation();
-        this.setScope({ kind: "project", projectId: project.id });
-      });
-      metaWrap.appendChild(projectBtn);
+      metaWrap.appendChild(this.createProjectRef(project));
     }
 
     const prioritySelect = this.el(

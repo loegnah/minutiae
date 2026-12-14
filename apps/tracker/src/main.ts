@@ -152,6 +152,16 @@ export default class MinutiaeTrackerPlugin extends Plugin {
     return this.settings.hiddenProjectStatuses;
   }
 
+  getGroupIssuesByProject(): boolean {
+    return this.settings.groupIssuesByProject;
+  }
+
+  async setGroupIssuesByProject(enabled: boolean): Promise<void> {
+    this.settings.groupIssuesByProject = enabled;
+    await this.saveSettings();
+    this.refreshOpenViews();
+  }
+
   async setHiddenIssueStatuses(statuses: IssueStatus[]): Promise<void> {
     this.settings.hiddenIssueStatuses = [...statuses];
     await this.saveSettings();
@@ -279,6 +289,10 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       hiddenProjectStatuses: Array.isArray(loaded.hiddenProjectStatuses)
         ? [...loaded.hiddenProjectStatuses]
         : [],
+      groupIssuesByProject:
+        typeof loaded.groupIssuesByProject === "boolean"
+          ? loaded.groupIssuesByProject
+          : DEFAULT_SETTINGS.groupIssuesByProject,
       views: Array.isArray(loaded.views) ? loaded.views : [],
     };
   }

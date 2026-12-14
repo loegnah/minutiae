@@ -431,6 +431,10 @@ export class TrackerView extends ItemView {
       onHiddenProjectStatusesChange: (statuses) => {
         void this.plugin.setHiddenProjectStatuses(statuses);
       },
+      getGroupIssuesByProject: () => this.plugin.getGroupIssuesByProject(),
+      onGroupIssuesByProjectChange: (enabled) => {
+        void this.plugin.setGroupIssuesByProject(enabled);
+      },
       onError: (error) => {
         new Notice(error instanceof Error ? error.message : "Tracker action failed.");
       },

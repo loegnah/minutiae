@@ -18,6 +18,7 @@ export interface TrackerSettings {
   labelColors: Record<string, string>;
   hiddenIssueStatuses: IssueStatus[];
   hiddenProjectStatuses: ProjectStatus[];
+  groupIssuesByProject: boolean;
   views: SavedView[];
 }
 
@@ -28,6 +29,7 @@ export const DEFAULT_SETTINGS: TrackerSettings = {
   labelColors: {},
   hiddenIssueStatuses: [],
   hiddenProjectStatuses: [],
+  groupIssuesByProject: true,
   views: [],
 };
 

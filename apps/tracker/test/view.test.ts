@@ -1150,11 +1150,11 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
         .classList.contains("is-keyboard-selected"),
     ).toBe(true);
 
-    // l moves right to next non-empty column (todo: ISS-1), j moves to ISS-3, l skips empty paused to progressing (ISS-2)
+    // l moves right to todo (urgent ISS-3 leads its project group), j moves to ISS-1, l skips empty paused to progressing (ISS-2)
     workspace.handleKeydown({ key: "l", code: "KeyL" });
-    expect(workspace.getSelectedItem()).toEqual({ kind: "issue", id: "ISS-1" });
-    workspace.handleKeydown({ key: "j", code: "KeyJ" });
     expect(workspace.getSelectedItem()).toEqual({ kind: "issue", id: "ISS-3" });
+    workspace.handleKeydown({ key: "j", code: "KeyJ" });
+    expect(workspace.getSelectedItem()).toEqual({ kind: "issue", id: "ISS-1" });
     workspace.handleKeydown({ key: "l", code: "KeyL" });
     expect(workspace.getSelectedItem()).toEqual({ kind: "issue", id: "ISS-2" });
 
@@ -1270,7 +1270,9 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     expect(kanbanCard.querySelector(".minutiae-tracker-card-title")!.textContent).toBe(
       "First task",
     );
-    expect(kanbanCard.querySelector(".minutiae-tracker-priority")!.textContent).toBe("High");
+    expect(kanbanCard.querySelector(".minutiae-tracker-priority-icon")!.dataset.priority).toBe(
+      "high",
+    );
 
     workspace.setViewMode("list");
     const listRow = container.querySelector('.minutiae-tracker-list-row[data-issue-id="ISS-1"]')!;
@@ -1340,5 +1342,168 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     expect(store.getSnapshot().projects.some((p) => p.id === "PRJ-1")).toBe(true);
 
     workspace.destroy();
+  });
+});
+
+describe("TrackerWorkspace project grouping on the issue Kanban", () => {
+  const issueIdsIn = (el: MockElement) =>
+    el.querySelectorAll(".minutiae-tracker-card").map((card) => card.dataset.issueId);
+
+  it("nests every project's issues under a project header, including single-issue projects", () => {
+    const { container } = createWorkspaceHarness();
+    const todoBody = container.querySelector('.minutiae-tracker-column-body[data-status="todo"]')!;
+
+    const groups = todoBody.querySelectorAll(".minutiae-tracker-project-group");
+    expect(groups.map((group) => group.dataset.projectGroup)).toEqual(["PRJ-1", "PRJ-2"]);
+    expect(
+      groups.map(
+        (group) => group.querySelector(".minutiae-tracker-project-group-title")!.textContent,
+      ),
+    ).toEqual(["Board", "Other"]);
+    expect(issueIdsIn(groups[0])).toEqual(["ISS-3", "ISS-1"]);
+    expect(issueIdsIn(groups[1])).toEqual(["ISS-2"]);
+    expect(todoBody.querySelectorAll(".minutiae-tracker-entity-ref")).toHaveLength(0);
+
+    const backlogBody = container.querySelector(
+      '.minutiae-tracker-column-body[data-status="backlog"]',
+    )!;
+    expect(backlogBody.querySelectorAll(".minutiae-tracker-project-group")).toHaveLength(0);
+    expect(issueIdsIn(backlogBody)).toEqual(["ISS-4"]);
+  });
+
+  it("turns grouping off from the Display popover and shows project refs on cards instead", () => {
+    const { container } = createWorkspaceHarness();
+    container.querySelector('button[data-control="display"]')!.dispatch("click");
+    const toggle = container.querySelector('button[data-action="toggle-group-by-project"]')!;
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    toggle.dispatch("click");
+
+    const todoBody = container.querySelector('.minutiae-tracker-column-body[data-status="todo"]')!;
+    expect(todoBody.querySelectorAll(".minutiae-tracker-project-group")).toHaveLength(0);
+    expect(issueIdsIn(todoBody)).toEqual(["ISS-1", "ISS-2", "ISS-3"]);
+    expect(
+      todoBody
+        .querySelectorAll(".minutiae-tracker-entity-ref-title")
+        .map((title) => title.textContent),
+    ).toEqual(["Board", "Other", "Board"]);
+    expect(
+      container
+        .querySelector('button[data-action="toggle-group-by-project"]')!
+        .getAttribute("aria-checked"),
+    ).toBe("false");
+  });
+
+  it("does not group inside a single project's scope", () => {
+    const { container, workspace } = createWorkspaceHarness();
+    workspace.setScope({ kind: "project", projectId: "PRJ-1" });
+    expect(container.querySelectorAll(".minutiae-tracker-project-group")).toHaveLength(0);
+    container.querySelector('button[data-control="display"]')!.dispatch("click");
+    expect(container.querySelector('button[data-action="toggle-group-by-project"]')).toBeNull();
+  });
+
+  it("collapses a project group and drops its cards from keyboard navigation", () => {
+    const { container, workspace } = createWorkspaceHarness();
+    const prj1Toggle = () =>
+      container
+        .querySelector('.minutiae-tracker-column-body[data-status="todo"]')!
+        .querySelector('.minutiae-tracker-project-group[data-project-group="PRJ-1"]')!
+        .querySelector('button[data-action="toggle-project-group"]')!;
+
+    prj1Toggle().dispatch("click");
+    const todoBody = container.querySelector('.minutiae-tracker-column-body[data-status="todo"]')!;
+    expect(issueIdsIn(todoBody)).toEqual(["ISS-2"]);
+    expect(prj1Toggle().getAttribute("aria-expanded")).toBe("false");
+
+    workspace.handleKeydown({ key: "j", code: "KeyJ" });
+    workspace.handleKeydown({ key: "l", code: "KeyL" });
+    expect(workspace.getSelectedItem()).toEqual({ kind: "issue", id: "ISS-2" });
+
+    prj1Toggle().dispatch("click");
+    expect(
+      issueIdsIn(container.querySelector('.minutiae-tracker-column-body[data-status="todo"]')!),
+    ).toEqual(["ISS-3", "ISS-1", "ISS-2"]);
+  });
+
+  it("keeps the drop position inside the dragged issue's project group", async () => {
+    const { container, store } = createWorkspaceHarness();
+    const todoBody = () =>
+      container.querySelector('.minutiae-tracker-column-body[data-status="todo"]')!;
+    const dataTransfer = {
+      effectAllowed: "",
+      dropEffect: "",
+      setData() {},
+      getData: () => "ISS-3",
+    };
+    const dragIss3Over = (clientY: number) => {
+      todoBody()
+        .querySelector('.minutiae-tracker-card[data-issue-id="ISS-3"]')!
+        .dispatch("dragstart", { dataTransfer });
+      todoBody().dispatch("dragover", { clientY, dataTransfer });
+      return todoBody()
+        .querySelectorAll(".is-drop-before, .is-drop-after")
+        .map((card) => card.dataset.issueId);
+    };
+
+    // Urgent ISS-3 and high ISS-1 sit in different priority bands, so no in-group target exists
+    expect(dragIss3Over(70)).toEqual([]);
+    todoBody().querySelector('.minutiae-tracker-card[data-issue-id="ISS-3"]')!.dispatch("dragend");
+
+    await store.updateIssue("ISS-1", { priority: "urgent" });
+    expect(issueIdsIn(todoBody())).toEqual(["ISS-1", "ISS-3", "ISS-2"]);
+    expect(dragIss3Over(5)).toEqual(["ISS-1"]);
+    todoBody().dispatch("drop", { clientY: 5, dataTransfer });
+    await Promise.resolve();
+
+    const prj1 = container
+      .querySelector('.minutiae-tracker-column-body[data-status="todo"]')!
+      .querySelector('.minutiae-tracker-project-group[data-project-group="PRJ-1"]')!;
+    expect(issueIdsIn(prj1)).toEqual(["ISS-3", "ISS-1"]);
+    const orderOf = (id: string) => store.getSnapshot().issues.find((i) => i.id === id)!.order!;
+    expect(orderOf("ISS-3")).toBeLessThan(orderOf("ISS-1"));
+  });
+
+  it("shows a Linear-style priority icon before every card title, including no priority", () => {
+    const { container } = createWorkspaceHarness();
+    const iconOf = (id: string) =>
+      container
+        .querySelector(`.minutiae-tracker-card[data-issue-id="${id}"]`)!
+        .querySelector(".minutiae-tracker-card-top")!.children[0];
+
+    expect(iconOf("ISS-4").dataset.priority).toBe("none");
+    expect(iconOf("ISS-4").getAttribute("aria-label")).toBe("No priority");
+    expect(iconOf("ISS-4").children).toHaveLength(3);
+    expect(iconOf("ISS-1").getAttribute("aria-label")).toBe("Priority: High");
+    expect(iconOf("ISS-3").textContent).toBe("!");
+  });
+
+  it("leaves order untouched when a lone group card is dropped back into its column, and appends across columns", async () => {
+    const { container, store } = createWorkspaceHarness();
+    const orderOf = (id: string) => store.getSnapshot().issues.find((i) => i.id === id)!;
+    const before = orderOf("ISS-2").order;
+    const dataTransfer = {
+      effectAllowed: "",
+      dropEffect: "",
+      setData() {},
+      getData: () => "ISS-2",
+    };
+
+    const todoBody = container.querySelector('.minutiae-tracker-column-body[data-status="todo"]')!;
+    todoBody
+      .querySelector('.minutiae-tracker-card[data-issue-id="ISS-2"]')!
+      .dispatch("dragstart", { dataTransfer });
+    todoBody.dispatch("drop", { clientY: 5, dataTransfer });
+    await Promise.resolve();
+    expect(orderOf("ISS-2").order).toBe(before);
+
+    await store.moveIssue("ISS-1", "done");
+    const freshTodo = container.querySelector('.minutiae-tracker-column-body[data-status="todo"]')!;
+    freshTodo
+      .querySelector('.minutiae-tracker-card[data-issue-id="ISS-2"]')!
+      .dispatch("dragstart", { dataTransfer });
+    const doneBody = container.querySelector('.minutiae-tracker-column-body[data-status="done"]')!;
+    doneBody.dispatch("drop", { clientY: 5, dataTransfer });
+    await Promise.resolve();
+    expect(orderOf("ISS-2").status).toBe("done");
+    expect(orderOf("ISS-2").order!).toBeGreaterThan(orderOf("ISS-1").order!);
   });
 });

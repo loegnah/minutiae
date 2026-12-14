@@ -391,6 +391,40 @@ export function groupIssuesByStatus(issues: readonly Issue[]): Record<IssueStatu
   return grouped;
 }
 
+export interface ProjectIssueGroup {
+  project: Project | null;
+  issues: Issue[];
+}
+
+/** Keeps each issue's input order; issues without a resolvable project come last. */
+export function groupIssuesByProject(
+  issues: readonly Issue[],
+  projects: readonly Project[],
+): ProjectIssueGroup[] {
+  const byProjectId = new Map<string, { project: Project; issues: Issue[] }>();
+  const unassigned: Issue[] = [];
+  for (const issue of issues) {
+    const project = resolveProjectForIssue(issue, projects);
+    if (!project) {
+      unassigned.push(issue);
+      continue;
+    }
+    const group = byProjectId.get(project.id);
+    if (group) group.issues.push(issue);
+    else byProjectId.set(project.id, { project, issues: [issue] });
+  }
+
+  const groups: ProjectIssueGroup[] = [...byProjectId.values()].sort(
+    (a, b) =>
+      a.project.title.localeCompare(b.project.title, undefined, {
+        numeric: true,
+        sensitivity: "base",
+      }) || a.project.id.localeCompare(b.project.id, undefined, { numeric: true }),
+  );
+  if (unassigned.length > 0) groups.push({ project: null, issues: unassigned });
+  return groups;
+}
+
 export function groupProjectsByStatus(
   projects: readonly Project[],
 ): Record<ProjectStatus, Project[]> {
