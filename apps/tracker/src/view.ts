@@ -1,8 +1,9 @@
 import { ItemView, Menu, Notice, Scope, WorkspaceLeaf, setIcon } from "obsidian";
 
 import type MinutiaeTrackerPlugin from "./main";
-import { InitiativeModal, IssueArchiveModal, IssueModal, ProjectModal } from "./modal";
+import { AreaModal, InitiativeModal, IssueArchiveModal, IssueModal, ProjectModal } from "./modal";
 import {
+  type Area,
   INITIATIVE_STATUSES,
   INITIATIVE_STATUS_LABELS,
   ISSUE_PRIORITIES,
@@ -14,8 +15,8 @@ import {
   PROJECT_STATUSES,
   PROJECT_STATUS_META,
   type Project,
-  type SavedView,
-  type TrackerEntity,
+  type BoardView,
+  type StatusEntity,
 } from "./model";
 import { SIDEBAR_SECTION_IDS, type SidebarSectionId, TrackerSidebar } from "./sidebar";
 import { TrackerWorkspace } from "./workspace";
@@ -116,7 +117,7 @@ function anchorPosition(anchorEl: HTMLElement): { x: number; y: number } {
 
 function showQuickStatusMenu(
   plugin: MinutiaeTrackerPlugin,
-  entity: TrackerEntity,
+  entity: StatusEntity,
   anchorEl: HTMLElement,
 ): void {
   const menu = new Menu();
@@ -145,7 +146,7 @@ function showQuickPriorityMenu(
 
 function showViewContextMenu(
   plugin: MinutiaeTrackerPlugin,
-  view: SavedView,
+  view: BoardView,
   event: MouseEvent,
 ): void {
   const menu = new Menu();
@@ -320,6 +321,56 @@ function showProjectContextMenu(
   menu.showAtMouseEvent(event);
 }
 
+function showAreaContextMenu(plugin: MinutiaeTrackerPlugin, area: Area, event: MouseEvent): void {
+  const menu = new Menu();
+
+  menu.addItem((item) =>
+    item
+      .setTitle("New initiative in area")
+      .setIcon("plus")
+      .onClick(() => {
+        new InitiativeModal(plugin.app, plugin.store, null, area.id).open();
+      }),
+  );
+
+  menu.addItem((item) =>
+    item
+      .setTitle("Edit area")
+      .setIcon("pencil")
+      .onClick(() => {
+        new AreaModal(plugin.app, plugin.store, area).open();
+      }),
+  );
+
+  menu.addItem((item) =>
+    item
+      .setTitle("Open note")
+      .setIcon("external-link")
+      .onClick(() => {
+        runSafely(
+          () => plugin.store.openEntityNote(area.filePath, true),
+          "Failed to open area note.",
+        );
+      }),
+  );
+
+  menu.addSeparator();
+  menu.addItem((item) =>
+    item
+      .setTitle("Delete area")
+      .setIcon("trash")
+      .setWarning(true)
+      .onClick(() => {
+        runSafely(async () => {
+          const deleted = await plugin.store.deleteEntity("area", area.id);
+          if (deleted) new Notice(`Deleted ${area.id}.`);
+        }, "Failed to delete area.");
+      }),
+  );
+
+  menu.showAtMouseEvent(event);
+}
+
 function showInitiativeContextMenu(
   plugin: MinutiaeTrackerPlugin,
   initiative: Initiative,
@@ -417,31 +468,25 @@ export class TrackerView extends ItemView {
     this.workspace = new TrackerWorkspace({
       container: this.contentEl,
       store: this.plugin.store,
-      defaultViewMode: this.plugin.settings.defaultViewMode,
       getLabelColors: () => this.plugin.settings.labelColors,
       getScope: () => this.plugin.getScope(),
       onScopeChange: (scope) => this.plugin.setScope(scope),
       subscribeScope: (listener) => this.plugin.subscribeScope(listener),
-      getViews: () => this.plugin.getViews(),
-      getHiddenIssueStatuses: () => this.plugin.getHiddenIssueStatuses(),
-      onHiddenIssueStatusesChange: (statuses) => {
-        void this.plugin.setHiddenIssueStatuses(statuses);
-      },
-      getHiddenProjectStatuses: () => this.plugin.getHiddenProjectStatuses(),
-      onHiddenProjectStatusesChange: (statuses) => {
-        void this.plugin.setHiddenProjectStatuses(statuses);
-      },
-      getGroupIssuesByProject: () => this.plugin.getGroupIssuesByProject(),
-      onGroupIssuesByProjectChange: (enabled) => {
-        void this.plugin.setGroupIssuesByProject(enabled);
-      },
+      viewSource: this.plugin.viewSource,
       onError: (error) => {
         new Notice(error instanceof Error ? error.message : "Tracker action failed.");
       },
       bindDocumentKeydown: false,
       actions: {
-        onCreateInitiative: () => {
-          new InitiativeModal(this.app, this.plugin.store, null).open();
+        onCreateArea: () => {
+          new AreaModal(this.app, this.plugin.store).open();
+        },
+        onEditArea: (area) => {
+          new AreaModal(this.app, this.plugin.store, area).open();
+        },
+        onContextMenuArea: (area, event) => showAreaContextMenu(this.plugin, area, event),
+        onCreateInitiative: (defaults) => {
+          new InitiativeModal(this.app, this.plugin.store, null, defaults?.areaId ?? null).open();
         },
         onEditInitiative: (initiative) => {
           new InitiativeModal(this.app, this.plugin.store, initiative).open();
@@ -490,9 +535,6 @@ export class TrackerView extends ItemView {
         },
         onEditView: (view) => {
           this.plugin.openCustomViewModal({ existing: view });
-        },
-        onUpdateView: (view) => {
-          void this.plugin.updateCustomViewInPlace(view);
         },
         onShowShortcuts: () => {
           this.plugin.openShortcutHelpModal();

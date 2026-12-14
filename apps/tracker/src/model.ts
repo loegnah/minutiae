@@ -1,4 +1,4 @@
-export const ENTITY_TYPES = ["initiative", "project", "issue"] as const;
+export const ENTITY_TYPES = ["area", "initiative", "project", "issue"] as const;
 export type EntityType = (typeof ENTITY_TYPES)[number];
 
 export const ISSUE_STATUSES = [
@@ -30,8 +30,8 @@ export type InitiativeStatus = (typeof INITIATIVE_STATUSES)[number];
 export const VIEW_MODES = ["kanban", "list"] as const;
 export type ViewMode = (typeof VIEW_MODES)[number];
 
-export const SAVED_VIEW_TARGETS = ["issues", "projects"] as const;
-export type SavedViewTarget = (typeof SAVED_VIEW_TARGETS)[number];
+export const BOARD_VIEW_TARGETS = ["issues", "projects"] as const;
+export type BoardViewTarget = (typeof BOARD_VIEW_TARGETS)[number];
 
 export type FilterOperator = "is" | "is_not";
 
@@ -47,23 +47,39 @@ export interface IssueFilterState {
   labels: FilterClause<string> | null;
   project: FilterClause<string> | null;
   initiative: FilterClause<string> | null;
+  area: FilterClause<string> | null;
 }
 
 export interface ProjectFilterState {
   search: string;
   status: FilterClause<ProjectStatus> | null;
   initiative: FilterClause<string> | null;
+  area: FilterClause<string> | null;
 }
 
-export type IssueSortField = "manual" | "priority" | "title" | "updated";
+export const ISSUE_SORT_FIELDS = ["manual", "priority", "title", "updated"] as const;
+export type IssueSortField = (typeof ISSUE_SORT_FIELDS)[number];
 
-export interface SavedView {
+export const ISSUE_SUB_GROUPS = ["area", "initiative", "project", "none"] as const;
+export type IssueSubGroup = (typeof ISSUE_SUB_GROUPS)[number];
+
+export const ISSUE_SUB_GROUP_LABELS: Record<IssueSubGroup, string> = {
+  area: "Area",
+  initiative: "Initiative",
+  project: "Project",
+  none: "No sub-grouping",
+};
+
+/** One viewer's whole display state; the built-in default boards use this same shape. */
+export interface BoardView {
   id: string;
   name: string;
-  target: SavedViewTarget;
+  target: BoardViewTarget;
   viewMode: ViewMode;
   sortField: IssueSortField;
   hiddenStatuses: string[];
+  groupByProject: boolean;
+  subGroup: IssueSubGroup;
   issueFilters?: IssueFilterState;
   projectFilters?: ProjectFilterState;
 }
@@ -127,9 +143,16 @@ export interface TrackerEntityBase {
   mtime: number;
 }
 
+/** An ongoing sphere of responsibility (PARA "Area") that groups initiatives; it never completes. */
+export interface Area extends TrackerEntityBase {
+  type: "area";
+  description: string;
+}
+
 export interface Initiative extends TrackerEntityBase {
   type: "initiative";
   status: InitiativeStatus;
+  areaRef: string | null;
   description: string;
 }
 
@@ -148,13 +171,20 @@ export interface Issue extends TrackerEntityBase {
   labels: string[];
   projectRef: string | null;
   order: number | null;
+  /** Epoch ms from `created`; legacy notes fall back to the file creation time. */
+  createdAt: number | null;
+  /** Epoch ms of the first move into progressing or done; kept when the issue moves back. */
+  startedAt: number | null;
   /** Epoch ms of the latest move into `done`; null for other statuses and legacy notes. */
   completedAt: number | null;
 }
 
-export type TrackerEntity = Initiative | Project | Issue;
+export type TrackerEntity = Area | Initiative | Project | Issue;
+/** Entities with a workflow status; areas have none. */
+export type StatusEntity = Initiative | Project | Issue;
 
 export interface TrackerSnapshot {
+  areas: Area[];
   initiatives: Initiative[];
   projects: Project[];
   issues: Issue[];
@@ -164,6 +194,7 @@ export interface FileMetaLike {
   path: string;
   basename: string;
   mtime: number;
+  ctime?: number;
 }
 
 const ENTITY_TYPE_SET = new Set<string>(ENTITY_TYPES);
@@ -277,6 +308,27 @@ export function formatTimestamp(epochMs: number): string {
   );
 }
 
+/** Local `YYYY-MM-DD`, the value an `<input type="date">` holds; empty for null. */
+export function formatDateInputValue(epochMs: number | null): string {
+  if (epochMs === null) return "";
+  return formatTimestamp(epochMs).slice(0, 10);
+}
+
+/** Keeps the time of day of `timeSource`, so a re-dated issue keeps its place within the day. */
+export function parseDateInputValue(value: string, timeSource: number | null): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!match) return null;
+  const time = timeSource === null ? null : new Date(timeSource);
+  return new Date(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+    time?.getHours() ?? 0,
+    time?.getMinutes() ?? 0,
+    time?.getSeconds() ?? 0,
+  ).getTime();
+}
+
 export function normalizeOrder(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value === "string") {
@@ -324,11 +376,20 @@ export function parseEntityFromFrontmatter(
     mtime: file.mtime,
   };
 
+  if (type === "area") {
+    return {
+      ...base,
+      type: "area",
+      description: readNonEmptyString(frontmatter.description) ?? "",
+    };
+  }
+
   if (type === "initiative") {
     return {
       ...base,
       type: "initiative",
       status: normalizeInitiativeStatus(frontmatter.status),
+      areaRef: normalizeEntityRef(frontmatter.area),
       description: readNonEmptyString(frontmatter.description) ?? "",
     };
   }
@@ -352,6 +413,8 @@ export function parseEntityFromFrontmatter(
     labels: normalizeLabels(frontmatter.labels),
     projectRef: normalizeEntityRef(frontmatter.project),
     order: normalizeOrder(frontmatter.order),
+    createdAt: normalizeTimestamp(frontmatter.created) ?? file.ctime ?? null,
+    startedAt: normalizeTimestamp(frontmatter.started),
     completedAt: normalizeTimestamp(frontmatter.completed),
   };
 }

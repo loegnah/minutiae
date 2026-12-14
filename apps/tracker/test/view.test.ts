@@ -1,6 +1,12 @@
 import { describe, expect, it } from "bun:test";
 
-import { PROJECT_STATUSES, type SavedView } from "../src/model";
+import {
+  type BoardViewSource,
+  createDefaultBoardView,
+  createDefaultBoardViews,
+  createMemoryBoardViewSource,
+} from "../src/boardView";
+import { PROJECT_STATUSES, type BoardView } from "../src/model";
 import { type TrackerScope, createEmptyIssueFilters } from "../src/query";
 import { type SidebarSectionId, TrackerSidebar } from "../src/sidebar";
 import {
@@ -350,7 +356,10 @@ class SimpleVaultAdapter implements TrackerVaultAdapter {
   }
 }
 
-function createWorkspaceHarness(extraActions: Partial<TrackerWorkspaceActions> = {}) {
+function createWorkspaceHarness(
+  extraActions: Partial<TrackerWorkspaceActions> = {},
+  viewSource?: BoardViewSource,
+) {
   const doc = new MockDocument();
   const container = doc.createElement("div");
   container.isConnectedRoot = true;
@@ -425,7 +434,7 @@ function createWorkspaceHarness(extraActions: Partial<TrackerWorkspaceActions> =
   const workspace = new TrackerWorkspace({
     container: container as unknown as HTMLElement,
     store,
-    defaultViewMode: "kanban",
+    viewSource,
     getLabelColors: () => ({}),
     onError: (error) => errors.push(error),
     doc: doc as unknown as Document,
@@ -806,7 +815,7 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
     store.refresh();
 
-    const savedViews: SavedView[] = [
+    const savedViews: BoardView[] = [
       {
         id: "VIEW-1",
         name: "High Priority",
@@ -814,12 +823,15 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
         viewMode: "kanban",
         sortField: "manual",
         hiddenStatuses: ["backlog", "canceled"],
+        groupByProject: true,
+        subGroup: "area",
         issueFilters: {
           ...createEmptyIssueFilters(),
           priority: { operator: "is", values: ["high", "urgent"] },
         },
       },
     ];
+    const viewSource = createMemoryBoardViewSource({ views: savedViews });
     let sharedScope: TrackerScope = { kind: "all" };
     const scopeListeners = new Set<() => void>();
     const setSharedScope = (next: TrackerScope) => {
@@ -835,12 +847,11 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     const workspace = new TrackerWorkspace({
       container: mainContainer as unknown as HTMLElement,
       store,
-      defaultViewMode: "kanban",
       getLabelColors: () => ({}),
       getScope: () => sharedScope,
       onScopeChange: setSharedScope,
       subscribeScope,
-      getViews: () => savedViews,
+      viewSource,
       doc: doc as unknown as Document,
       actions: {
         onCreateInitiative() {},
@@ -857,7 +868,7 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
       container: sidebarContainer as unknown as HTMLElement,
       store,
       getScope: () => sharedScope,
-      getViews: () => savedViews,
+      getViews: () => viewSource.getSavedViews(),
       subscribeScope,
       doc: doc as unknown as Document,
       actions: {
@@ -990,7 +1001,6 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     const workspace = new TrackerWorkspace({
       container: container as unknown as HTMLElement,
       store,
-      defaultViewMode: "kanban",
       getLabelColors: () => ({}),
       doc: doc as unknown as Document,
       actions: {
@@ -1119,7 +1129,6 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     const workspace = new TrackerWorkspace({
       container: container as unknown as HTMLElement,
       store,
-      defaultViewMode: "kanban",
       bindDocumentKeydown: false,
       getLabelColors: () => ({}),
       doc: doc as unknown as Document,
@@ -1234,7 +1243,12 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     const workspace = new TrackerWorkspace({
       container: container as unknown as HTMLElement,
       store,
-      defaultViewMode: "list",
+      viewSource: createMemoryBoardViewSource({
+        defaultViews: {
+          ...createDefaultBoardViews(),
+          issues: { ...createDefaultBoardView("issues"), viewMode: "list" },
+        },
+      }),
       getLabelColors: () => ({}),
       getScope: () => sharedScope,
       onScopeChange: setExternalScope,
@@ -1301,7 +1315,6 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     const workspace = new TrackerWorkspace({
       container: container as unknown as HTMLElement,
       store,
-      defaultViewMode: "kanban",
       bindDocumentKeydown: false,
       getLabelColors: () => ({}),
       doc: doc as unknown as Document,
@@ -1485,6 +1498,50 @@ describe("TrackerWorkspace project grouping on the issue Kanban", () => {
     expect(iconOf("ISS-3").textContent).toBe("!");
   });
 
+  it("shows the date for each status right of the priority and moves labels to their own row", async () => {
+    const { container, store, vault } = createWorkspaceHarness();
+    const year = new Date().getFullYear();
+    const setFrontmatter = (path: string, patch: Record<string, unknown>) =>
+      vault.updateFrontmatter(path, (fm) => Object.assign(fm, patch));
+    await setFrontmatter("Tracker/Issues/ISS-1 First.md", { created: `${year}-03-04T10:00:00` });
+    await setFrontmatter("Tracker/Issues/ISS-3 Third.md", {
+      status: "progressing",
+      created: `${year}-03-01T10:00:00`,
+      started: `${year}-05-06T10:00:00`,
+    });
+    await setFrontmatter("Tracker/Issues/ISS-2 Other project.md", {
+      status: "done",
+      started: `${year}-05-06T10:00:00`,
+      completed: `${year}-05-08T10:00:00`,
+    });
+    store.refresh();
+    const cardOf = (id: string) =>
+      container.querySelector(`.minutiae-tracker-card[data-issue-id="${id}"]`)!;
+    const dateOf = (id: string) => cardOf(id).querySelector(".minutiae-tracker-card-date")!;
+
+    const todoFooter = cardOf("ISS-1").querySelector(".minutiae-tracker-card-footer")!;
+    expect(todoFooter.children[1]).toBe(dateOf("ISS-1"));
+    expect(todoFooter.querySelector(".minutiae-tracker-label-pill")).toBeNull();
+    expect(dateOf("ISS-1").dataset.dateKind).toBe("created");
+    expect(dateOf("ISS-1").textContent).toBe("3/4");
+    const todoParts = cardOf("ISS-1").children.map((child) => child.className);
+    expect(todoParts.indexOf("minutiae-tracker-card-labels")).toBe(
+      todoParts.indexOf("minutiae-tracker-card-footer") + 1,
+    );
+    expect(
+      cardOf("ISS-1")
+        .querySelector(".minutiae-tracker-card-labels")!
+        .querySelectorAll(".minutiae-tracker-label-pill"),
+    ).toHaveLength(1);
+
+    expect(dateOf("ISS-3").dataset.dateKind).toBe("started");
+    expect(dateOf("ISS-3").textContent).toBe("5/6");
+    expect(dateOf("ISS-2").dataset.dateKind).toBe("worked");
+    expect(dateOf("ISS-2").textContent).toBe("5/6 ~ 5/8");
+    expect(cardOf("ISS-4").querySelector(".minutiae-tracker-card-date")).toBeNull();
+    expect(cardOf("ISS-4").querySelector(".minutiae-tracker-card-labels")).toBeNull();
+  });
+
   it("leaves order untouched when a lone group card is dropped back into its column, and appends across columns", async () => {
     const { container, store } = createWorkspaceHarness();
     const orderOf = (id: string) => store.getSnapshot().issues.find((i) => i.id === id)!;
@@ -1615,7 +1672,10 @@ describe("TrackerWorkspace folds paused, done, and canceled issues out of regula
 
     const firstCard = doneBody.querySelector(".minutiae-tracker-card")!;
     expect(firstCard.querySelector(".minutiae-tracker-card-project")!.textContent).toBe("Board");
-    expect(firstCard.querySelector(".minutiae-tracker-card-footer")).toBeNull();
+    const doneFooter = firstCard.querySelector(".minutiae-tracker-card-footer")!;
+    expect(doneFooter.children.map((child) => child.className)).toEqual([
+      "minutiae-tracker-card-date",
+    ]);
   });
 
   it("groups Done under completion-day headers, latest day and latest completion first", () => {
@@ -1700,5 +1760,257 @@ describe("TrackerWorkspace folds paused, done, and canceled issues out of regula
     expect(container.querySelector(".minutiae-tracker-display-popover")).toBeNull();
     expect(requests.map((request) => request.status)).toEqual(["canceled"]);
     expect(requests[0].getIssues().map((issue) => issue.id)).toEqual(["ISS-4"]);
+  });
+});
+
+function linkCoreInitiativeToWorkArea(harness: ReturnType<typeof createWorkspaceHarness>): void {
+  harness.vault.seed("Tracker/Areas/AREA-1 Work.md", { type: "area", id: "AREA-1", title: "Work" });
+  harness.vault.seed("Tracker/Initiatives/INI-1 Core.md", {
+    type: "initiative",
+    id: "INI-1",
+    title: "Core",
+    status: "active",
+    area: "AREA-1",
+  });
+  harness.store.refresh();
+}
+
+function issueIdsIn(el: {
+  querySelectorAll(selector: string): { dataset: Record<string, string> }[];
+}) {
+  return el.querySelectorAll(".minutiae-tracker-card").map((card) => card.dataset.issueId);
+}
+
+describe("TrackerWorkspace sub-group lanes", () => {
+  it("splits the Kanban into area lanes under one shared column header row", () => {
+    const harness = createWorkspaceHarness();
+    linkCoreInitiativeToWorkArea(harness);
+    const { container } = harness;
+
+    const lanes = container.querySelectorAll(".minutiae-tracker-lane");
+    expect(lanes.map((lane) => lane.dataset.laneKey)).toEqual(["area:AREA-1", "area:"]);
+    expect(
+      container.querySelectorAll(".minutiae-tracker-lane-title").map((el) => el.textContent),
+    ).toEqual(["Work", "No area"]);
+    expect(
+      container
+        .querySelector(".minutiae-tracker-lane-columns")!
+        .querySelectorAll(".minutiae-tracker-column-header").length,
+    ).toBe(4);
+
+    const workTodo = lanes[0].querySelector('.minutiae-tracker-column-body[data-status="todo"]')!;
+    expect(issueIdsIn(workTodo)).toEqual(["ISS-3", "ISS-1"]);
+    const looseBacklog = lanes[1].querySelector(
+      '.minutiae-tracker-column-body[data-status="backlog"]',
+    )!;
+    expect(issueIdsIn(looseBacklog)).toEqual(["ISS-4"]);
+  });
+
+  it("keeps a dragged card inside its own lane", async () => {
+    const harness = createWorkspaceHarness();
+    linkCoreInitiativeToWorkArea(harness);
+    const { container, store } = harness;
+    const dataTransfer = {
+      effectAllowed: "",
+      dropEffect: "",
+      setData() {},
+      getData: () => "ISS-4",
+    };
+    const laneBody = (laneKey: string, status: string) =>
+      container
+        .querySelector(`.minutiae-tracker-lane[data-lane-key="${laneKey}"]`)!
+        .querySelector(`.minutiae-tracker-column-body[data-status="${status}"]`)!;
+
+    container
+      .querySelector('.minutiae-tracker-card[data-issue-id="ISS-4"]')!
+      .dispatch("dragstart", {
+        dataTransfer,
+      });
+    const otherLane = laneBody("area:AREA-1", "progressing");
+    otherLane.dispatch("dragover", { clientY: 10, dataTransfer });
+    expect(otherLane.classList.contains("is-drag-over")).toBe(false);
+    otherLane.dispatch("drop", { clientY: 10, dataTransfer });
+    await Promise.resolve();
+    expect(store.getSnapshot().issues.find((issue) => issue.id === "ISS-4")!.status).toBe(
+      "backlog",
+    );
+
+    container
+      .querySelector('.minutiae-tracker-card[data-issue-id="ISS-4"]')!
+      .dispatch("dragstart", {
+        dataTransfer,
+      });
+    const ownLane = laneBody("area:", "progressing");
+    ownLane.dispatch("dragover", { clientY: 10, dataTransfer });
+    ownLane.dispatch("drop", { clientY: 10, dataTransfer });
+    await Promise.resolve();
+    expect(store.getSnapshot().issues.find((issue) => issue.id === "ISS-4")!.status).toBe(
+      "progressing",
+    );
+  });
+
+  it("switches the sub-group from Display and stores it on the active viewer", () => {
+    const viewSource = createMemoryBoardViewSource();
+    const harness = createWorkspaceHarness({}, viewSource);
+    linkCoreInitiativeToWorkArea(harness);
+    const { container } = harness;
+    const laneKeys = () =>
+      container.querySelectorAll(".minutiae-tracker-lane").map((lane) => lane.dataset.laneKey);
+
+    container.querySelector('[data-control="display"]')!.dispatch("click");
+    container.querySelector('[data-sub-group="initiative"]')!.dispatch("click");
+    expect(viewSource.getDefaultViews().issues.subGroup).toBe("initiative");
+    expect(laneKeys()).toEqual(["initiative:INI-1", "initiative:"]);
+
+    container.querySelector('[data-sub-group="project"]')!.dispatch("click");
+    expect(laneKeys()).toEqual(["project:PRJ-1", "project:PRJ-2", "project:"]);
+    expect(container.querySelector('[data-action="toggle-group-by-project"]')).toBeNull();
+
+    container.querySelector('[data-sub-group="none"]')!.dispatch("click");
+    expect(laneKeys()).toEqual([]);
+    expect(container.querySelectorAll(".minutiae-tracker-column").length).toBe(4);
+  });
+
+  it("builds lanes only from issues the board renders", () => {
+    const harness = createWorkspaceHarness();
+    linkCoreInitiativeToWorkArea(harness);
+    harness.vault.seed("Tracker/Areas/AREA-2 Health.md", {
+      type: "area",
+      id: "AREA-2",
+      title: "Health",
+    });
+    harness.vault.seed("Tracker/Initiatives/INI-2 Fit.md", {
+      type: "initiative",
+      id: "INI-2",
+      title: "Fit",
+      status: "active",
+      area: "AREA-2",
+    });
+    harness.vault.seed("Tracker/Projects/PRJ-3 Run.md", {
+      type: "project",
+      id: "PRJ-3",
+      title: "Run",
+      initiative: "INI-2",
+      status: "progressing",
+      order: 1000,
+    });
+    harness.vault.seed("Tracker/Issues/ISS-5 Dropped.md", {
+      type: "issue",
+      id: "ISS-5",
+      title: "Dropped",
+      status: "canceled",
+      priority: "none",
+      labels: [],
+      project: "PRJ-3",
+      order: 1000,
+    });
+    harness.store.refresh();
+    harness.workspace.setScope({ kind: "all" });
+
+    expect(
+      harness.container
+        .querySelectorAll(".minutiae-tracker-lane")
+        .map((lane) => lane.dataset.laneKey),
+    ).toEqual(["area:AREA-1", "area:"]);
+  });
+
+  it("shows no lane header when every issue falls into one lane", () => {
+    const { container } = createWorkspaceHarness();
+    expect(container.querySelectorAll(".minutiae-tracker-lane").length).toBe(0);
+  });
+
+  it("nests List status groups inside lanes", () => {
+    const harness = createWorkspaceHarness();
+    linkCoreInitiativeToWorkArea(harness);
+    harness.workspace.setViewMode("list");
+
+    const lanes = harness.container.querySelectorAll(".minutiae-tracker-list-lane");
+    expect(lanes.map((lane) => lane.dataset.laneKey)).toEqual(["area:AREA-1", "area:"]);
+    expect(
+      harness.container
+        .querySelectorAll(".minutiae-tracker-list-row")
+        .map((row) => row.dataset.issueId),
+    ).toEqual(["ISS-1", "ISS-3", "ISS-4", "ISS-2"]);
+  });
+});
+
+describe("TrackerWorkspace default viewer", () => {
+  const projectClause = (id: string) => ({ operator: "is" as const, values: [id] });
+
+  it("keeps a stored project filter when filters change in a scope that hides it", () => {
+    const viewSource = createMemoryBoardViewSource();
+    const defaults = viewSource.getDefaultViews().issues;
+    viewSource.saveView({
+      ...defaults,
+      issueFilters: { ...defaults.issueFilters!, project: projectClause("PRJ-2") },
+    });
+    const { container, workspace } = createWorkspaceHarness({}, viewSource);
+    workspace.setScope({ kind: "inbox" });
+
+    const searchInput = container.querySelector(".minutiae-tracker-search")!;
+    searchInput.value = "Backlog";
+    searchInput.dispatch("input");
+
+    expect(viewSource.getDefaultViews().issues.issueFilters).toMatchObject({
+      search: "Backlog",
+      project: projectClause("PRJ-2"),
+    });
+  });
+
+  it("applies a project filter inside an initiative scope", () => {
+    const viewSource = createMemoryBoardViewSource();
+    const defaults = viewSource.getDefaultViews().issues;
+    viewSource.saveView({
+      ...defaults,
+      issueFilters: { ...defaults.issueFilters!, project: projectClause("PRJ-2") },
+    });
+    const { container, workspace } = createWorkspaceHarness({}, viewSource);
+    workspace.setScope({ kind: "initiative", initiativeId: "INI-1" });
+
+    expect(issueIdsIn(container)).toEqual([]);
+  });
+
+  it("keeps layout and hidden statuses on the shared default view object", () => {
+    const viewSource = createMemoryBoardViewSource();
+    const first = createWorkspaceHarness({}, viewSource);
+    first.workspace.setViewMode("list");
+    first.container.querySelector('[data-control="display"]')!.dispatch("click");
+    first.container.querySelector('[data-toggle-status="backlog"]')!.dispatch("click");
+    first.workspace.destroy();
+
+    expect(viewSource.getDefaultViews().issues).toMatchObject({
+      id: "default-issues",
+      viewMode: "list",
+      hiddenStatuses: ["backlog"],
+    });
+    const second = createWorkspaceHarness({}, viewSource);
+    expect(second.workspace.getViewMode()).toBe("list");
+    second.workspace.setScope({ kind: "project", projectId: "PRJ-1" });
+    expect(second.workspace.getViewMode()).toBe("list");
+  });
+});
+
+describe("TrackerWorkspace initiatives overview", () => {
+  it("groups initiative cards into area sections and creates initiatives inside an area", () => {
+    const created: (string | null | undefined)[] = [];
+    const harness = createWorkspaceHarness({
+      onCreateInitiative: (defaults) => created.push(defaults?.areaId),
+    });
+    linkCoreInitiativeToWorkArea(harness);
+    harness.vault.seed("Tracker/Areas/AREA-2 Health.md", {
+      type: "area",
+      id: "AREA-2",
+      title: "Health",
+    });
+    harness.store.refresh();
+    harness.workspace.setScope({ kind: "initiatives" });
+
+    const sections = harness.container.querySelectorAll(".minutiae-tracker-area-section");
+    expect(sections.map((section) => section.dataset.areaId)).toEqual(["AREA-1", "AREA-2"]);
+    expect(sections[0].querySelectorAll(".minutiae-tracker-overview-card").length).toBe(1);
+    expect(sections[1].querySelector(".minutiae-tracker-area-empty")).not.toBeNull();
+
+    sections[1].querySelector('[data-action="create-initiative-in-area"]')!.dispatch("click");
+    expect(created).toEqual(["AREA-2"]);
   });
 });

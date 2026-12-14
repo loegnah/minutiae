@@ -10,7 +10,8 @@ export interface AutoSaveControllerOptions<T> {
   delayMs?: number;
   isEqual: (a: T, b: T) => boolean;
   validate?: (value: T) => string | null;
-  save: (value: T) => Promise<void>;
+  /** May resolve the value as stored, when the store fills in fields the draft left out. */
+  save: (value: T) => Promise<T | void>;
   onStatusChange?: (status: AutoSaveStatus) => void;
   onError?: (error: unknown) => void;
   scheduleTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
@@ -23,7 +24,7 @@ export class AutoSaveController<T> {
   private readonly delayMs: number;
   private readonly isEqual: (a: T, b: T) => boolean;
   private readonly validate?: (value: T) => string | null;
-  private readonly save: (value: T) => Promise<void>;
+  private readonly save: (value: T) => Promise<T | void>;
   private readonly onStatusChange?: (status: AutoSaveStatus) => void;
   private readonly onError?: (error: unknown) => void;
   private readonly scheduleTimer: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
@@ -174,8 +175,9 @@ export class AutoSaveController<T> {
         }
 
         this.setStatus({ kind: "saving" });
+        let stored: T | void;
         try {
-          await this.save(candidate);
+          stored = await this.save(candidate);
         } catch (error) {
           if (this.canceled) return;
           const message = error instanceof Error ? error.message : "Failed to save.";
@@ -186,7 +188,9 @@ export class AutoSaveController<T> {
           return;
         }
 
-        this.lastSaved = candidate;
+        const savedValue = stored ?? candidate;
+        if (this.latest === candidate) this.latest = savedValue;
+        this.lastSaved = savedValue;
         if (this.canceled) return;
 
         if (this.isEqual(this.latest, this.lastSaved)) {

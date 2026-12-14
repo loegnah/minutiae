@@ -3,12 +3,12 @@ import {
   PROJECT_STATUS_META,
   type Project,
   type ProjectStatus,
-  type SavedView,
+  type BoardView,
   type StatusTone,
 } from "./model";
 import {
   type TrackerScope,
-  evaluateSavedViewCount,
+  evaluateBoardViewCount,
   getInitiativeStats,
   getIssuesInScope,
   getProjectStats,
@@ -24,7 +24,7 @@ export interface TrackerSidebarActions {
   onCreateInitiative(): void;
   onCreateProject(defaults: { initiativeId?: string | null; status?: ProjectStatus }): void;
   onCreateIssue(defaults: { projectId?: string | null }): void;
-  onContextMenuView?(view: SavedView, event: MouseEvent): void;
+  onContextMenuView?(view: BoardView, event: MouseEvent): void;
   onContextMenuInitiative?(initiative: Initiative, event: MouseEvent): void;
   onContextMenuProject?(project: Project, event: MouseEvent): void;
 }
@@ -33,7 +33,7 @@ export interface TrackerSidebarOptions {
   container: HTMLElement;
   store: TrackerStore;
   getScope: () => TrackerScope;
-  getViews: () => readonly SavedView[];
+  getViews: () => readonly BoardView[];
   subscribeScope?: (listener: () => void) => () => void;
   actions: TrackerSidebarActions;
   renderIcon?: (el: HTMLElement, icon: string) => void;
@@ -66,7 +66,7 @@ export class TrackerSidebar {
   private readonly container: HTMLElement;
   private readonly store: TrackerStore;
   private readonly getScope: () => TrackerScope;
-  private readonly getViews: () => readonly SavedView[];
+  private readonly getViews: () => readonly BoardView[];
   private readonly subscribeScope?: (listener: () => void) => () => void;
   private readonly actions: TrackerSidebarActions;
   private readonly renderIcon?: (el: HTMLElement, icon: string) => void;
@@ -171,7 +171,7 @@ export class TrackerSidebar {
       items: this.getViews().map((view) => ({
         icon: "list-filter",
         label: view.name,
-        count: evaluateSavedViewCount(snapshot, view),
+        count: evaluateBoardViewCount(snapshot, view),
         active: scope.kind === "view" && scope.viewId === view.id,
         dataset: { viewId: view.id },
         onSelect: () => this.actions.onSelectScope({ kind: "view", viewId: view.id }),

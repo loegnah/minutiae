@@ -6,6 +6,7 @@ export type GlobalCommandId =
   | "create-issue"
   | "create-project"
   | "create-initiative"
+  | "create-area"
   | "create-view"
   | "open-all-issues"
   | "open-inbox"
@@ -48,6 +49,11 @@ export const TRACKER_GLOBAL_COMMANDS: readonly GlobalCommandSpec[] = [
     description: "Create a new initiative from anywhere",
     hotkeys: [{ modifiers: ["Ctrl", "Shift"], key: "N" }],
     displayKeys: "Ctrl+Shift+N",
+  },
+  {
+    id: "create-area",
+    name: "Create tracker area",
+    description: "Create a new area that groups initiatives",
   },
   {
     id: "create-view",
@@ -294,8 +300,12 @@ export type SelectedTrackerItem =
   | { kind: "project"; id: string }
   | { kind: "initiative"; id: string };
 
+type SelectionColumns = readonly (readonly SelectedTrackerItem[])[];
+
 export type SelectionLayout =
-  | { kind: "columns"; columns: readonly (readonly SelectedTrackerItem[])[] }
+  | { kind: "columns"; columns: SelectionColumns }
+  /** Kanban lanes: left/right stays in a lane, up/down walks a status column across lanes. */
+  | { kind: "lanes"; lanes: readonly SelectionColumns[] }
   | { kind: "list"; items: readonly SelectedTrackerItem[] }
   | { kind: "grid"; items: readonly SelectedTrackerItem[] };
 
@@ -312,6 +322,9 @@ export function isSameSelectedItem(
 
 export function isItemInLayout(layout: SelectionLayout, item: SelectedTrackerItem | null): boolean {
   if (!item) return false;
+  if (layout.kind === "lanes") {
+    return layout.lanes.some((lane) => isItemInLayout({ kind: "columns", columns: lane }, item));
+  }
   if (layout.kind === "columns") {
     return layout.columns.some((col) => col.some((entry) => isSameSelectedItem(entry, item)));
   }
@@ -323,6 +336,19 @@ export function moveSelection(
   current: SelectedTrackerItem | null,
   direction: NavigationDirection,
 ): SelectedTrackerItem | null {
+  if (layout.kind === "lanes") {
+    const lane = current
+      ? layout.lanes.find((columns) => isItemInLayout({ kind: "columns", columns }, current))
+      : undefined;
+    if (lane && (direction === "left" || direction === "right")) {
+      return moveSelection({ kind: "columns", columns: lane }, current, direction);
+    }
+    const columnCount = Math.max(0, ...layout.lanes.map((columns) => columns.length));
+    const statusColumns = Array.from({ length: columnCount }, (_, index) =>
+      layout.lanes.flatMap((columns) => columns[index] ?? []),
+    );
+    return moveSelection({ kind: "columns", columns: statusColumns }, current, direction);
+  }
   if (layout.kind === "columns") {
     const nonEmptyColumns = layout.columns.filter((col) => col.length > 0);
     if (nonEmptyColumns.length === 0) return null;

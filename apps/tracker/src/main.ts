@@ -1,14 +1,15 @@
-import { loadSettings } from "@minutiae/shared";
 import { Plugin, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
 
+import { type BoardViewSource, parseBoardViewState, replaceBoardView } from "./boardView";
 import {
+  AreaModal,
   CustomViewModal,
   InitiativeModal,
   IssueModal,
   ProjectModal,
   ShortcutHelpModal,
 } from "./modal";
-import { type IssueStatus, type ProjectStatus, type SavedView, nextEntityId } from "./model";
+import { type BoardView, nextEntityId } from "./model";
 import { type TrackerScope, cloneIssueFilters, cloneProjectFilters } from "./query";
 import { DEFAULT_SETTINGS, TrackerSettingTab, type TrackerSettings } from "./settings";
 import { type GlobalCommandId, TRACKER_GLOBAL_COMMANDS } from "./shortcuts";
@@ -68,6 +69,9 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       },
       "create-initiative": () => {
         new InitiativeModal(this.app, this.store).open();
+      },
+      "create-area": () => {
+        new AreaModal(this.app, this.store).open();
       },
       "open-all-issues": () => void this.openScope({ kind: "all" }),
       "open-inbox": () => void this.openScope({ kind: "inbox" }),
@@ -140,43 +144,19 @@ export default class MinutiaeTrackerPlugin extends Plugin {
     };
   }
 
-  getViews(): readonly SavedView[] {
+  getViews(): readonly BoardView[] {
     return this.settings.views;
   }
 
-  getHiddenIssueStatuses(): readonly IssueStatus[] {
-    return this.settings.hiddenIssueStatuses;
-  }
+  readonly viewSource: BoardViewSource = {
+    getDefaultViews: () => this.settings.defaultViews,
+    getSavedViews: () => this.settings.views,
+    saveView: (view) => void this.saveViewInPlace(view),
+  };
 
-  getHiddenProjectStatuses(): readonly ProjectStatus[] {
-    return this.settings.hiddenProjectStatuses;
-  }
-
-  getGroupIssuesByProject(): boolean {
-    return this.settings.groupIssuesByProject;
-  }
-
-  async setGroupIssuesByProject(enabled: boolean): Promise<void> {
-    this.settings.groupIssuesByProject = enabled;
-    await this.saveSettings();
-    this.refreshOpenViews();
-  }
-
-  async setHiddenIssueStatuses(statuses: IssueStatus[]): Promise<void> {
-    this.settings.hiddenIssueStatuses = [...statuses];
-    await this.saveSettings();
-    this.refreshOpenViews();
-  }
-
-  async setHiddenProjectStatuses(statuses: ProjectStatus[]): Promise<void> {
-    this.settings.hiddenProjectStatuses = [...statuses];
-    await this.saveSettings();
-    this.refreshOpenViews();
-  }
-
-  async saveCustomView(viewInput: Omit<SavedView, "id">, existingId?: string): Promise<SavedView> {
+  async saveCustomView(viewInput: Omit<BoardView, "id">, existingId?: string): Promise<BoardView> {
     if (existingId) {
-      const updated: SavedView = { ...viewInput, id: existingId };
+      const updated: BoardView = { ...viewInput, id: existingId };
       this.settings.views = this.settings.views.map((view) =>
         view.id === existingId ? updated : view,
       );
@@ -189,7 +169,7 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       "VIEW",
       this.settings.views.map((view) => view.id),
     );
-    const created: SavedView = { ...viewInput, id };
+    const created: BoardView = { ...viewInput, id };
     this.settings.views = [...this.settings.views, created];
     await this.saveSettings();
     this.refreshOpenViews();
@@ -197,10 +177,9 @@ export default class MinutiaeTrackerPlugin extends Plugin {
     return created;
   }
 
-  async updateCustomViewInPlace(updated: SavedView): Promise<void> {
-    this.settings.views = this.settings.views.map((view) =>
-      view.id === updated.id ? updated : view,
-    );
+  /** The calling workspace re-renders itself; only the sidebar counts need a refresh. */
+  async saveViewInPlace(updated: BoardView): Promise<void> {
+    Object.assign(this.settings, replaceBoardView(this.settings, updated));
     await this.saveSettings();
     for (const leaf of this.app.workspace.getLeavesOfType(TRACKER_SIDEBAR_VIEW_TYPE)) {
       if (leaf.view instanceof TrackerSidebarView) {
@@ -209,14 +188,12 @@ export default class MinutiaeTrackerPlugin extends Plugin {
     }
   }
 
-  async duplicateCustomView(viewId: string): Promise<SavedView | null> {
+  async duplicateCustomView(viewId: string): Promise<BoardView | null> {
     const source = this.settings.views.find((view) => view.id === viewId);
     if (!source) return null;
     return this.saveCustomView({
+      ...source,
       name: `${source.name} (copy)`,
-      target: source.target,
-      viewMode: source.viewMode,
-      sortField: source.sortField,
       hiddenStatuses: [...source.hiddenStatuses],
       issueFilters: source.issueFilters ? cloneIssueFilters(source.issueFilters) : undefined,
       projectFilters: source.projectFilters
@@ -241,8 +218,8 @@ export default class MinutiaeTrackerPlugin extends Plugin {
   }
 
   openCustomViewModal(options?: {
-    existing?: SavedView | null;
-    draft?: Partial<Omit<SavedView, "id">>;
+    existing?: BoardView | null;
+    draft?: Partial<Omit<BoardView, "id">>;
   }): void {
     new CustomViewModal(this.app, this.store, {
       existing: options?.existing ?? null,
@@ -275,25 +252,16 @@ export default class MinutiaeTrackerPlugin extends Plugin {
   }
 
   async loadSettings(): Promise<void> {
-    const loaded = await loadSettings(this, DEFAULT_SETTINGS);
+    const raw = ((await this.loadData()) ?? {}) as Record<string, unknown>;
     this.settings = {
-      ...DEFAULT_SETTINGS,
-      ...loaded,
+      rootFolder: typeof raw.rootFolder === "string" ? raw.rootFolder : DEFAULT_SETTINGS.rootFolder,
+      issuePrefix:
+        typeof raw.issuePrefix === "string" ? raw.issuePrefix : DEFAULT_SETTINGS.issuePrefix,
       labelColors:
-        loaded.labelColors && typeof loaded.labelColors === "object"
-          ? { ...loaded.labelColors }
+        raw.labelColors && typeof raw.labelColors === "object"
+          ? { ...(raw.labelColors as Record<string, string>) }
           : {},
-      hiddenIssueStatuses: Array.isArray(loaded.hiddenIssueStatuses)
-        ? [...loaded.hiddenIssueStatuses]
-        : [],
-      hiddenProjectStatuses: Array.isArray(loaded.hiddenProjectStatuses)
-        ? [...loaded.hiddenProjectStatuses]
-        : [],
-      groupIssuesByProject:
-        typeof loaded.groupIssuesByProject === "boolean"
-          ? loaded.groupIssuesByProject
-          : DEFAULT_SETTINGS.groupIssuesByProject,
-      views: Array.isArray(loaded.views) ? loaded.views : [],
+      ...parseBoardViewState(raw),
     };
   }
 

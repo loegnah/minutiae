@@ -2,6 +2,7 @@ import { App, Modal, Notice, setIcon } from "obsidian";
 
 import { AutoSaveController, type AutoSaveStatus } from "./autosave";
 import {
+  type Area,
   type FilterClause,
   type FilterOperator,
   INITIATIVE_STATUSES,
@@ -21,11 +22,13 @@ import {
   type Project,
   type ProjectFilterState,
   type ProjectStatus,
-  type SavedView,
-  type SavedViewTarget,
+  type BoardView,
+  type BoardViewTarget,
   type ViewMode,
+  formatDateInputValue,
   getLabelColor,
   normalizeLabels,
+  parseDateInputValue,
 } from "./model";
 import {
   cloneIssueFilters,
@@ -33,6 +36,7 @@ import {
   collectAllLabels,
   createEmptyIssueFilters,
   createEmptyProjectFilters,
+  resolveAreaForInitiative,
   resolveInitiativeForProject,
   resolveProjectForIssue,
 } from "./query";
@@ -43,7 +47,7 @@ import {
   isDeleteIssueShortcut,
   resolveWorkspaceShortcut,
 } from "./shortcuts";
-import type { TrackerStore } from "./store";
+import type { TrackerStore, UpdateIssuePatch } from "./store";
 import type { IssueArchiveRequest } from "./workspace";
 
 function createField(container: HTMLElement, labelText: string): HTMLElement {
@@ -126,14 +130,115 @@ function addTwoStepDeleteButton(
   return deleteBtn;
 }
 
+export class AreaModal extends Modal {
+  constructor(
+    app: App,
+    private readonly store: TrackerStore,
+    private readonly existing: Area | null = null,
+  ) {
+    super(app);
+  }
+
+  onOpen(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.addClass("minutiae-tracker-modal");
+
+    contentEl.createEl("h2", {
+      text: this.existing ? `Edit Area (${this.existing.id})` : "New Area",
+    });
+
+    const titleField = createField(contentEl, "Title");
+    const titleInput = titleField.createEl("input", {
+      type: "text",
+      cls: "minutiae-tracker-input",
+      placeholder: "Area title (for example Work, Health)",
+      value: this.existing?.title ?? "",
+    });
+
+    const descField = createField(contentEl, "Summary");
+    const descInput = descField.createEl("textarea", {
+      cls: "minutiae-tracker-textarea",
+      placeholder: "What this area of responsibility covers",
+    });
+    descInput.rows = 2;
+    descInput.value = this.existing?.description ?? "";
+
+    let bodyInput: HTMLTextAreaElement | null = null;
+    if (!this.existing) {
+      const bodyField = createField(contentEl, "Note body (optional)");
+      bodyInput = bodyField.createEl("textarea", {
+        cls: "minutiae-tracker-textarea",
+        placeholder: "Markdown details written to the note body",
+      });
+      bodyInput.rows = 4;
+    }
+
+    const submit = async () => {
+      const title = titleInput.value.trim();
+      if (!title) {
+        new Notice("Title is required.");
+        titleInput.focus();
+        return;
+      }
+      const description = descInput.value.trim();
+      try {
+        if (this.existing) {
+          await this.store.updateArea(this.existing.id, { title, description });
+        } else {
+          await this.store.createArea({ title, description, body: bodyInput?.value ?? "" });
+        }
+        this.close();
+      } catch (error) {
+        new Notice(error instanceof Error ? error.message : "Failed to save area.");
+      }
+    };
+
+    const actions = contentEl.createDiv({ cls: "minutiae-tracker-modal-actions" });
+    if (this.existing) {
+      const existing = this.existing;
+      const left = actions.createDiv({ cls: "minutiae-tracker-modal-actions-left" });
+      addOpenNoteButton(left, this.store, existing.filePath, () => this.close());
+      addTwoStepDeleteButton(left, async () => {
+        await this.store.deleteEntity("area", existing.id);
+        this.close();
+      });
+    }
+
+    const right = actions.createDiv({ cls: "minutiae-tracker-modal-actions-right" });
+    const cancelBtn = right.createEl("button", { text: "Cancel" });
+    cancelBtn.addEventListener("click", () => this.close());
+    const saveBtn = right.createEl("button", {
+      text: this.existing ? "Save" : "Create",
+      cls: "mod-cta",
+    });
+    const runSubmit = createSingleFlightSubmit(saveBtn, submit);
+    saveBtn.addEventListener("click", runSubmit);
+
+    bindSubmitShortcut(contentEl, titleInput, runSubmit);
+    titleInput.focus();
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
 export class InitiativeModal extends Modal {
   private readonly existing: Initiative | null;
   private readonly store: TrackerStore;
+  private readonly defaultAreaId: string | null;
 
-  constructor(app: App, store: TrackerStore, existing: Initiative | null = null) {
+  constructor(
+    app: App,
+    store: TrackerStore,
+    existing: Initiative | null = null,
+    defaultAreaId: string | null = null,
+  ) {
     super(app);
     this.store = store;
     this.existing = existing;
+    this.defaultAreaId = defaultAreaId;
   }
 
   onOpen(): void {
@@ -163,6 +268,30 @@ export class InitiativeModal extends Modal {
       if (status === (this.existing?.status ?? "active")) option.selected = true;
     }
 
+    const snapshot = this.store.getSnapshot();
+    const resolvedArea = this.existing
+      ? resolveAreaForInitiative(this.existing, snapshot.areas)
+      : null;
+    const unresolvedAreaRef =
+      this.existing && !resolvedArea && this.existing.areaRef ? this.existing.areaRef : null;
+    const currentAreaId = this.existing
+      ? (resolvedArea?.id ?? unresolvedAreaRef ?? "")
+      : (this.defaultAreaId ?? "");
+    const areaField = createField(contentEl, "Area");
+    const areaSelect = areaField.createEl("select", { cls: "minutiae-tracker-select" });
+    areaSelect.createEl("option", { value: "", text: "No area" });
+    if (unresolvedAreaRef) {
+      const preserved = areaSelect.createEl("option", {
+        value: unresolvedAreaRef,
+        text: `${unresolvedAreaRef} (unlinked)`,
+      });
+      preserved.selected = true;
+    }
+    for (const area of snapshot.areas) {
+      const option = areaSelect.createEl("option", { value: area.id, text: area.title });
+      if (area.id === currentAreaId) option.selected = true;
+    }
+
     const descField = createField(contentEl, "Summary");
     const descInput = descField.createEl("textarea", {
       cls: "minutiae-tracker-textarea",
@@ -189,14 +318,21 @@ export class InitiativeModal extends Modal {
         return;
       }
       const status = statusSelect.value as InitiativeStatus;
+      const areaId = areaSelect.value || null;
       const description = descInput.value.trim();
       try {
         if (this.existing) {
-          await this.store.updateInitiative(this.existing.id, { title, status, description });
+          await this.store.updateInitiative(this.existing.id, {
+            title,
+            status,
+            areaId,
+            description,
+          });
         } else {
           await this.store.createInitiative({
             title,
             status,
+            areaId,
             description,
             body: bodyInput?.value ?? "",
           });
@@ -404,12 +540,32 @@ export interface IssueModalOptions {
   labelColors?: Record<string, string>;
 }
 
+const ISSUE_DATE_FIELDS = {
+  created: { label: "Created", key: "createdAt" },
+  started: { label: "Started", key: "startedAt" },
+  completed: { label: "Completed", key: "completedAt" },
+} as const satisfies Record<string, { label: string; key: keyof Issue & keyof UpdateIssuePatch }>;
+type IssueDateField = keyof typeof ISSUE_DATE_FIELDS;
+const ISSUE_DATE_FIELD_NAMES = Object.keys(ISSUE_DATE_FIELDS) as IssueDateField[];
+
+/** `<input type="date">` values, so an untouched field compares equal to the stored date. */
+type IssueDateInputs = Record<IssueDateField, string>;
+
+function issueDateInputs(issue: Issue): IssueDateInputs {
+  return {
+    created: formatDateInputValue(issue.createdAt),
+    started: formatDateInputValue(issue.startedAt),
+    completed: formatDateInputValue(issue.completedAt),
+  };
+}
+
 interface IssueEditDraft {
   title: string;
   status: IssueStatus;
   priority: IssuePriority;
   labels: string[];
   projectId: string | null;
+  dates: IssueDateInputs;
 }
 
 function isSameIssueDraft(a: IssueEditDraft, b: IssueEditDraft): boolean {
@@ -418,7 +574,8 @@ function isSameIssueDraft(a: IssueEditDraft, b: IssueEditDraft): boolean {
     a.status !== b.status ||
     a.priority !== b.priority ||
     a.projectId !== b.projectId ||
-    a.labels.length !== b.labels.length
+    a.labels.length !== b.labels.length ||
+    ISSUE_DATE_FIELD_NAMES.some((field) => a.dates[field] !== b.dates[field])
   ) {
     return false;
   }
@@ -626,6 +783,25 @@ export class IssueModal extends Modal {
       let armed = false;
       let lastSavedTitle = existing.title;
       let disarmTimer: ReturnType<typeof setTimeout> | null = null;
+      let stored = existing;
+
+      const datesRow = contentEl.createDiv({ cls: "minutiae-tracker-field-row" });
+      const dateInputs = {} as Record<IssueDateField, HTMLInputElement>;
+      const initialDates = issueDateInputs(existing);
+      for (const field of ISSUE_DATE_FIELD_NAMES) {
+        dateInputs[field] = createField(datesRow, ISSUE_DATE_FIELDS[field].label).createEl(
+          "input",
+          {
+            type: "date",
+            cls: "minutiae-tracker-input",
+            value: initialDates[field],
+          },
+        );
+      }
+      const syncCompletedEnabled = () => {
+        dateInputs.completed.disabled = statusSelect.value !== "done";
+      };
+      syncCompletedEnabled();
 
       const readDraft = (includePendingLabelInput: boolean): IssueEditDraft => {
         const rawPending = includePendingLabelInput ? labelInput.value.trim() : "";
@@ -638,6 +814,11 @@ export class IssueModal extends Modal {
           priority: prioritySelect.value as IssuePriority,
           labels,
           projectId: projectSelect.value || null,
+          dates: {
+            created: dateInputs.created.value,
+            started: dateInputs.started.value,
+            completed: dateInputs.completed.value,
+          },
         };
       };
 
@@ -652,17 +833,36 @@ export class IssueModal extends Modal {
         isEqual: isSameIssueDraft,
         validate: (draft) => (draft.title.length === 0 ? "Title required" : null),
         save: async (draft) => {
-          const updated = await this.store.updateIssue(existing.id, {
+          const patch: UpdateIssuePatch = {
             title: draft.title,
             status: draft.status,
             priority: draft.priority,
             labels: draft.labels,
             projectId: draft.projectId,
-          });
+          };
+          const storedDates = issueDateInputs(stored);
+          for (const field of ISSUE_DATE_FIELD_NAMES) {
+            if (draft.dates[field] === storedDates[field]) continue;
+            const key = ISSUE_DATE_FIELDS[field].key;
+            patch[key] = parseDateInputValue(draft.dates[field], stored[key]);
+          }
+          const updated = await this.store.updateIssue(existing.id, patch);
           if (!updated) {
             throw new Error("Issue no longer exists.");
           }
           lastSavedTitle = updated.title;
+          stored = updated;
+
+          // A status change can set or clear dates; show them unless the user edited the field meanwhile.
+          const updatedDates = issueDateInputs(updated);
+          for (const field of ISSUE_DATE_FIELD_NAMES) {
+            if (dateInputs[field].value === draft.dates[field]) {
+              dateInputs[field].value = updatedDates[field];
+            }
+          }
+          syncCompletedEnabled();
+          autoSaver.notifyChange(readDraft(false));
+          return { ...draft, dates: updatedDates };
         },
         onStatusChange: (status) => {
           if (closed) return;
@@ -678,9 +878,15 @@ export class IssueModal extends Modal {
       };
 
       titleInput.addEventListener("input", onDraftMutated);
-      statusSelect.addEventListener("change", onDraftMutated);
+      statusSelect.addEventListener("change", () => {
+        syncCompletedEnabled();
+        onDraftMutated();
+      });
       prioritySelect.addEventListener("change", onDraftMutated);
       projectSelect.addEventListener("change", onDraftMutated);
+      for (const field of ISSUE_DATE_FIELD_NAMES) {
+        dateInputs[field].addEventListener("change", onDraftMutated);
+      }
 
       const actions = contentEl.createDiv({
         cls: "minutiae-tracker-modal-actions is-autosave",
@@ -880,9 +1086,9 @@ export class IssueModal extends Modal {
 }
 
 export interface CustomViewModalOptions {
-  existing?: SavedView | null;
-  draft?: Partial<Omit<SavedView, "id">>;
-  onSave: (view: Omit<SavedView, "id">, existingId?: string) => Promise<void>;
+  existing?: BoardView | null;
+  draft?: Partial<Omit<BoardView, "id">>;
+  onSave: (view: Omit<BoardView, "id">, existingId?: string) => Promise<void>;
   onDelete?: (viewId: string) => Promise<void>;
 }
 
@@ -905,9 +1111,11 @@ export class CustomViewModal extends Modal {
     const draft = this.options.draft;
     const snapshot = this.store.getSnapshot();
 
-    let target: SavedViewTarget = existing?.target ?? draft?.target ?? "issues";
+    let target: BoardViewTarget = existing?.target ?? draft?.target ?? "issues";
     let viewMode: ViewMode = existing?.viewMode ?? draft?.viewMode ?? "kanban";
     const sortField = existing?.sortField ?? draft?.sortField ?? "manual";
+    const groupByProject = existing?.groupByProject ?? draft?.groupByProject ?? true;
+    const subGroup = existing?.subGroup ?? draft?.subGroup ?? "area";
     let hiddenSet = new Set<string>(existing?.hiddenStatuses ?? draft?.hiddenStatuses ?? []);
     const issueFilters: IssueFilterState = cloneIssueFilters(
       existing?.issueFilters ?? draft?.issueFilters ?? createEmptyIssueFilters(),
@@ -1058,6 +1266,10 @@ export class CustomViewModal extends Modal {
         { value: "unassigned", label: "No initiative" },
         ...snapshot.initiatives.map((i) => ({ value: i.id, label: i.title })),
       ];
+      const areaOptions = [
+        { value: "unassigned", label: "No area" },
+        ...snapshot.areas.map((a) => ({ value: a.id, label: a.title })),
+      ];
 
       if (target === "issues") {
         renderClauseEditor(
@@ -1108,6 +1320,15 @@ export class CustomViewModal extends Modal {
             issueFilters.initiative = c;
           },
         );
+        renderClauseEditor(
+          dynamicArea,
+          "Area filter",
+          areaOptions,
+          () => issueFilters.area,
+          (c) => {
+            issueFilters.area = c;
+          },
+        );
       } else {
         renderClauseEditor(
           dynamicArea,
@@ -1127,11 +1348,20 @@ export class CustomViewModal extends Modal {
             projectFilters.initiative = c;
           },
         );
+        renderClauseEditor(
+          dynamicArea,
+          "Area filter",
+          areaOptions,
+          () => projectFilters.area,
+          (c) => {
+            projectFilters.area = c;
+          },
+        );
       }
     };
 
     targetSelect.addEventListener("change", () => {
-      target = targetSelect.value as SavedViewTarget;
+      target = targetSelect.value as BoardViewTarget;
       hiddenSet = new Set();
       renderDynamicSection();
     });
@@ -1156,6 +1386,8 @@ export class CustomViewModal extends Modal {
             viewMode,
             sortField,
             hiddenStatuses,
+            groupByProject,
+            subGroup,
             issueFilters: target === "issues" ? cloneIssueFilters(issueFilters) : undefined,
             projectFilters: target === "projects" ? cloneProjectFilters(projectFilters) : undefined,
           },

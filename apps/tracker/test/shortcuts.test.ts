@@ -207,6 +207,23 @@ describe("moveSelection", () => {
     expect(isItemInLayout(layout, issue("ISS-99"))).toBe(false);
   });
 
+  it("keeps left and right inside a Kanban lane and walks a status column across lanes", () => {
+    const layout: SelectionLayout = {
+      kind: "lanes",
+      lanes: [
+        [[issue("ISS-1")], [issue("ISS-2")]],
+        [[issue("ISS-3")], []],
+      ],
+    };
+
+    expect(moveSelection(layout, null, "down")).toEqual(issue("ISS-1"));
+    expect(moveSelection(layout, issue("ISS-3"), "right")).toEqual(issue("ISS-3"));
+    expect(moveSelection(layout, issue("ISS-1"), "right")).toEqual(issue("ISS-2"));
+    expect(moveSelection(layout, issue("ISS-1"), "down")).toEqual(issue("ISS-3"));
+    expect(moveSelection(layout, issue("ISS-3"), "up")).toEqual(issue("ISS-1"));
+    expect(isItemInLayout(layout, issue("ISS-3"))).toBe(true);
+  });
+
   it("navigates list and grid layouts cleanly", () => {
     const listLayout: SelectionLayout = {
       kind: "list",

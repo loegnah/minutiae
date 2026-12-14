@@ -201,6 +201,81 @@ describe("TrackerStore completion time", () => {
     );
   });
 
+  it("records `created` once and `started` on the first move into progressing or done", async () => {
+    const vault = new MemoryVaultAdapter();
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+    const fmOf = (filePath: string) => vault.files.get(filePath)!.frontmatter;
+    const issueOf = (id: string) => store.getSnapshot().issues.find((i) => i.id === id)!;
+
+    const issue = await store.createIssue({ title: "Work", status: "todo" });
+    const created = fmOf(issue.filePath).created as string;
+    expect(created).toMatch(STORED_TIME);
+    expect(issueOf(issue.id).createdAt).toBe(Date.parse(created));
+    expect(fmOf(issue.filePath).started).toBeUndefined();
+
+    await store.updateIssue(issue.id, { status: "backlog" });
+    expect(fmOf(issue.filePath).started).toBeUndefined();
+
+    await store.moveIssue(issue.id, "progressing");
+    const started = fmOf(issue.filePath).started as string;
+    expect(started).toMatch(STORED_TIME);
+    expect(issueOf(issue.id).startedAt).toBe(Date.parse(started));
+
+    vault.files.get(issue.filePath)!.frontmatter.started = "2026-01-02T03:04:05";
+    store.refresh();
+    await store.moveIssue(issue.id, "todo");
+    await store.updateIssue(issue.id, { status: "done" });
+    expect(fmOf(issue.filePath).started).toBe("2026-01-02T03:04:05");
+    expect(fmOf(issue.filePath).created).toBe(created);
+    expect(store.refresh().issues.find((i) => i.id === issue.id)!.startedAt).toBe(
+      Date.parse("2026-01-02T03:04:05"),
+    );
+
+    vault.seedFile("Tracker/Issues/ISS-9 Legacy.md", {
+      type: "issue",
+      id: "ISS-9",
+      title: "Legacy",
+      status: "progressing",
+    });
+    store.refresh();
+    await store.updateIssue("ISS-9", { title: "Legacy renamed" });
+    await store.moveIssue("ISS-9", "progressing", 0);
+    expect(vault.files.get("Tracker/Issues/ISS-9 Legacy.md")!.frontmatter.started).toBeUndefined();
+
+    const bornDone = await store.createIssue({ title: "Born done", status: "done" });
+    expect(fmOf(bornDone.filePath).started).toMatch(STORED_TIME);
+  });
+
+  it("applies explicit dates over the automatic ones and ignores completion unless done", async () => {
+    const vault = new MemoryVaultAdapter();
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+    const fmOf = (filePath: string) => vault.files.get(filePath)!.frontmatter;
+    const at = (text: string) => Date.parse(text);
+
+    const issue = await store.createIssue({ title: "Work", status: "todo" });
+    await store.updateIssue(issue.id, {
+      createdAt: at("2026-03-01T09:00:00"),
+      completedAt: at("2026-03-09T09:00:00"),
+    });
+    expect(fmOf(issue.filePath).created).toBe("2026-03-01T09:00:00");
+    expect(fmOf(issue.filePath).completed).toBeUndefined();
+
+    const done = await store.updateIssue(issue.id, {
+      status: "done",
+      startedAt: at("2026-03-02T09:00:00"),
+      completedAt: at("2026-03-05T09:00:00"),
+    });
+    expect(fmOf(issue.filePath).started).toBe("2026-03-02T09:00:00");
+    expect(fmOf(issue.filePath).completed).toBe("2026-03-05T09:00:00");
+    expect(done!.completedAt).toBe(at("2026-03-05T09:00:00"));
+
+    await store.updateIssue(issue.id, { startedAt: null });
+    expect(fmOf(issue.filePath).started).toBeUndefined();
+    expect(fmOf(issue.filePath).completed).toBe("2026-03-05T09:00:00");
+  });
+
   it("moves into done without renumbering other done notes", async () => {
     const vault = new MemoryVaultAdapter();
     vault.seedFile("Tracker/Issues/ISS-1 Manual.md", {
@@ -448,5 +523,40 @@ describe("TrackerStore CRUD and Kanban moves", () => {
     releaseDelete();
     expect(await first).toBe(true);
     expect(store.getSnapshot().issues).toHaveLength(0);
+  });
+});
+
+describe("TrackerStore areas", () => {
+  it("creates an area note, links an initiative to it, and unlinks it when the area is deleted", async () => {
+    const vault = new MemoryVaultAdapter();
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+    const fmOf = (filePath: string) => vault.files.get(filePath)!.frontmatter;
+
+    const area = await store.createArea({ title: "Work", description: "Day job" });
+    expect(area.id).toBe("AREA-1");
+    expect(area.filePath).toBe("Tracker/Areas/AREA-1 Work.md");
+    expect(fmOf(area.filePath)).toMatchObject({ type: "area", id: "AREA-1", title: "Work" });
+
+    const initiative = await store.createInitiative({ title: "Ship v2", areaId: area.id });
+    expect(fmOf(initiative.filePath).area).toBe("AREA-1");
+    expect(store.refresh().initiatives[0].areaRef).toBe("AREA-1");
+
+    await vault.updateFrontmatter(initiative.filePath, (fm) => {
+      fm.area = "[[AREA-1]]";
+    });
+    store.refresh();
+    await store.updateInitiative(initiative.id, { status: "planned" });
+    expect(fmOf(initiative.filePath).area).toBe("[[AREA-1]]");
+
+    await store.updateInitiative(initiative.id, { areaId: null });
+    expect(fmOf(initiative.filePath).area).toBeUndefined();
+    await store.updateInitiative(initiative.id, { areaId: area.id });
+
+    expect(await store.deleteEntity("area", area.id)).toBe(true);
+    expect(vault.files.has(area.filePath)).toBe(false);
+    expect(fmOf(initiative.filePath).area).toBeUndefined();
+    expect(store.getSnapshot().initiatives[0].areaRef).toBeNull();
+    expect(store.getSnapshot().areas).toEqual([]);
   });
 });

@@ -1,6 +1,7 @@
 import type { App, TFile } from "obsidian";
 
 import {
+  type Area,
   type EntityType,
   type Initiative,
   type InitiativeStatus,
@@ -27,9 +28,15 @@ import {
   compareOrderedManual,
   computeKanbanDrop,
   computeOrderedDrop,
+  resolveAreaForInitiative,
   resolveInitiativeForProject,
   resolveProjectForIssue,
 } from "./query";
+
+/** Second precision matches the stored text, so a refresh yields the same value. */
+function toStoredPrecision(epochMs: number): number {
+  return Math.floor(epochMs / 1000) * 1000;
+}
 
 function completedAtAfterStatus(
   previous: Pick<Issue, "status" | "completedAt"> | null,
@@ -38,20 +45,37 @@ function completedAtAfterStatus(
 ): number | null {
   if (nextStatus !== "done") return null;
   if (previous?.status === "done") return previous.completedAt;
-  // Second precision matches the stored text, so a refresh yields the same value.
-  return Math.floor(now / 1000) * 1000;
+  return toStoredPrecision(now);
 }
 
-/** Only status transitions touch `completed`, so a hand-written value survives other edits. */
-function writeCompletedField(fm: Record<string, unknown>, completedAt: number | null): void {
-  if (completedAt !== null) fm.completed = formatTimestamp(completedAt);
-  else delete fm.completed;
+const WORK_STARTED_STATUSES: ReadonlySet<IssueStatus> = new Set(["progressing", "done"]);
+
+function startedAtAfterStatus(
+  previousStartedAt: number | null,
+  nextStatus: IssueStatus,
+  now: number,
+): number | null {
+  if (previousStartedAt !== null || !WORK_STARTED_STATUSES.has(nextStatus)) {
+    return previousStartedAt;
+  }
+  return toStoredPrecision(now);
+}
+
+/** Callers write a field only when it changes, so a hand-written value survives other edits. */
+function writeTimestampField(
+  fm: Record<string, unknown>,
+  key: "created" | "started" | "completed",
+  epochMs: number | null,
+): void {
+  if (epochMs !== null) fm[key] = formatTimestamp(epochMs);
+  else delete fm[key];
 }
 
 export interface VaultFileEntry {
   path: string;
   basename: string;
   mtime: number;
+  ctime?: number;
   frontmatter: Record<string, unknown> | null;
 }
 
@@ -70,9 +94,21 @@ export interface TrackerStoreConfig {
   issuePrefix: string;
 }
 
+export interface CreateAreaInput {
+  title: string;
+  description?: string;
+  body?: string;
+}
+
+export interface UpdateAreaPatch {
+  title?: string;
+  description?: string;
+}
+
 export interface CreateInitiativeInput {
   title: string;
   status?: InitiativeStatus;
+  areaId?: string | null;
   description?: string;
   body?: string;
 }
@@ -80,6 +116,7 @@ export interface CreateInitiativeInput {
 export interface UpdateInitiativePatch {
   title?: string;
   status?: InitiativeStatus;
+  areaId?: string | null;
   description?: string;
 }
 
@@ -115,6 +152,11 @@ export interface UpdateIssuePatch {
   labels?: string[];
   projectId?: string | null;
   order?: number;
+  /** Explicit dates override the automatic ones; null removes the field. */
+  createdAt?: number | null;
+  startedAt?: number | null;
+  /** Ignored unless the issue ends up done. */
+  completedAt?: number | null;
 }
 
 export interface MoveIssuePlacement {
@@ -130,6 +172,7 @@ export interface MoveProjectPlacement {
 }
 
 const FOLDER_BY_TYPE: Record<EntityType, string> = {
+  area: "Areas",
   initiative: "Initiatives",
   project: "Projects",
   issue: "Issues",
@@ -224,6 +267,7 @@ export function createObsidianVaultAdapter(app: App): TrackerVaultAdapter {
         path: normalizeVaultPath(file.path),
         basename: file.basename,
         mtime: file.stat.mtime,
+        ctime: file.stat.ctime,
         frontmatter:
           (app.metadataCache.getFileCache(file)?.frontmatter as
             | Record<string, unknown>
@@ -255,6 +299,7 @@ export function createObsidianVaultAdapter(app: App): TrackerVaultAdapter {
         path: normalizeVaultPath(created.path),
         basename: created.basename,
         mtime: created.stat.mtime,
+        ctime: created.stat.ctime,
         frontmatter: null,
       };
     },
@@ -283,7 +328,7 @@ export function createObsidianVaultAdapter(app: App): TrackerVaultAdapter {
 }
 
 export class TrackerStore {
-  private snapshot: TrackerSnapshot = { initiatives: [], projects: [], issues: [] };
+  private snapshot: TrackerSnapshot = { areas: [], initiatives: [], projects: [], issues: [] };
   private readonly listeners = new Set<(snapshot: TrackerSnapshot) => void>();
   private readonly pendingDeletes = new Set<string>();
   private config: TrackerStoreConfig;
@@ -322,6 +367,7 @@ export class TrackerStore {
   }
 
   refresh(): TrackerSnapshot {
+    const areas: Area[] = [];
     const initiatives: Initiative[] = [];
     const projects: Project[] = [];
     const issues: Issue[] = [];
@@ -330,16 +376,18 @@ export class TrackerStore {
       if (!isFileInRootFolder(file.path, this.config.rootFolder)) continue;
       const entity = parseEntityFromFrontmatter(file, file.frontmatter);
       if (!entity) continue;
-      if (entity.type === "initiative") initiatives.push(entity);
+      if (entity.type === "area") areas.push(entity);
+      else if (entity.type === "initiative") initiatives.push(entity);
       else if (entity.type === "project") projects.push(entity);
       else issues.push(entity);
     }
 
+    areas.sort(compareById);
     initiatives.sort(compareById);
     projects.sort(compareById);
     issues.sort(compareIssuesManual);
 
-    this.snapshot = { initiatives, projects, issues };
+    this.snapshot = { areas, initiatives, projects, issues };
     this.emit();
     return this.snapshot;
   }
@@ -378,6 +426,75 @@ export class TrackerStore {
     return maxOrder + ORDER_STEP;
   }
 
+  async createArea(input: CreateAreaInput): Promise<Area> {
+    const title = input.title.trim();
+    if (!title) throw new Error("Area title cannot be empty.");
+
+    const id = nextEntityId(
+      "AREA",
+      this.snapshot.areas.map((item) => item.id),
+    );
+    const description = input.description?.trim() ?? "";
+
+    const folder = this.getFolderForType("area");
+    await this.adapter.ensureFolder(folder);
+    const filePath = this.allocateUniquePath(folder, buildEntityFileName(id, title));
+
+    const frontmatter: Record<string, unknown> = { type: "area", id, title };
+    if (description) frontmatter.description = description;
+
+    const created = await this.adapter.createFile(
+      filePath,
+      serializeFrontmatterNote(frontmatter, input.body),
+    );
+    const area: Area = {
+      type: "area",
+      id,
+      title,
+      description,
+      filePath: created.path,
+      basename: created.basename,
+      mtime: created.mtime,
+    };
+    this.snapshot = {
+      ...this.snapshot,
+      areas: [...this.snapshot.areas, area].sort(compareById),
+    };
+    this.emit();
+    return area;
+  }
+
+  async updateArea(id: string, patch: UpdateAreaPatch): Promise<Area | null> {
+    const existing = this.snapshot.areas.find((item) => item.id === id);
+    if (!existing) return null;
+
+    const nextTitle =
+      patch.title !== undefined ? patch.title.trim() || existing.title : existing.title;
+    const nextDescription =
+      patch.description !== undefined ? patch.description.trim() : existing.description;
+
+    await this.adapter.updateFrontmatter(existing.filePath, (fm) => {
+      fm.type = "area";
+      fm.id = existing.id;
+      fm.title = nextTitle;
+      if (nextDescription) fm.description = nextDescription;
+      else delete fm.description;
+    });
+
+    const updated: Area = {
+      ...existing,
+      title: nextTitle,
+      description: nextDescription,
+      mtime: Date.now(),
+    };
+    this.snapshot = {
+      ...this.snapshot,
+      areas: this.snapshot.areas.map((item) => (item.id === id ? updated : item)).sort(compareById),
+    };
+    this.emit();
+    return updated;
+  }
+
   async createInitiative(input: CreateInitiativeInput): Promise<Initiative> {
     const title = input.title.trim();
     if (!title) throw new Error("Initiative title cannot be empty.");
@@ -387,6 +504,7 @@ export class TrackerStore {
       this.snapshot.initiatives.map((item) => item.id),
     );
     const status = normalizeInitiativeStatus(input.status ?? "active");
+    const areaRef = input.areaId?.trim() || null;
     const description = input.description?.trim() ?? "";
 
     const folder = this.getFolderForType("initiative");
@@ -399,6 +517,7 @@ export class TrackerStore {
       title,
       status,
     };
+    if (areaRef) frontmatter.area = areaRef;
     if (description) frontmatter.description = description;
 
     const created = await this.adapter.createFile(
@@ -410,6 +529,7 @@ export class TrackerStore {
       id,
       title,
       status,
+      areaRef,
       description,
       filePath: created.path,
       basename: created.basename,
@@ -431,6 +551,8 @@ export class TrackerStore {
       patch.title !== undefined ? patch.title.trim() || existing.title : existing.title;
     const nextStatus =
       patch.status !== undefined ? normalizeInitiativeStatus(patch.status) : existing.status;
+    const nextAreaRef =
+      patch.areaId !== undefined ? patch.areaId?.trim() || null : existing.areaRef;
     const nextDescription =
       patch.description !== undefined ? patch.description.trim() : existing.description;
 
@@ -439,6 +561,11 @@ export class TrackerStore {
       fm.id = existing.id;
       fm.title = nextTitle;
       fm.status = nextStatus;
+      // Untouched links keep their raw form ([[wikilink]]), since areaRef is normalized.
+      if (patch.areaId !== undefined) {
+        if (nextAreaRef) fm.area = nextAreaRef;
+        else delete fm.area;
+      }
       if (nextDescription) fm.description = nextDescription;
       else delete fm.description;
     });
@@ -447,6 +574,7 @@ export class TrackerStore {
       ...existing,
       title: nextTitle,
       status: nextStatus,
+      areaRef: nextAreaRef,
       description: nextDescription,
       mtime: Date.now(),
     };
@@ -650,7 +778,10 @@ export class TrackerStore {
     const labels = normalizeLabels(input.labels ?? []);
     const projectRef = input.projectId?.trim() || null;
     const order = this.nextTailOrderForStatus(this.snapshot.issues, status);
-    const completedAt = completedAtAfterStatus(null, status, Date.now());
+    const now = Date.now();
+    const createdAt = toStoredPrecision(now);
+    const startedAt = startedAtAfterStatus(null, status, now);
+    const completedAt = completedAtAfterStatus(null, status, now);
 
     const folder = this.getFolderForType("issue");
     await this.adapter.ensureFolder(folder);
@@ -666,7 +797,9 @@ export class TrackerStore {
       order,
     };
     if (projectRef) frontmatter.project = projectRef;
-    if (completedAt !== null) writeCompletedField(frontmatter, completedAt);
+    writeTimestampField(frontmatter, "created", createdAt);
+    if (startedAt !== null) writeTimestampField(frontmatter, "started", startedAt);
+    if (completedAt !== null) writeTimestampField(frontmatter, "completed", completedAt);
 
     const created = await this.adapter.createFile(
       filePath,
@@ -681,6 +814,8 @@ export class TrackerStore {
       labels,
       projectRef,
       order,
+      createdAt,
+      startedAt,
       completedAt,
       filePath: created.path,
       basename: created.basename,
@@ -714,16 +849,31 @@ export class TrackerStore {
           ? this.nextTailOrderForStatus(this.snapshot.issues, nextStatus)
           : existing.order;
     const statusChanged = nextStatus !== existing.status;
-    const nextCompletedAt = statusChanged
-      ? completedAtAfterStatus(existing, nextStatus, Date.now())
-      : existing.completedAt;
+    const now = Date.now();
+    const nextCreatedAt = patch.createdAt !== undefined ? patch.createdAt : existing.createdAt;
+    const nextStartedAt =
+      patch.startedAt !== undefined
+        ? patch.startedAt
+        : statusChanged
+          ? startedAtAfterStatus(existing.startedAt, nextStatus, now)
+          : existing.startedAt;
+    const explicitCompleted = patch.completedAt !== undefined && nextStatus === "done";
+    const nextCompletedAt = explicitCompleted
+      ? (patch.completedAt ?? null)
+      : statusChanged
+        ? completedAtAfterStatus(existing, nextStatus, now)
+        : existing.completedAt;
 
     await this.adapter.updateFrontmatter(existing.filePath, (fm) => {
       fm.type = "issue";
       fm.id = existing.id;
       fm.title = nextTitle;
       fm.status = nextStatus;
-      if (statusChanged) writeCompletedField(fm, nextCompletedAt);
+      if (patch.createdAt !== undefined) writeTimestampField(fm, "created", nextCreatedAt);
+      if (nextStartedAt !== existing.startedAt) writeTimestampField(fm, "started", nextStartedAt);
+      if (statusChanged || explicitCompleted) {
+        writeTimestampField(fm, "completed", nextCompletedAt);
+      }
       fm.priority = nextPriority;
       fm.labels = nextLabels;
       if (nextProjectRef) fm.project = nextProjectRef;
@@ -739,8 +889,10 @@ export class TrackerStore {
       labels: nextLabels,
       projectRef: nextProjectRef,
       order: nextOrder,
+      createdAt: nextCreatedAt,
+      startedAt: nextStartedAt,
       completedAt: nextCompletedAt,
-      mtime: Date.now(),
+      mtime: now,
     };
     this.snapshot = {
       ...this.snapshot,
@@ -789,6 +941,9 @@ export class TrackerStore {
     const orderById = new Map(orderUpdates.map((update) => [update.issueId, update.order]));
 
     const statusChanged = existing.status !== status;
+    const startedAt = statusChanged
+      ? startedAtAfterStatus(existing.startedAt, status, Date.now())
+      : existing.startedAt;
     const completedAt = statusChanged
       ? completedAtAfterStatus(existing, status, Date.now())
       : existing.completedAt;
@@ -803,7 +958,8 @@ export class TrackerStore {
           fm.id = target.id;
           if (target.id === issueId) {
             fm.status = status;
-            if (statusChanged) writeCompletedField(fm, completedAt);
+            if (startedAt !== existing.startedAt) writeTimestampField(fm, "started", startedAt);
+            if (statusChanged) writeTimestampField(fm, "completed", completedAt);
           }
           fm.order = update.order;
         });
@@ -821,6 +977,7 @@ export class TrackerStore {
         movedIssue = {
           ...item,
           status,
+          startedAt,
           completedAt,
           order: newOrder ?? item.order,
           mtime: now,
@@ -844,6 +1001,29 @@ export class TrackerStore {
     if (this.pendingDeletes.has(deleteKey)) return false;
     this.pendingDeletes.add(deleteKey);
     try {
+      if (type === "area") {
+        const target = this.snapshot.areas.find((item) => item.id === id);
+        if (!target) return false;
+        const linkedInitiatives = this.snapshot.initiatives.filter(
+          (initiative) => resolveAreaForInitiative(initiative, this.snapshot.areas) === target,
+        );
+        await this.adapter.deleteFile(target.filePath);
+        await this.clearFrontmatterLink(linkedInitiatives, "area");
+        const unlinkedIds = new Set(linkedInitiatives.map((initiative) => initiative.id));
+        const now = Date.now();
+        this.snapshot = {
+          ...this.snapshot,
+          areas: this.snapshot.areas.filter((item) => item.id !== id),
+          initiatives: this.snapshot.initiatives.map((initiative) =>
+            unlinkedIds.has(initiative.id)
+              ? { ...initiative, areaRef: null, mtime: now }
+              : initiative,
+          ),
+        };
+        this.emit();
+        return true;
+      }
+
       if (type === "initiative") {
         const target = this.snapshot.initiatives.find((item) => item.id === id);
         if (!target) return false;
@@ -902,7 +1082,7 @@ export class TrackerStore {
 
   private async clearFrontmatterLink(
     entities: readonly { filePath: string }[],
-    key: "project" | "initiative",
+    key: "project" | "initiative" | "area",
   ): Promise<void> {
     const failedPaths: string[] = [];
     for (const entity of entities) {

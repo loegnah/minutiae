@@ -5,6 +5,7 @@ import {
   ISSUE_STATUSES,
   PROJECT_STATUSES,
   buildEntityFileName,
+  formatDateInputValue,
   getLabelColor,
   nextEntityId,
   normalizeEntityRef,
@@ -12,9 +13,24 @@ import {
   normalizeIssueStatus,
   normalizeLabels,
   normalizeProjectStatus,
+  parseDateInputValue,
   parseEntityFromFrontmatter,
   sanitizeFileName,
 } from "../src/model";
+
+describe("date input helpers", () => {
+  it("round-trips a local day and keeps the time of day of the previous value", () => {
+    const previous = new Date(2026, 4, 6, 14, 30, 15).getTime();
+    expect(formatDateInputValue(previous)).toBe("2026-05-06");
+    expect(formatDateInputValue(null)).toBe("");
+
+    expect(parseDateInputValue("2026-05-09", previous)).toBe(
+      new Date(2026, 4, 9, 14, 30, 15).getTime(),
+    );
+    expect(parseDateInputValue("2026-05-09", null)).toBe(new Date(2026, 4, 9).getTime());
+    expect(parseDateInputValue("", previous)).toBeNull();
+  });
+});
 
 describe("domain constants", () => {
   it("defines the exact six issue statuses in workflow order", () => {

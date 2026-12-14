@@ -1,4 +1,5 @@
 import {
+  type Area,
   type FilterClause,
   ISSUE_PRIORITY_META,
   ISSUE_STATUSES,
@@ -7,11 +8,12 @@ import {
   type IssueFilterState,
   type IssueSortField,
   type IssueStatus,
+  type IssueSubGroup,
   PROJECT_STATUSES,
   type Project,
   type ProjectFilterState,
   type ProjectStatus,
-  type SavedView,
+  type BoardView,
   type TrackerSnapshot,
 } from "./model";
 
@@ -34,6 +36,7 @@ export function createEmptyIssueFilters(): IssueFilterState {
     labels: null,
     project: null,
     initiative: null,
+    area: null,
   };
 }
 
@@ -42,28 +45,28 @@ export function createEmptyProjectFilters(): ProjectFilterState {
     search: "",
     status: null,
     initiative: null,
+    area: null,
   };
+}
+
+function cloneClause<T extends string>(clause: FilterClause<T> | null | undefined) {
+  return clause ? { operator: clause.operator, values: [...clause.values] } : null;
+}
+
+function hasClauseValues(clause: FilterClause<string> | null): boolean {
+  return clause !== null && clause.values.length > 0;
 }
 
 export function cloneIssueFilters(filters?: IssueFilterState): IssueFilterState {
   if (!filters) return createEmptyIssueFilters();
   return {
     search: filters.search ?? "",
-    status: filters.status
-      ? { operator: filters.status.operator, values: [...filters.status.values] }
-      : null,
-    priority: filters.priority
-      ? { operator: filters.priority.operator, values: [...filters.priority.values] }
-      : null,
-    labels: filters.labels
-      ? { operator: filters.labels.operator, values: [...filters.labels.values] }
-      : null,
-    project: filters.project
-      ? { operator: filters.project.operator, values: [...filters.project.values] }
-      : null,
-    initiative: filters.initiative
-      ? { operator: filters.initiative.operator, values: [...filters.initiative.values] }
-      : null,
+    status: cloneClause(filters.status),
+    priority: cloneClause(filters.priority),
+    labels: cloneClause(filters.labels),
+    project: cloneClause(filters.project),
+    initiative: cloneClause(filters.initiative),
+    area: cloneClause(filters.area),
   };
 }
 
@@ -71,32 +74,77 @@ export function cloneProjectFilters(filters?: ProjectFilterState): ProjectFilter
   if (!filters) return createEmptyProjectFilters();
   return {
     search: filters.search ?? "",
-    status: filters.status
-      ? { operator: filters.status.operator, values: [...filters.status.values] }
-      : null,
-    initiative: filters.initiative
-      ? { operator: filters.initiative.operator, values: [...filters.initiative.values] }
-      : null,
+    status: cloneClause(filters.status),
+    initiative: cloneClause(filters.initiative),
+    area: cloneClause(filters.area),
   };
 }
 
 export function hasActiveIssueFilters(filters: IssueFilterState): boolean {
   return (
     filters.search.trim().length > 0 ||
-    (filters.status !== null && filters.status.values.length > 0) ||
-    (filters.priority !== null && filters.priority.values.length > 0) ||
-    (filters.labels !== null && filters.labels.values.length > 0) ||
-    (filters.project !== null && filters.project.values.length > 0) ||
-    (filters.initiative !== null && filters.initiative.values.length > 0)
+    hasClauseValues(filters.status) ||
+    hasClauseValues(filters.priority) ||
+    hasClauseValues(filters.labels) ||
+    hasClauseValues(filters.project) ||
+    hasClauseValues(filters.initiative) ||
+    hasClauseValues(filters.area)
   );
 }
 
 export function hasActiveProjectFilters(filters: ProjectFilterState): boolean {
   return (
     filters.search.trim().length > 0 ||
-    (filters.status !== null && filters.status.values.length > 0) ||
-    (filters.initiative !== null && filters.initiative.values.length > 0)
+    hasClauseValues(filters.status) ||
+    hasClauseValues(filters.initiative) ||
+    hasClauseValues(filters.area)
   );
+}
+
+function keepKnownValues<T extends string>(
+  clause: FilterClause<T> | null,
+  isKnown: (value: T) => boolean,
+): FilterClause<T> | null {
+  if (!clause) return null;
+  const kept = clause.values.filter(isKnown);
+  return kept.length > 0 ? { operator: clause.operator, values: kept } : null;
+}
+
+/** Drops clause values naming labels or entities that no longer exist. */
+export function pruneIssueFilters(
+  filters: IssueFilterState,
+  snapshot: TrackerSnapshot,
+): IssueFilterState {
+  const labels = new Set(collectAllLabels(snapshot.issues).map((label) => label.toLowerCase()));
+  const projectIds = new Set(snapshot.projects.map((project) => project.id));
+  const initiativeIds = new Set(snapshot.initiatives.map((initiative) => initiative.id));
+  const areaIds = new Set(snapshot.areas.map((area) => area.id));
+  return {
+    ...filters,
+    area: keepKnownValues(filters.area, (id) => id === "unassigned" || areaIds.has(id)),
+    labels: keepKnownValues(filters.labels, (label) => labels.has(label.toLowerCase())),
+    project: keepKnownValues(filters.project, (id) => id === "unassigned" || projectIds.has(id)),
+    initiative: keepKnownValues(
+      filters.initiative,
+      (id) => id === "unassigned" || initiativeIds.has(id),
+    ),
+  };
+}
+
+export function pruneProjectFilters(
+  filters: ProjectFilterState,
+  snapshot: TrackerSnapshot,
+): ProjectFilterState {
+  const initiativeIds = new Set(snapshot.initiatives.map((initiative) => initiative.id));
+  const areaIds = new Set(snapshot.areas.map((area) => area.id));
+  return {
+    ...filters,
+    area: keepKnownValues(filters.area, (id) => id === "unassigned" || areaIds.has(id)),
+    initiative: keepKnownValues(
+      filters.initiative,
+      (id) => id === "unassigned" || initiativeIds.has(id),
+    ),
+  };
 }
 
 function matchesSingleValueClause<T extends string>(
@@ -178,6 +226,36 @@ export function resolveInitiativeForProject(
   );
 }
 
+export function resolveAreaForInitiative(
+  initiative: Initiative,
+  areas: readonly Area[],
+): Area | null {
+  if (!initiative.areaRef) return null;
+  return areas.find((area) => matchesEntityRef(area, initiative.areaRef!)) ?? null;
+}
+
+export type HierarchySnapshot = Pick<TrackerSnapshot, "areas" | "initiatives" | "projects">;
+
+export interface IssueAncestry {
+  project: Project | null;
+  initiative: Initiative | null;
+  area: Area | null;
+}
+
+/** Each link is optional, so any level may be null while the ones above it are null too. */
+export function resolveIssueAncestry(issue: Issue, snapshot: HierarchySnapshot): IssueAncestry {
+  const project = resolveProjectForIssue(issue, snapshot.projects);
+  const initiative = project ? resolveInitiativeForProject(project, snapshot.initiatives) : null;
+  const area = initiative ? resolveAreaForInitiative(initiative, snapshot.areas) : null;
+  return { project, initiative, area };
+}
+
+export function getInitiativesForArea(snapshot: TrackerSnapshot, areaId: string): Initiative[] {
+  return snapshot.initiatives.filter(
+    (initiative) => resolveAreaForInitiative(initiative, snapshot.areas)?.id === areaId,
+  );
+}
+
 export function resolveProjectForIssue(issue: Issue, projects: readonly Project[]): Project | null {
   if (!issue.projectRef) return null;
   return projects.find((project) => matchesEntityRef(project, issue.projectRef!)) ?? null;
@@ -227,9 +305,8 @@ export function getIssuesInScope(snapshot: TrackerSnapshot, scope: TrackerScope)
 
 export function filterIssues(
   issues: readonly Issue[],
-  projects: readonly Project[],
+  snapshot: HierarchySnapshot,
   filters: IssueFilterState,
-  initiatives: readonly Initiative[] = [],
 ): Issue[] {
   const search = filters.search.trim().toLowerCase();
 
@@ -238,34 +315,25 @@ export function filterIssues(
     if (!matchesSingleValueClause(issue.priority, filters.priority)) return false;
     if (!matchesMultiValueClause(issue.labels, filters.labels)) return false;
 
-    const resolvedProject = resolveProjectForIssue(issue, projects);
-    if (filters.project && filters.project.values.length > 0) {
-      const actualProjectKey = resolvedProject ? resolvedProject.id : "unassigned";
-      if (!matchesSingleValueClause(actualProjectKey, filters.project)) return false;
+    const { project, initiative, area } = resolveIssueAncestry(issue, snapshot);
+    if (!matchesSingleValueClause(project?.id ?? "unassigned", filters.project)) return false;
+    if (!matchesSingleValueClause(initiative?.id ?? "unassigned", filters.initiative)) {
+      return false;
     }
-
-    if (filters.initiative && filters.initiative.values.length > 0) {
-      const resolvedInitiative = resolvedProject
-        ? resolveInitiativeForProject(resolvedProject, initiatives)
-        : null;
-      const actualInitKey = resolvedInitiative ? resolvedInitiative.id : "unassigned";
-      if (!matchesSingleValueClause(actualInitKey, filters.initiative)) return false;
-    }
+    if (!matchesSingleValueClause(area?.id ?? "unassigned", filters.area)) return false;
 
     if (search) {
-      const resolvedInitiative = resolvedProject
-        ? resolveInitiativeForProject(resolvedProject, initiatives)
-        : null;
       const haystack = [
         issue.id,
         issue.title,
         issue.status,
         issue.priority,
         ...issue.labels,
-        resolvedProject?.id ?? "",
-        resolvedProject?.title ?? "",
-        resolvedInitiative?.id ?? "",
-        resolvedInitiative?.title ?? "",
+        project?.id ?? "",
+        project?.title ?? "",
+        initiative?.id ?? "",
+        initiative?.title ?? "",
+        area?.title ?? "",
       ]
         .join(" ")
         .toLowerCase();
@@ -278,7 +346,7 @@ export function filterIssues(
 
 export function filterProjects(
   projects: readonly Project[],
-  initiatives: readonly Initiative[],
+  snapshot: HierarchySnapshot,
   filters: ProjectFilterState,
 ): Project[] {
   const search = filters.search.trim().toLowerCase();
@@ -286,11 +354,10 @@ export function filterProjects(
   return projects.filter((project) => {
     if (!matchesSingleValueClause(project.status, filters.status)) return false;
 
-    const parent = resolveInitiativeForProject(project, initiatives);
-    if (filters.initiative && filters.initiative.values.length > 0) {
-      const actualInitKey = parent ? parent.id : "unassigned";
-      if (!matchesSingleValueClause(actualInitKey, filters.initiative)) return false;
-    }
+    const parent = resolveInitiativeForProject(project, snapshot.initiatives);
+    const area = parent ? resolveAreaForInitiative(parent, snapshot.areas) : null;
+    if (!matchesSingleValueClause(parent?.id ?? "unassigned", filters.initiative)) return false;
+    if (!matchesSingleValueClause(area?.id ?? "unassigned", filters.area)) return false;
 
     if (search) {
       const haystack = [
@@ -300,6 +367,7 @@ export function filterProjects(
         project.description,
         parent?.id ?? "",
         parent?.title ?? "",
+        area?.title ?? "",
       ]
         .join(" ")
         .toLowerCase();
@@ -320,21 +388,20 @@ export function getVisibleProjectStatuses(hiddenStatuses: readonly string[]): Pr
   return PROJECT_STATUSES.filter((status) => !hidden.has(status));
 }
 
-export function evaluateSavedViewCount(snapshot: TrackerSnapshot, view: SavedView): number {
+export function evaluateBoardViewCount(snapshot: TrackerSnapshot, view: BoardView): number {
   const hidden = new Set(view.hiddenStatuses);
   if (view.target === "projects") {
     const filtered = filterProjects(
       snapshot.projects,
-      snapshot.initiatives,
+      snapshot,
       view.projectFilters ?? createEmptyProjectFilters(),
     );
     return filtered.filter((project) => !hidden.has(project.status)).length;
   }
   const filtered = filterIssues(
     snapshot.issues,
-    snapshot.projects,
+    snapshot,
     view.issueFilters ?? createEmptyIssueFilters(),
-    snapshot.initiatives,
   );
   return filtered.filter((issue) => !hidden.has(issue.status)).length;
 }
@@ -406,6 +473,25 @@ export function completionTimeOf(issue: Issue): number {
   return issue.completedAt ?? issue.mtime;
 }
 
+/** The one date an issue card shows, picked by how far the issue has moved through the workflow. */
+export type IssueCardDate =
+  | { kind: "created"; at: number }
+  | { kind: "started"; at: number }
+  | { kind: "worked"; startedAt: number | null; completedAt: number };
+
+const STARTED_DATE_STATUSES: ReadonlySet<IssueStatus> = new Set(["progressing", "paused"]);
+
+/** Notes without `started` show their creation date instead. */
+export function resolveIssueCardDate(issue: Issue): IssueCardDate | null {
+  if (issue.status === "done") {
+    return { kind: "worked", startedAt: issue.startedAt, completedAt: completionTimeOf(issue) };
+  }
+  if (STARTED_DATE_STATUSES.has(issue.status) && issue.startedAt !== null) {
+    return { kind: "started", at: issue.startedAt };
+  }
+  return issue.createdAt === null ? null : { kind: "created", at: issue.createdAt };
+}
+
 /** Most recently completed first. */
 export function sortIssuesByCompletion(issues: readonly Issue[]): Issue[] {
   return [...issues].sort(
@@ -468,6 +554,72 @@ export function groupIssuesByProject(
   );
   if (unassigned.length > 0) groups.push({ project: null, issues: unassigned });
   return groups;
+}
+
+export type LaneSubGroup = Exclude<IssueSubGroup, "none">;
+
+export type IssueLane =
+  | { kind: "area"; key: string; entity: Area | null; issues: Issue[] }
+  | { kind: "initiative"; key: string; entity: Initiative | null; issues: Issue[] }
+  | { kind: "project"; key: string; entity: Project | null; issues: Issue[] };
+
+export const ISSUE_LANE_FALLBACK_TITLES: Record<LaneSubGroup, string> = {
+  area: "No area",
+  initiative: "No initiative",
+  project: "No project",
+};
+
+export function issueLaneTitle(lane: IssueLane): string {
+  return lane.entity?.title ?? ISSUE_LANE_FALLBACK_TITLES[lane.kind];
+}
+
+/** Keeps each issue's input order; lanes run by title with the unassigned lane last. */
+export function groupIssuesIntoLanes(
+  issues: readonly Issue[],
+  snapshot: HierarchySnapshot,
+  subGroup: LaneSubGroup,
+): IssueLane[] {
+  const lanes = new Map<string, IssueLane>();
+  for (const issue of issues) {
+    const entity = resolveIssueAncestry(issue, snapshot)[subGroup];
+    const key = `${subGroup}:${entity?.id ?? ""}`;
+    const lane = lanes.get(key);
+    if (lane) lane.issues.push(issue);
+    else lanes.set(key, { kind: subGroup, key, entity, issues: [issue] } as IssueLane);
+  }
+  return [...lanes.values()].sort((a, b) => {
+    if (!a.entity || !b.entity) return a.entity ? -1 : b.entity ? 1 : 0;
+    return (
+      a.entity.title.localeCompare(b.entity.title, undefined, {
+        numeric: true,
+        sensitivity: "base",
+      }) || a.entity.id.localeCompare(b.entity.id, undefined, { numeric: true })
+    );
+  });
+}
+
+export interface AreaInitiativeGroup {
+  area: Area | null;
+  initiatives: Initiative[];
+}
+
+/** One group per area in snapshot order, including empty ones; unassigned initiatives come last. */
+export function groupInitiativesByArea(
+  initiatives: readonly Initiative[],
+  areas: readonly Area[],
+): AreaInitiativeGroup[] {
+  const groups = new Map<string, AreaInitiativeGroup>(
+    areas.map((area) => [area.id, { area, initiatives: [] }]),
+  );
+  const unassigned: Initiative[] = [];
+  for (const initiative of initiatives) {
+    const area = resolveAreaForInitiative(initiative, areas);
+    if (area) groups.get(area.id)!.initiatives.push(initiative);
+    else unassigned.push(initiative);
+  }
+  const result = [...groups.values()];
+  if (unassigned.length > 0) result.push({ area: null, initiatives: unassigned });
+  return result;
 }
 
 export function groupProjectsByStatus(

@@ -1,35 +1,23 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
 
+import { type DefaultBoardViews, createDefaultBoardViews } from "./boardView";
 import type MinutiaeTrackerPlugin from "./main";
-import {
-  type IssueStatus,
-  type ProjectStatus,
-  type SavedView,
-  VIEW_MODES,
-  type ViewMode,
-  normalizePrefix,
-} from "./model";
+import { type BoardView, normalizePrefix } from "./model";
 import { normalizeVaultPath } from "./store";
 
 export interface TrackerSettings {
   rootFolder: string;
   issuePrefix: string;
-  defaultViewMode: ViewMode;
   labelColors: Record<string, string>;
-  hiddenIssueStatuses: IssueStatus[];
-  hiddenProjectStatuses: ProjectStatus[];
-  groupIssuesByProject: boolean;
-  views: SavedView[];
+  defaultViews: DefaultBoardViews;
+  views: BoardView[];
 }
 
 export const DEFAULT_SETTINGS: TrackerSettings = {
   rootFolder: "Tracker",
   issuePrefix: "ISS",
-  defaultViewMode: "kanban",
   labelColors: {},
-  hiddenIssueStatuses: [],
-  hiddenProjectStatuses: [],
-  groupIssuesByProject: true,
+  defaultViews: createDefaultBoardViews(),
   views: [],
 };
 
@@ -52,10 +40,6 @@ export function formatLabelColorsText(labelColors: Record<string, string>): stri
   return Object.entries(labelColors)
     .map(([label, color]) => `${label}: ${color}`)
     .join("\n");
-}
-
-function isViewMode(value: string): value is ViewMode {
-  return (VIEW_MODES as readonly string[]).includes(value);
 }
 
 export class TrackerSettingTab extends PluginSettingTab {
@@ -94,21 +78,6 @@ export class TrackerSettingTab extends PluginSettingTab {
           .setValue(this.plugin.settings.issuePrefix)
           .onChange(async (value) => {
             this.plugin.settings.issuePrefix = normalizePrefix(value, "ISS");
-            await this.plugin.applySettings();
-          }),
-      );
-
-    new Setting(containerEl)
-      .setName("Default view")
-      .setDesc("Initial layout when opening the tracker workspace.")
-      .addDropdown((dropdown) =>
-        dropdown
-          .addOption("kanban", "Kanban")
-          .addOption("list", "List")
-          .setValue(this.plugin.settings.defaultViewMode)
-          .onChange(async (value) => {
-            if (!isViewMode(value)) return;
-            this.plugin.settings.defaultViewMode = value;
             await this.plugin.applySettings();
           }),
       );

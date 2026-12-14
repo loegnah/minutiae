@@ -67,6 +67,28 @@ describe("AutoSaveController", () => {
     expect(statuses).toEqual(["pending", "saving", "saved"]);
   });
 
+  it("treats the value a save resolves as the stored snapshot", async () => {
+    const timers = createFakeTimers();
+    const saved: string[] = [];
+
+    const controller = new AutoSaveController<string>({
+      initialValue: "draft",
+      isEqual: (a, b) => a === b,
+      save: async (value) => {
+        saved.push(value);
+        return `${value} (stored)`;
+      },
+      scheduleTimer: timers.scheduleTimer,
+      cancelTimer: timers.cancelTimer,
+    });
+
+    await controller.flush("edited");
+    expect(saved).toEqual(["edited"]);
+    controller.notifyChange("edited (stored)");
+    expect(timers.pendingCount()).toBe(0);
+    expect(controller.getStatus()).toEqual({ kind: "saved" });
+  });
+
   it("skips saving when the value returns to the last saved snapshot", () => {
     const timers = createFakeTimers();
     const saved: string[] = [];

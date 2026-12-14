@@ -1,13 +1,13 @@
 import { describe, expect, it } from "bun:test";
 
-import type { Initiative, Issue, Project, SavedView, TrackerSnapshot } from "../src/model";
+import type { Area, Initiative, Issue, Project, BoardView, TrackerSnapshot } from "../src/model";
 import {
   ORDER_STEP,
   collectAllLabels,
   computeKanbanDrop,
   createEmptyIssueFilters,
   createEmptyProjectFilters,
-  evaluateSavedViewCount,
+  evaluateBoardViewCount,
   filterIssues,
   filterProjects,
   getInitiativeStats,
@@ -15,14 +15,30 @@ import {
   getProjectStats,
   getVisibleIssueStatuses,
   getVisibleProjectStatuses,
+  groupInitiativesByArea,
   groupIssuesByProject,
   groupIssuesByStatus,
+  groupIssuesIntoLanes,
   groupProjectsByStatus,
+  pruneIssueFilters,
   resolveInitiativeForProject,
+  resolveIssueCardDate,
   resolveProjectForIssue,
   sortIssues,
   sortIssuesByCompletion,
 } from "../src/query";
+
+const areas: Area[] = [
+  {
+    type: "area",
+    id: "AREA-1",
+    title: "Work",
+    description: "",
+    filePath: "Tracker/Areas/AREA-1 Work.md",
+    basename: "AREA-1 Work",
+    mtime: 50,
+  },
+];
 
 const initiatives: Initiative[] = [
   {
@@ -30,6 +46,7 @@ const initiatives: Initiative[] = [
     id: "INI-1",
     title: "Workspace Foundation",
     status: "active",
+    areaRef: "AREA-1",
     description: "",
     filePath: "Tracker/Initiatives/INI-1 Workspace Foundation.md",
     basename: "INI-1 Workspace Foundation",
@@ -74,6 +91,8 @@ const issues: Issue[] = [
     labels: ["kanban", "ux"],
     projectRef: "PRJ-1",
     order: 1000,
+    createdAt: null,
+    startedAt: null,
     completedAt: null,
     filePath: "Tracker/Issues/ISS-1 Implement column drop.md",
     basename: "ISS-1 Implement column drop",
@@ -88,6 +107,8 @@ const issues: Issue[] = [
     labels: ["docs"],
     projectRef: "PRJ-1 Kanban Board",
     order: 2000,
+    createdAt: null,
+    startedAt: null,
     completedAt: null,
     filePath: "Tracker/Issues/ISS-2 Write release notes.md",
     basename: "ISS-2 Write release notes",
@@ -102,6 +123,8 @@ const issues: Issue[] = [
     labels: ["ux"],
     projectRef: null,
     order: null,
+    createdAt: null,
+    startedAt: null,
     completedAt: null,
     filePath: "Tracker/Issues/ISS-3 Triage incoming idea.md",
     basename: "ISS-3 Triage incoming idea",
@@ -116,6 +139,8 @@ const issues: Issue[] = [
     labels: [],
     projectRef: "Kanban Board",
     order: 3000,
+    createdAt: null,
+    startedAt: null,
     completedAt: null,
     filePath: "Tracker/Issues/ISS-4 Dropped spike.md",
     basename: "ISS-4 Dropped spike",
@@ -123,7 +148,7 @@ const issues: Issue[] = [
   },
 ];
 
-const snapshot: TrackerSnapshot = { initiatives, projects, issues };
+const snapshot: TrackerSnapshot = { areas, initiatives, projects, issues };
 
 describe("hierarchy resolution and scoping", () => {
   it("resolves projects by ID, basename, or title", () => {
@@ -172,70 +197,45 @@ describe("hierarchy resolution and scoping", () => {
 describe("filtering, sorting, grouping, and labels", () => {
   it("filters issues by is / is_not clauses across status, priority, labels, project, initiative, and search", () => {
     expect(
-      filterIssues(
-        issues,
-        projects,
-        {
-          ...createEmptyIssueFilters(),
-          status: { operator: "is", values: ["progressing", "backlog"] },
-          labels: { operator: "is", values: ["ux"] },
-        },
-        initiatives,
-      ).map((i) => i.id),
+      filterIssues(issues, snapshot, {
+        ...createEmptyIssueFilters(),
+        status: { operator: "is", values: ["progressing", "backlog"] },
+        labels: { operator: "is", values: ["ux"] },
+      }).map((i) => i.id),
     ).toEqual(["ISS-1", "ISS-3"]);
 
     expect(
-      filterIssues(
-        issues,
-        projects,
-        {
-          ...createEmptyIssueFilters(),
-          status: { operator: "is_not", values: ["canceled", "done"] },
-        },
-        initiatives,
-      ).map((i) => i.id),
+      filterIssues(issues, snapshot, {
+        ...createEmptyIssueFilters(),
+        status: { operator: "is_not", values: ["canceled", "done"] },
+      }).map((i) => i.id),
     ).toEqual(["ISS-1", "ISS-3"]);
 
     expect(
-      filterIssues(
-        issues,
-        projects,
-        {
-          ...createEmptyIssueFilters(),
-          project: { operator: "is", values: ["unassigned"] },
-        },
-        initiatives,
-      ).map((i) => i.id),
+      filterIssues(issues, snapshot, {
+        ...createEmptyIssueFilters(),
+        project: { operator: "is", values: ["unassigned"] },
+      }).map((i) => i.id),
     ).toEqual(["ISS-3"]);
 
     expect(
-      filterIssues(
-        issues,
-        projects,
-        {
-          ...createEmptyIssueFilters(),
-          initiative: { operator: "is", values: ["INI-1"] },
-        },
-        initiatives,
-      ).map((i) => i.id),
+      filterIssues(issues, snapshot, {
+        ...createEmptyIssueFilters(),
+        initiative: { operator: "is", values: ["INI-1"] },
+      }).map((i) => i.id),
     ).toEqual(["ISS-1", "ISS-2", "ISS-4"]);
 
     expect(
-      filterIssues(
-        issues,
-        projects,
-        {
-          ...createEmptyIssueFilters(),
-          search: "kanban",
-        },
-        initiatives,
-      ).map((i) => i.id),
+      filterIssues(issues, snapshot, {
+        ...createEmptyIssueFilters(),
+        search: "kanban",
+      }).map((i) => i.id),
     ).toEqual(["ISS-1", "ISS-2", "ISS-4"]);
   });
 
   it("filters projects and evaluates saved view counts excluding hidden statuses", () => {
     expect(
-      filterProjects(projects, initiatives, {
+      filterProjects(projects, snapshot, {
         ...createEmptyProjectFilters(),
         status: { operator: "is_not", values: ["ongoing"] },
       }).map((p) => p.id),
@@ -255,19 +255,21 @@ describe("filtering, sorting, grouping, and labels", () => {
       "completed",
     ]);
 
-    const issueView: SavedView = {
+    const issueView: BoardView = {
       id: "VIEW-1",
       name: "Active UX",
       target: "issues",
       viewMode: "kanban",
       sortField: "manual",
       hiddenStatuses: ["backlog", "canceled"],
+      groupByProject: true,
+      subGroup: "area",
       issueFilters: {
         ...createEmptyIssueFilters(),
         labels: { operator: "is", values: ["ux"] },
       },
     };
-    expect(evaluateSavedViewCount(snapshot, issueView)).toBe(1);
+    expect(evaluateBoardViewCount(snapshot, issueView)).toBe(1);
   });
 
   it("sorts by priority rank descending and collects unique sorted labels", () => {
@@ -344,6 +346,46 @@ describe("sortIssuesByCompletion", () => {
   });
 });
 
+describe("resolveIssueCardDate", () => {
+  const dated = (patch: Partial<Issue>): Issue => ({
+    ...issues[0],
+    createdAt: 100,
+    startedAt: 200,
+    completedAt: 300,
+    mtime: 900,
+    ...patch,
+  });
+
+  it("shows the creation date up to todo, the start date while worked on, and the span once done", () => {
+    expect(resolveIssueCardDate(dated({ status: "backlog" }))).toEqual({
+      kind: "created",
+      at: 100,
+    });
+    expect(resolveIssueCardDate(dated({ status: "todo" }))).toEqual({ kind: "created", at: 100 });
+    expect(resolveIssueCardDate(dated({ status: "progressing" }))).toEqual({
+      kind: "started",
+      at: 200,
+    });
+    expect(resolveIssueCardDate(dated({ status: "paused" }))).toEqual({ kind: "started", at: 200 });
+    expect(resolveIssueCardDate(dated({ status: "done" }))).toEqual({
+      kind: "worked",
+      startedAt: 200,
+      completedAt: 300,
+    });
+  });
+
+  it("falls back for notes missing a date", () => {
+    expect(resolveIssueCardDate(dated({ status: "progressing", startedAt: null }))).toEqual({
+      kind: "created",
+      at: 100,
+    });
+    expect(
+      resolveIssueCardDate(dated({ status: "done", startedAt: null, completedAt: null })),
+    ).toEqual({ kind: "worked", startedAt: null, completedAt: 900 });
+    expect(resolveIssueCardDate(dated({ status: "todo", createdAt: null }))).toBeNull();
+  });
+});
+
 describe("computeKanbanDrop", () => {
   const mkIssue = (id: string, order: number | null): Issue => ({
     ...issues[0],
@@ -383,5 +425,72 @@ describe("computeKanbanDrop", () => {
       { issueId: "ISS-3", order: 2000 },
       { issueId: "ISS-2", order: 3000 },
     ]);
+  });
+});
+
+describe("areas above initiatives", () => {
+  it("filters issues and projects by the area their initiative belongs to", () => {
+    const byArea = (values: string[]) =>
+      filterIssues(issues, snapshot, {
+        ...createEmptyIssueFilters(),
+        area: { operator: "is", values },
+      }).map((issue) => issue.id);
+    expect(byArea(["AREA-1"])).toEqual(["ISS-1", "ISS-2", "ISS-4"]);
+    expect(byArea(["unassigned"])).toEqual(["ISS-3"]);
+
+    expect(
+      filterProjects(projects, snapshot, {
+        ...createEmptyProjectFilters(),
+        area: { operator: "is_not", values: ["AREA-1"] },
+      }).map((project) => project.id),
+    ).toEqual(projects.slice(1).map((project) => project.id));
+  });
+
+  it("splits issues into hierarchy lanes with the unassigned lane last", () => {
+    const keysFor = (subGroup: "area" | "initiative" | "project") =>
+      groupIssuesIntoLanes(issues, snapshot, subGroup).map((lane) => [
+        lane.key,
+        lane.issues.map((issue) => issue.id),
+      ]);
+    expect(keysFor("area")).toEqual([
+      ["area:AREA-1", ["ISS-1", "ISS-2", "ISS-4"]],
+      ["area:", ["ISS-3"]],
+    ]);
+    expect(keysFor("initiative")).toEqual([
+      ["initiative:INI-1", ["ISS-1", "ISS-2", "ISS-4"]],
+      ["initiative:", ["ISS-3"]],
+    ]);
+    expect(keysFor("project")).toEqual([
+      ["project:PRJ-1", ["ISS-1", "ISS-2", "ISS-4"]],
+      ["project:", ["ISS-3"]],
+    ]);
+  });
+
+  it("groups initiatives by area, keeping empty areas and unassigned initiatives last", () => {
+    const loose: Initiative = { ...initiatives[0], id: "INI-2", title: "Loose", areaRef: null };
+    const empty: Area = { ...areas[0], id: "AREA-2", title: "Empty" };
+    expect(
+      groupInitiativesByArea([...initiatives, loose], [...areas, empty]).map((group) => [
+        group.area?.id ?? null,
+        group.initiatives.map((initiative) => initiative.id),
+      ]),
+    ).toEqual([
+      ["AREA-1", ["INI-1"]],
+      ["AREA-2", []],
+      [null, ["INI-2"]],
+    ]);
+  });
+
+  it("prunes filter values that name deleted entities", () => {
+    const pruned = pruneIssueFilters(
+      {
+        ...createEmptyIssueFilters(),
+        area: { operator: "is", values: ["AREA-9", "unassigned"] },
+        initiative: { operator: "is", values: ["INI-9"] },
+      },
+      snapshot,
+    );
+    expect(pruned.area).toEqual({ operator: "is", values: ["unassigned"] });
+    expect(pruned.initiative).toBeNull();
   });
 });
