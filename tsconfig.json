@@ -9,7 +9,8 @@
     "importHelpers": false,
     "strict": true,
     "skipLibCheck": true,
-    "sourceMap": true
+    "sourceMap": true,
+    "types": ["bun", "node"]
   },
   "include": ["apps/**/*.ts", "packages/**/*.ts", "script/**/*.ts"]
 }

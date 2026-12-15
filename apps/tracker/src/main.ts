@@ -1,5 +1,7 @@
+import type { TrackerApi } from "@minutiae/shared/trackerApi";
 import { Plugin, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
 
+import { createTrackerApi } from "./api";
 import { type BoardViewSource, parseBoardViewState, replaceBoardView } from "./boardView";
 import {
   AreaModal,
@@ -25,6 +27,8 @@ import {
 export default class MinutiaeTrackerPlugin extends Plugin {
   settings: TrackerSettings = { ...DEFAULT_SETTINGS };
   store!: TrackerStore;
+  /** Read by other plugins through `app.plugins.getPlugin(TRACKER_PLUGIN_ID)`. */
+  api!: TrackerApi;
   private scope: TrackerScope = { kind: "all" };
   private readonly scopeListeners = new Set<() => void>();
   private refreshTimer: number | null = null;
@@ -39,6 +43,7 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       rootFolder: this.settings.rootFolder,
       issuePrefix: this.settings.issuePrefix,
     });
+    this.api = createTrackerApi(this.store);
 
     this.registerView(TRACKER_VIEW_TYPE, (leaf) => new TrackerView(leaf, this));
     this.registerView(TRACKER_SIDEBAR_VIEW_TYPE, (leaf) => new TrackerSidebarView(leaf, this));

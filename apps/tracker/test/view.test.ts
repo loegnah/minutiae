@@ -345,6 +345,12 @@ class SimpleVaultAdapter implements TrackerVaultAdapter {
     entry.mtime = ++this.clock;
   }
 
+  async readBody(): Promise<string> {
+    return "";
+  }
+
+  async processBody(): Promise<void> {}
+
   async deleteFile(path: string): Promise<void> {
     this.files.delete(normalizeVaultPath(path));
   }

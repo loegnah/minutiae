@@ -17,10 +17,10 @@
     "build": "tsc --noEmit && bun run script/build.ts production",
     "setup": "bun run script/setup.ts",
     "deploy": "bun run script/deploy.ts",
-    "typecheck": "tsc --noEmit",
     "test": "bun test",
-    "lint": "oxlint && oxfmt --check",
-    "lint:write": "oxlint --fix && oxfmt"
+    "lint": "oxlint --fix",
+    "format": "bun fmt",
+    "typecheck": "bun check"
   },
   "devDependencies": {
     "@codemirror/language": "^6.12.4",
@@ -30,6 +30,7 @@
     "@lezer/lr": "^1.4.10",
     "@lezer/markdown": "^1.7.2",
     "@minutiae/shared": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/bun": "^1.4.1",
     "@types/node": "^20.17.0",
     "obsidian": "latest",

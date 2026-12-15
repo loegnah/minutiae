@@ -1,6 +1,7 @@
 import { App, Modal, Notice, setIcon } from "obsidian";
 
-import { AutoSaveController, type AutoSaveStatus } from "./autosave";
+import { AutoSaveController, type AutoSaveStatus, mergeAutoSaveStatuses } from "./autosave";
+import { bindMarkdownTextarea } from "./markdownTextarea";
 import {
   type Area,
   type FilterClause,
@@ -30,6 +31,7 @@ import {
   normalizeLabels,
   parseDateInputValue,
 } from "./model";
+import { normalizeNoteBody } from "./noteBody";
 import {
   cloneIssueFilters,
   cloneProjectFilters,
@@ -826,7 +828,13 @@ export class IssueModal extends Modal {
         cls: "minutiae-tracker-save-status is-saved",
         attr: { role: "status", "aria-live": "polite" },
       });
-      renderAutoSaveBadge(statusBadge, { kind: "saved" });
+      let fieldsSaveStatus: AutoSaveStatus = { kind: "saved" };
+      let bodySaveStatus: AutoSaveStatus = { kind: "saved" };
+      const renderSaveStatus = () => {
+        if (closed) return;
+        renderAutoSaveBadge(statusBadge, mergeAutoSaveStatuses([fieldsSaveStatus, bodySaveStatus]));
+      };
+      renderSaveStatus();
 
       const autoSaver = new AutoSaveController<IssueEditDraft>({
         initialValue: readDraft(false),
@@ -865,13 +873,50 @@ export class IssueModal extends Modal {
           return { ...draft, dates: updatedDates };
         },
         onStatusChange: (status) => {
-          if (closed) return;
-          renderAutoSaveBadge(statusBadge, status);
+          fieldsSaveStatus = status;
+          renderSaveStatus();
         },
         onError: (error) => {
           new Notice(error instanceof Error ? error.message : "Failed to save issue.");
         },
       });
+
+      const bodyInput = createField(contentEl, "Description").createEl("textarea", {
+        cls: "minutiae-tracker-textarea minutiae-tracker-body-editor",
+        placeholder: "Loading note…",
+      });
+      bodyInput.disabled = true;
+      bindMarkdownTextarea(bodyInput);
+      let bodySaver: AutoSaveController<string> | null = null;
+      void this.store
+        .readIssueBody(existing.id)
+        .then((loadedBody) => {
+          if (closed || deleted) return;
+          let storedBody = loadedBody;
+          const saver = new AutoSaveController<string>({
+            initialValue: loadedBody,
+            isEqual: (a, b) => normalizeNoteBody(a) === normalizeNoteBody(b),
+            save: async (body) => {
+              storedBody = await this.store.updateIssueBody(existing.id, storedBody, body);
+            },
+            onStatusChange: (status) => {
+              bodySaveStatus = status;
+              renderSaveStatus();
+            },
+            onError: (error) => {
+              new Notice(error instanceof Error ? error.message : "Failed to save note body.");
+            },
+          });
+          bodySaver = saver;
+          bodyInput.value = loadedBody;
+          bodyInput.placeholder = "Markdown written to the issue note";
+          bodyInput.disabled = false;
+          bodyInput.addEventListener("input", () => saver.notifyChange(bodyInput.value));
+        })
+        .catch((error: unknown) => {
+          bodyInput.placeholder = "Could not load the note body.";
+          new Notice(error instanceof Error ? error.message : "Failed to load note body.");
+        });
 
       onDraftMutated = () => {
         autoSaver.notifyChange(readDraft(false));
@@ -928,9 +973,12 @@ export class IssueModal extends Modal {
         const draft = readDraft(false);
         void (async () => {
           try {
-            await autoSaver.flush(draft);
+            await Promise.all([autoSaver.flush(draft), bodySaver?.flush(bodyInput.value)]);
             if (deleted || deleting || closed) return;
-            const status = autoSaver.getStatus();
+            const status = mergeAutoSaveStatuses([
+              autoSaver.getStatus(),
+              bodySaver?.getStatus() ?? { kind: "saved" },
+            ]);
             if (status.kind !== "saved") {
               if (status.kind === "invalid") {
                 new Notice("Title is required.");
@@ -959,7 +1007,7 @@ export class IssueModal extends Modal {
           disarmTimer = null;
         }
         try {
-          await autoSaver.cancel();
+          await Promise.all([autoSaver.cancel(), bodySaver?.cancel()]);
           const removed = await this.store.deleteEntity("issue", existing.id);
           if (removed) {
             new Notice(`Deleted "${titleInput.value.trim() || lastSavedTitle}".`);
@@ -969,10 +1017,12 @@ export class IssueModal extends Modal {
           deleting = false;
           deleted = false;
           autoSaver.resume();
+          bodySaver?.resume();
           if (!closed) {
             armed = false;
             renderDeleteBtn();
             autoSaver.notifyChange(readDraft(false));
+            bodySaver?.notifyChange(bodyInput.value);
           }
           new Notice(error instanceof Error ? error.message : "Failed to delete issue.");
         }
@@ -1017,6 +1067,7 @@ export class IssueModal extends Modal {
           disarmTimer = null;
         }
         if (deleted) return;
+        void bodySaver?.flush(bodyInput.value);
         const draft = readDraft(true);
         if (draft.title.length === 0) {
           new Notice("Title is required; title change was not saved.");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { AutoSaveController, type AutoSaveStatus } from "../src/autosave";
+import { AutoSaveController, type AutoSaveStatus, mergeAutoSaveStatuses } from "../src/autosave";
 
 function createFakeTimers() {
   let nextId = 1;
@@ -384,5 +384,23 @@ describe("AutoSaveController", () => {
     secondSave.resolve();
     await Promise.all([retryPromise, cancelPromise]);
     expect(cancelResolved).toBe(true);
+  });
+});
+
+describe("mergeAutoSaveStatuses", () => {
+  it("shows the status that most needs attention", () => {
+    expect(mergeAutoSaveStatuses([])).toEqual({ kind: "saved" });
+    expect(mergeAutoSaveStatuses([{ kind: "saved" }, { kind: "pending" }])).toEqual({
+      kind: "pending",
+    });
+    expect(mergeAutoSaveStatuses([{ kind: "saving" }, { kind: "pending" }])).toEqual({
+      kind: "saving",
+    });
+    expect(
+      mergeAutoSaveStatuses([
+        { kind: "error", message: "x" },
+        { kind: "invalid", reason: "y" },
+      ]),
+    ).toEqual({ kind: "error", message: "x" });
   });
 });

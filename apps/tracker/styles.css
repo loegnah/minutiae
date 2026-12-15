@@ -2355,6 +2355,19 @@
   font-family: inherit;
 }
 
+.minutiae-tracker-modal .minutiae-tracker-body-editor {
+  field-sizing: content;
+  min-height: 8lh;
+  max-height: 45vh;
+  line-height: var(--line-height-normal);
+  font-family: var(--font-text);
+  tab-size: 4;
+}
+
+.minutiae-tracker-modal .minutiae-tracker-body-editor:disabled {
+  opacity: 0.6;
+}
+
 .minutiae-tracker-label-chips {
   display: flex;
   flex-wrap: wrap;

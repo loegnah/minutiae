@@ -1,0 +1,65 @@
+import { type App, Notice, PluginSettingTab, Setting } from "obsidian";
+
+import { DEFAULT_PORT, parsePort } from "./config";
+import type MinutiaeMcpPlugin from "./main";
+
+export class McpSettingTab extends PluginSettingTab {
+  constructor(
+    app: App,
+    private readonly plugin: MinutiaeMcpPlugin,
+  ) {
+    super(app, plugin);
+  }
+
+  display(): void {
+    const { containerEl } = this;
+    containerEl.empty();
+
+    new Setting(containerEl).setName("Server status").setDesc(this.plugin.describeServerState());
+
+    new Setting(containerEl)
+      .setName("Port")
+      .setDesc(`Local port for the MCP server (1024-65535). Default ${DEFAULT_PORT}.`)
+      .addText((text) => {
+        text.setPlaceholder(String(DEFAULT_PORT)).setValue(String(this.plugin.settings.port));
+        // "change" fires on blur or Enter, so typing does not restart the server per keystroke.
+        text.inputEl.addEventListener("change", () => {
+          const port = parsePort(text.getValue());
+          if (port === null) {
+            new Notice("Minutiae MCP: enter a port between 1024 and 65535.");
+            text.setValue(String(this.plugin.settings.port));
+            return;
+          }
+          if (port === this.plugin.settings.port) return;
+          void this.plugin.changePort(port).then(() => this.display());
+        });
+      });
+
+    new Setting(containerEl)
+      .setName("Access token")
+      .setDesc(
+        "Put it in the MCP client's Authorization header as Bearer <token>. " +
+          "Regenerate makes a new one; clients with the old token stop working.",
+      )
+      .addButton((button) =>
+        button
+          .setCta()
+          .setButtonText("Copy token")
+          .onClick(() => this.copyToken()),
+      )
+      .addButton((button) =>
+        button
+          .setButtonText("Regenerate")
+          .setWarning()
+          .onClick(async () => {
+            await this.plugin.regenerateToken();
+            this.display();
+          }),
+      );
+  }
+
+  private async copyToken(): Promise<void> {
+    await navigator.clipboard.writeText(this.plugin.settings.token);
+    new Notice("Minutiae MCP: token copied.");
+  }
+}

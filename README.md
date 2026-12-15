@@ -1,6 +1,6 @@
 # Minutiae
 
-Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 플러그인 3개와 공용 패키지 1개를 빌드한다.
+Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 플러그인 4개와 공용 패키지 1개를 빌드한다.
 
 ## 플러그인
 
@@ -15,7 +15,34 @@ Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 �
   - **3계층 작업 관리**: 볼트 마크다운 노트와 frontmatter(`type: initiative | project | issue`)로 이니셔티브, 프로젝트, 이슈를 관리한다. 프로젝트와 이슈는 상위 미지정 상태도 허용한다.
   - **이슈·프로젝트 칸반·리스트 뷰 & Display**: 이슈(`backlog`, `todo`, `paused`, `progressing`, `done`, `canceled`)와 프로젝트(`planned`, `paused`, `progressing`, `ongoing`, `completed`, `canceled`) 모두 칸반(드래그앤드롭 상태 이동·순서 정렬)과 리스트 뷰를 제공한다. `Display` 팝오버와 컬럼 숨김 버튼으로 상태를 완전히 숨기거나 다시 표시할 수 있다. 이슈 칸반은 기본으로 각 컬럼 안의 이슈를 프로젝트 헤더 아래에 트리 형태로 묶어 보여 주며(그룹별 접기 지원), `Display → Group by project` 스위치로 끌 수 있다.
   - **Linear 스타일 필터 & 커스텀 뷰**: 속성별 `is` / `is not` 다중 필터 칩(`+ Filter`), `Save as view`, 오른쪽 사이드바 `Views` 섹션에서 커스텀 뷰를 생성·편집·조회할 수 있다. 우클릭 컨텍스트 메뉴로 편집·상태/우선순위 변경·삭제를 바로 실행한다.
+  - **공개 API**: 다른 플러그인은 `app.plugins.getPlugin("minutiae-tracker").api`로 이슈를 읽는다. 계약 타입은 `@minutiae/shared/trackerApi`의 `TrackerApi`다.
   - **전역 및 뷰 내부 키보드 단축키**: 트래커 화면 밖에서도 `Ctrl+Shift+T`(트래커 열기), `Ctrl+Shift+I`(새 이슈), `Ctrl+Shift+P`(새 프로젝트), `Ctrl+Shift+N`(새 이니셔티브), `Ctrl+Shift+V`(새 뷰), `Ctrl+Shift+B`(사이드바)로 바로 실행할 수 있으며 `설정 → 단축키`에서 스코프 이동 커맨드까지 자유롭게 변경할 수 있다. 트래커 뷰 내부에서는 `C`/`Shift+P`/`Shift+I`/`Shift+V`(생성), `V`(칸반↔리스트), `/`(검색), `F`(필터), `D`(Display), `1`~`4`(스코프 이동), `J`/`K`/`H`/`L`(카드·행 탐색), `Enter`/`E`/`O`/`S`/`P`(열기·편집·노트·상태·우선순위), `?`(단축키 안내)를 지원한다.
+
+- **Minutiae MCP** (`apps/mcp`, id `minutiae-mcp`, 데스크톱 전용)
+  - **로컬 MCP 서버**: Obsidian이 켜져 있는 동안 `http://127.0.0.1:44000/mcp`에서 Streamable HTTP MCP 서버를 연다. 모바일에서는 로드되지 않는다.
+  - **tool**: `list_issues`(기본 `status: progressing`, 상위 프로젝트·이니셔티브·Area 포함)와 `get_issue`(이슈 노트 본문 포함). 응답의 `filePath`는 볼트 기준 경로, `absolutePath`는 디스크의 노트 경로다. 읽기 전용이며 Minutiae Tracker가 켜져 있어야 한다.
+  - **설정**: `설정 → Minutiae MCP`에서 서버 상태를 보고, 포트를 바꾸고(1024-65535), 접근 토큰을 복사하거나 다시 만든다. 포트를 열지 못하면 Notice로 알린다.
+
+## MCP 클라이언트 등록
+
+`설정 → Minutiae MCP → Copy token`으로 토큰을 복사해 클라이언트 설정의 `Authorization` 헤더에 넣는다. OMP 예시:
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/can1357/oh-my-pi/main/packages/coding-agent/src/config/mcp-schema.json",
+  "mcpServers": {
+    "minutiae": {
+      "type": "http",
+      "url": "http://127.0.0.1:44000/mcp",
+      "headers": { "Authorization": "Bearer <토큰>" }
+    }
+  }
+}
+```
+
+토큰은 볼트의 `.obsidian/plugins/minutiae-mcp/data.json`에 저장되어 Obsidian을 다시 시작하거나 다시 배포해도 유지된다. 볼트를 git으로 동기화하면 다른 PC에서도 같은 토큰을 쓴다. 클라이언트 설정에는 토큰이 평문으로 들어가므로 그 파일을 공개 저장소에 커밋하지 않는다.
+
+서버는 `127.0.0.1`에서만 받고, 토큰이 틀리면 `401`, `Origin` 헤더가 있는 요청(브라우저 페이지)은 `403`으로 거부한다. 볼트를 여러 개 동시에 열면 볼트마다 다른 포트를 설정한다.
 
 ## 구조
 
@@ -23,7 +50,8 @@ Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 �
 apps/pack/         Minutiae Pack 플러그인 (manifest.json · src/ · styles.css · test/)
 apps/explorer/     Minutiae Explorer 플러그인 (manifest.json · src/ · styles.css · test/)
 apps/tracker/      Minutiae Tracker 플러그인 (manifest.json · src/ · styles.css · test/)
-packages/shared/   @minutiae/shared — 설정 로드·토글 공용 헬퍼 (빌드 때 각 main.js에 번들됨)
+apps/mcp/          Minutiae MCP 플러그인 (manifest.json · src/ · styles.css · test/)
+packages/shared/   @minutiae/shared — 설정 로드·토글 공용 헬퍼, 트래커 API 계약 타입 (빌드 때 각 main.js에 번들됨)
 theme/             Minutiae 테마
 script/            build · deploy · setup
 dist/<id>/         빌드 결과물 (플러그인마다 main.js · manifest.json · styles.css)
@@ -34,7 +62,8 @@ dist/<id>/         빌드 결과물 (플러그인마다 main.js · manifest.json
 1. `apps/<dir>/manifest.json`에 새 id로 매니페스트를 쓴다.
 2. `apps/<dir>/src/main.ts`(필요하면 `settings.ts`, 기능 모듈)를 쓴다. 공용 코드는 `@minutiae/shared`에서 import한다.
 3. `apps/<dir>/styles.css`와 `apps/<dir>/test/`를 추가한다.
-4. `bun run build`로 `dist/<id>/`에 `main.js`, `manifest.json`, `styles.css`가 생기는지 확인한다.
+4. Node 내장 모듈(`node:http` 등)을 쓰는 플러그인은 매니페스트에 `"isDesktopOnly": true`를 둔다. `script/build.ts`는 이 값이 `true`인 앱만 `target: "node"`로 빌드한다. 나머지는 `target: "browser"`로 빌드되어 내장 모듈이 브라우저 polyfill로 바뀐다.
+5. `bun run build`로 `dist/<id>/`에 `main.js`, `manifest.json`, `styles.css`가 생기는지 확인한다.
 
 ## 개발 및 테스트
 

@@ -6,6 +6,7 @@
   "license": "MIT",
   "exports": {
     "./package.json": "./package.json",
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./trackerApi": "./src/trackerApi.ts"
   }
 }

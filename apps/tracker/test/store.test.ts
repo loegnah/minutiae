@@ -7,6 +7,7 @@ import {
   type VaultFileEntry,
   isFileInRootFolder,
   normalizeVaultPath,
+  ISSUE_BODY_CONFLICT_MESSAGE,
   serializeFrontmatterNote,
 } from "../src/store";
 
@@ -130,6 +131,19 @@ class MemoryVaultAdapter implements TrackerVaultAdapter {
     const file = this.files.get(normalized);
     if (!file) throw new Error(`File not found: ${normalized}`);
     updater(file.frontmatter);
+    file.mtime = ++this.clock;
+  }
+
+  async readBody(path: string): Promise<string> {
+    const file = this.files.get(normalizeVaultPath(path));
+    if (!file) throw new Error(`File not found: ${path}`);
+    return file.body;
+  }
+
+  async processBody(path: string, update: (body: string) => string): Promise<void> {
+    const file = this.files.get(normalizeVaultPath(path));
+    if (!file) throw new Error(`File not found: ${path}`);
+    file.body = update(file.body);
     file.mtime = ++this.clock;
   }
 
@@ -558,5 +572,30 @@ describe("TrackerStore areas", () => {
     expect(fmOf(initiative.filePath).area).toBeUndefined();
     expect(store.getSnapshot().initiatives[0].areaRef).toBeNull();
     expect(store.getSnapshot().areas).toEqual([]);
+  });
+});
+
+describe("TrackerStore issue body", () => {
+  it("reads and writes the body and refuses to overwrite an outside edit", async () => {
+    const vault = new MemoryVaultAdapter();
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+    const issue = await store.createIssue({ title: "Work", status: "todo", body: "- [ ] first" });
+    const bodyOf = () => vault.files.get(issue.filePath)!.body;
+
+    const loaded = await store.readIssueBody(issue.id);
+    expect(loaded).toBe("- [ ] first");
+
+    const stored = await store.updateIssueBody(issue.id, loaded, "- [ ] first\n- [x] second\n\n");
+    expect(stored).toBe("- [ ] first\n- [x] second");
+    expect(bodyOf()).toBe("- [ ] first\n- [x] second");
+
+    vault.files.get(issue.filePath)!.body = "edited in the note";
+    await expect(store.updateIssueBody(issue.id, stored, "mine")).rejects.toThrow(
+      ISSUE_BODY_CONFLICT_MESSAGE,
+    );
+    expect(bodyOf()).toBe("edited in the note");
+
+    await expect(store.readIssueBody("ISS-404")).rejects.toThrow("Issue no longer exists.");
   });
 });

@@ -22,6 +22,7 @@ import {
   normalizeProjectStatus,
   parseEntityFromFrontmatter,
 } from "./model";
+import { extractNoteBody, normalizeNoteBody, replaceNoteBody } from "./noteBody";
 import {
   ORDER_STEP,
   compareIssuesManual,
@@ -71,6 +72,9 @@ function writeTimestampField(
   else delete fm[key];
 }
 
+export const ISSUE_BODY_CONFLICT_MESSAGE =
+  "The note body changed outside this modal. Reopen the issue to edit it.";
+
 export interface VaultFileEntry {
   path: string;
   basename: string;
@@ -85,6 +89,10 @@ export interface TrackerVaultAdapter {
   ensureFolder(folderPath: string): Promise<void>;
   createFile(path: string, content: string): Promise<VaultFileEntry>;
   updateFrontmatter(path: string, updater: (fm: Record<string, unknown>) => void): Promise<void>;
+  /** The note text after the frontmatter block. */
+  readBody(path: string): Promise<string>;
+  /** Replaces the body atomically and leaves the frontmatter as it is; `update` may throw to abort. */
+  processBody(path: string, update: (body: string) => string): Promise<void>;
   deleteFile(path: string): Promise<void>;
   openFile(path: string, newLeaf?: boolean): Promise<void>;
 }
@@ -312,6 +320,16 @@ export function createObsidianVaultAdapter(app: App): TrackerVaultAdapter {
       await app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
         updater(fm);
       });
+    },
+
+    async readBody(path: string): Promise<string> {
+      return extractNoteBody(await app.vault.read(resolveMarkdownFile(path)));
+    },
+
+    async processBody(path: string, update: (body: string) => string): Promise<void> {
+      await app.vault.process(resolveMarkdownFile(path), (content) =>
+        replaceNoteBody(content, update(extractNoteBody(content))),
+      );
     },
 
     async deleteFile(path: string): Promise<void> {
@@ -1098,6 +1116,34 @@ export class TrackerStore {
       this.refresh();
       throw new Error(`Could not remove the "${key}" link from: ${failedPaths.join(", ")}`);
     }
+  }
+
+  async readIssueBody(id: string): Promise<string> {
+    const issue = this.requireIssue(id);
+    return normalizeNoteBody(await this.adapter.readBody(issue.filePath));
+  }
+
+  /**
+   * Writes the body only when the note still holds `expectedBody`, so an edit made in the
+   * note meanwhile is not overwritten. Resolves the body as stored.
+   */
+  async updateIssueBody(id: string, expectedBody: string, nextBody: string): Promise<string> {
+    const issue = this.requireIssue(id);
+    const expected = normalizeNoteBody(expectedBody);
+    const next = normalizeNoteBody(nextBody);
+    await this.adapter.processBody(issue.filePath, (current) => {
+      if (normalizeNoteBody(current) !== expected) {
+        throw new Error(ISSUE_BODY_CONFLICT_MESSAGE);
+      }
+      return next;
+    });
+    return next;
+  }
+
+  private requireIssue(id: string): Issue {
+    const issue = this.snapshot.issues.find((item) => item.id === id);
+    if (!issue) throw new Error("Issue no longer exists.");
+    return issue;
   }
 
   async openEntityNote(filePath: string, newLeaf = true): Promise<void> {

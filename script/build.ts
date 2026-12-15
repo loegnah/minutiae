@@ -20,6 +20,8 @@ const external = [
 interface AppInfo {
   dir: string;
   id: string;
+  /** Desktop-only apps may import Node built-ins, which `target: "browser"` replaces with polyfills. */
+  desktopOnly: boolean;
 }
 
 async function findApps(): Promise<AppInfo[]> {
@@ -30,11 +32,11 @@ async function findApps(): Promise<AppInfo[]> {
     const manifestPath = join(appsDir, entry.name, "manifest.json");
     const manifestFile = Bun.file(manifestPath);
     if (!(await manifestFile.exists())) continue;
-    const manifest = (await manifestFile.json()) as { id?: unknown };
+    const manifest = (await manifestFile.json()) as { id?: unknown; isDesktopOnly?: unknown };
     if (typeof manifest.id !== "string" || manifest.id.length === 0) {
       throw new Error(`${manifestPath} has no "id".`);
     }
-    apps.push({ dir: entry.name, id: manifest.id });
+    apps.push({ dir: entry.name, id: manifest.id, desktopOnly: manifest.isDesktopOnly === true });
   }
   return apps;
 }
@@ -47,7 +49,7 @@ async function bundleApp(app: AppInfo) {
     outdir: appOutdir,
     naming: "main.js",
     format: "cjs",
-    target: "browser",
+    target: app.desktopOnly ? "node" : "browser",
     external,
     sourcemap: prod ? "none" : "inline",
     minify: prod,

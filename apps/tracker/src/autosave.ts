@@ -5,6 +5,23 @@ export type AutoSaveStatus =
   | { kind: "invalid"; reason: string }
   | { kind: "error"; message: string };
 
+const AUTO_SAVE_STATUS_RANK: Record<AutoSaveStatus["kind"], number> = {
+  saved: 0,
+  pending: 1,
+  saving: 2,
+  invalid: 3,
+  error: 4,
+};
+
+/** One badge for several controllers: the status that most needs attention wins. */
+export function mergeAutoSaveStatuses(statuses: readonly AutoSaveStatus[]): AutoSaveStatus {
+  let merged: AutoSaveStatus = { kind: "saved" };
+  for (const status of statuses) {
+    if (AUTO_SAVE_STATUS_RANK[status.kind] > AUTO_SAVE_STATUS_RANK[merged.kind]) merged = status;
+  }
+  return merged;
+}
+
 export interface AutoSaveControllerOptions<T> {
   initialValue: T;
   delayMs?: number;
