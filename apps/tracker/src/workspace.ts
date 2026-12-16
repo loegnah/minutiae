@@ -532,7 +532,9 @@ export class TrackerWorkspace {
           this.setSelectedItem(null, false);
           return true;
         }
-        return false;
+        if (this.scope.kind === "all") return false;
+        this.setScope({ kind: "all" });
+        return true;
       }
       case "create-issue": {
         this.actions.onCreateIssue({

@@ -147,7 +147,7 @@ export const WORKSPACE_SHORTCUT_HELP: readonly WorkspaceShortcutHelpEntry[] = [
   { keys: "L / →", description: "Select next column or card", category: "navigation" },
   {
     keys: "Esc",
-    description: "Close popover, blur search, or clear selection",
+    description: "Close popover, blur search, clear selection, then go to All Issues",
     category: "navigation",
   },
   { keys: "Enter", description: "Open or edit selected item", category: "item" },

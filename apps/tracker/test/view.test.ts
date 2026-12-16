@@ -936,6 +936,61 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     ]);
   });
 
+  it("lists only progressing, ongoing, and paused projects in the sidebar, by status then board order", async () => {
+    const doc = new MockDocument();
+    const container = doc.createElement("div");
+    container.isConnectedRoot = true;
+    const vault = new SimpleVaultAdapter();
+    for (const [id, status, order] of [
+      ["PRJ-1", "paused", 1000],
+      ["PRJ-2", "ongoing", 1000],
+      ["PRJ-3", "progressing", 2000],
+      ["PRJ-4", "progressing", 1000],
+      ["PRJ-5", "planned", 1000],
+      ["PRJ-6", "completed", 1000],
+      ["PRJ-7", "canceled", 1000],
+    ] as const) {
+      vault.seed(`Tracker/Projects/${id}.md`, { type: "project", id, title: id, status, order });
+    }
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+    const sidebar = new TrackerSidebar({
+      container: container as unknown as HTMLElement,
+      store,
+      getScope: () => ({ kind: "all" }),
+      getViews: () => [],
+      doc: doc as unknown as Document,
+      actions: {
+        onSelectScope() {},
+        onCreateView() {},
+        onCreateInitiative() {},
+        onCreateProject() {},
+        onCreateIssue() {},
+      },
+    });
+    sidebar.mount();
+    const projectsSection = () =>
+      container.querySelector('.minutiae-tracker-nav-section[data-section="projects"]')!;
+    const listedProjectIds = () =>
+      Array.from(projectsSection().querySelectorAll(".minutiae-tracker-nav-item")).map(
+        (item) => item.dataset.projectId,
+      );
+
+    expect(listedProjectIds()).toEqual(["PRJ-4", "PRJ-3", "PRJ-2", "PRJ-1"]);
+
+    await store.moveProject("PRJ-3", "progressing", 0);
+    expect(listedProjectIds()).toEqual(["PRJ-3", "PRJ-4", "PRJ-2", "PRJ-1"]);
+
+    for (const id of ["PRJ-1", "PRJ-2", "PRJ-3", "PRJ-4"]) {
+      await store.updateProject(id, { status: "completed" });
+    }
+    expect(listedProjectIds()).toEqual([]);
+    expect(projectsSection().querySelector(".minutiae-tracker-nav-empty")!.textContent).toBe(
+      "No active projects",
+    );
+    sidebar.destroy();
+  });
+
   it("collapses sidebar sections, reports the collapsed set, and restores it on remount", () => {
     const doc = new MockDocument();
     const container = doc.createElement("div");
@@ -1117,6 +1172,73 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     doc.dispatch("keydown", { key: "1", code: "Digit1" });
     expect(workspace.getScope()).toEqual({ kind: "all" });
 
+    workspace.destroy();
+  });
+
+  it("returns to All Issues on Escape only after the popover, search focus, and selection are dismissed", () => {
+    const { store } = createWorkspaceHarness();
+    const doc = new MockDocument();
+    const container = doc.createElement("div");
+    container.isConnectedRoot = true;
+    const workspace = new TrackerWorkspace({
+      container: container as unknown as HTMLElement,
+      store,
+      bindDocumentKeydown: false,
+      getLabelColors: () => ({}),
+      doc: doc as unknown as Document,
+      actions: {
+        onCreateInitiative() {},
+        onEditInitiative() {},
+        onCreateProject() {},
+        onEditProject() {},
+        onCreateIssue() {},
+        onEditIssue() {},
+      },
+    });
+    workspace.mount();
+    const pressEscape = (extra: { repeat?: boolean; target?: unknown } = {}) =>
+      workspace.handleKeydown({ key: "Escape", code: "Escape", ...extra });
+
+    const otherScopes: TrackerScope[] = [
+      { kind: "inbox" },
+      { kind: "projects" },
+      { kind: "initiatives" },
+      { kind: "project", projectId: "PRJ-1" },
+      { kind: "initiative", initiativeId: "INI-1" },
+    ];
+    for (const scope of otherScopes) {
+      workspace.setScope(scope);
+      expect(workspace.getScope()).toEqual(scope);
+      expect(pressEscape()).toBe(true);
+      expect(workspace.getScope()).toEqual({ kind: "all" });
+    }
+    expect(pressEscape()).toBe(false);
+
+    const project: TrackerScope = { kind: "project", projectId: "PRJ-1" };
+    workspace.setScope(project);
+    workspace.handleKeydown({ key: "d", code: "KeyD" });
+    pressEscape();
+    expect(container.querySelector(".minutiae-tracker-display-popover")).toBeNull();
+    expect(workspace.getScope()).toEqual(project);
+
+    workspace.handleKeydown({ key: "/", code: "Slash" });
+    const searchInput = container.querySelector(".minutiae-tracker-search")!;
+    pressEscape({ target: searchInput });
+    expect(searchInput.focused).toBe(false);
+    expect(workspace.getScope()).toEqual(project);
+
+    workspace.handleKeydown({ key: "j", code: "KeyJ" });
+    expect(workspace.getSelectedItem()).not.toBeNull();
+    pressEscape();
+    expect(workspace.getSelectedItem()).toBeNull();
+    expect(workspace.getScope()).toEqual(project);
+
+    // A held Escape that just closed a modal keeps repeating into the board.
+    expect(pressEscape({ repeat: true })).toBe(false);
+    expect(workspace.getScope()).toEqual(project);
+
+    pressEscape();
+    expect(workspace.getScope()).toEqual({ kind: "all" });
     workspace.destroy();
   });
 

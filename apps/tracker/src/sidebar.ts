@@ -12,11 +12,18 @@ import {
   getInitiativeStats,
   getIssuesInScope,
   getProjectStats,
+  groupProjectsByStatus,
 } from "./query";
 import type { TrackerStore } from "./store";
 
 export const SIDEBAR_SECTION_IDS = ["workspace", "views", "initiatives", "projects"] as const;
 export type SidebarSectionId = (typeof SIDEBAR_SECTION_IDS)[number];
+
+const SIDEBAR_PROJECT_STATUSES = [
+  "progressing",
+  "ongoing",
+  "paused",
+] as const satisfies readonly ProjectStatus[];
 
 export interface TrackerSidebarActions {
   onSelectScope(scope: TrackerScope): void;
@@ -203,6 +210,7 @@ export class TrackerSidebar {
       })),
     });
 
+    const projectsByStatus = groupProjectsByStatus(snapshot.projects);
     this.renderSection({
       id: "projects",
       label: "Projects",
@@ -213,19 +221,21 @@ export class TrackerSidebar {
             initiativeId: scope.kind === "initiative" ? scope.initiativeId : null,
           }),
       },
-      emptyText: "No projects yet",
-      items: snapshot.projects.map((project) => ({
-        icon: "box",
-        label: project.title,
-        count: getProjectStats(project, snapshot).total,
-        active: scope.kind === "project" && scope.projectId === project.id,
-        tone: PROJECT_STATUS_META[project.status].tone,
-        dataset: { projectId: project.id },
-        onSelect: () => this.actions.onSelectScope({ kind: "project", projectId: project.id }),
-        onContextMenu: this.actions.onContextMenuProject
-          ? (event) => this.actions.onContextMenuProject?.(project, event)
-          : undefined,
-      })),
+      emptyText: "No active projects",
+      items: SIDEBAR_PROJECT_STATUSES.flatMap((status) => projectsByStatus[status]).map(
+        (project) => ({
+          icon: "box",
+          label: project.title,
+          count: getProjectStats(project, snapshot).total,
+          active: scope.kind === "project" && scope.projectId === project.id,
+          tone: PROJECT_STATUS_META[project.status].tone,
+          dataset: { projectId: project.id },
+          onSelect: () => this.actions.onSelectScope({ kind: "project", projectId: project.id }),
+          onContextMenu: this.actions.onContextMenuProject
+            ? (event) => this.actions.onContextMenuProject?.(project, event)
+            : undefined,
+        }),
+      ),
     });
 
     this.rootEl.scrollTop = prevScrollTop;
