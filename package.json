@@ -17,6 +17,7 @@
     "build": "tsc --noEmit && bun run script/build.ts production",
     "setup": "bun run script/setup.ts",
     "deploy": "bun run script/deploy.ts",
+    "build:deploy": "bun run build && bun run deploy",
     "test": "bun test",
     "lint": "oxlint --fix",
     "format": "bun fmt",
