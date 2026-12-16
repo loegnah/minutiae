@@ -1721,7 +1721,7 @@ describe("TrackerWorkspace folds paused, done, and canceled issues out of regula
     ]);
   });
 
-  it("opens the full done list and the canceled list from the Done column footer", async () => {
+  it("opens the full done list from the Done column and the canceled list from the header", async () => {
     const requests: IssueArchiveRequest[] = [];
     const { container, vault, store } = createWorkspaceHarness({
       onShowIssueArchive: (request) => requests.push(request),
@@ -1738,6 +1738,11 @@ describe("TrackerWorkspace folds paused, done, and canceled issues out of regula
     viewAll.dispatch("click");
     const canceledBtn = container.querySelector('button[data-archive-status="canceled"]')!;
     expect(canceledBtn.textContent).toBe("Canceled 1");
+    expect(
+      container
+        .querySelector(".minutiae-tracker-header")!
+        .querySelector('button[data-archive-status="canceled"]'),
+    ).toBe(canceledBtn);
     canceledBtn.dispatch("click");
 
     expect(requests.map((request) => request.status)).toEqual(["done", "canceled"]);
@@ -1746,6 +1751,30 @@ describe("TrackerWorkspace folds paused, done, and canceled issues out of regula
 
     await store.updateIssue("ISS-4", { status: "backlog" });
     expect(requests[1].getIssues()).toEqual([]);
+  });
+
+  it("keeps the header canceled link in step with search, layout, and status visibility", async () => {
+    const { container, store } = createWorkspaceHarness({ onShowIssueArchive: () => {} });
+    const canceledLink = () => container.querySelector('button[data-archive-status="canceled"]');
+    await store.updateIssue("ISS-4", { status: "canceled" });
+    expect(canceledLink()!.textContent).toBe("Canceled 1");
+
+    const search = container.querySelector(".minutiae-tracker-search")!;
+    search.value = "no such issue";
+    search.dispatch("input");
+    expect(canceledLink()).toBeNull();
+    expect(container.querySelector(".minutiae-tracker-search")).toBe(search);
+    search.value = "";
+    search.dispatch("input");
+    expect(canceledLink()).not.toBeNull();
+
+    container.querySelector('button[data-view-mode="list"]')!.dispatch("click");
+    expect(canceledLink()).toBeNull();
+    container.querySelector('button[data-view-mode="kanban"]')!.dispatch("click");
+
+    container.querySelector('button[data-control="display"]')!.dispatch("click");
+    container.querySelector('button[data-toggle-status="done"]')!.dispatch("click");
+    expect(canceledLink()).not.toBeNull();
   });
 
   it("reaches the canceled list from Display even when the Done column is hidden", async () => {

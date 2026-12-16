@@ -381,10 +381,7 @@ export class TrackerWorkspace {
         if (!applicable.has(field)) setIssueClause(merged, field, stored[field]);
       }
     }
-    this.updateActiveView(
-      { issueFilters: merged },
-      rerenderToolbar ? "toolbar-and-body" : "body-only",
-    );
+    this.updateActiveView({ issueFilters: merged }, rerenderToolbar ? "all" : "keep-toolbar");
   }
 
   private getEffectiveProjectFilters(): ProjectFilterState {
@@ -396,24 +393,22 @@ export class TrackerWorkspace {
   private updateEffectiveProjectFilters(next: ProjectFilterState, rerenderToolbar = true): void {
     this.updateActiveView(
       { projectFilters: cloneProjectFilters(next) },
-      rerenderToolbar ? "toolbar-and-body" : "body-only",
+      rerenderToolbar ? "all" : "keep-toolbar",
     );
   }
 
   private updateActiveView(
     patch: Partial<Omit<BoardView, "id" | "name" | "target">>,
-    rerender: "all" | "toolbar-and-body" | "body-only" = "all",
+    rerender: "all" | "keep-toolbar" = "all",
   ): void {
     this.viewSource.saveView({ ...this.getActiveView(), ...patch });
-    const snapshot = this.store.getSnapshot();
     if (rerender === "all") {
       this.render();
-    } else if (rerender === "toolbar-and-body") {
-      this.renderToolbar(snapshot);
-      this.renderBody(snapshot);
-    } else {
-      this.renderBody(snapshot);
+      return;
     }
+    const snapshot = this.store.getSnapshot();
+    this.renderHeader(snapshot);
+    this.renderBody(snapshot);
   }
 
   private runAsync(task: () => Promise<unknown>): void {
@@ -968,6 +963,8 @@ export class TrackerWorkspace {
     }
 
     if (boardKind !== "initiatives") {
+      const canceledLink = this.createCanceledLink(snapshot);
+      if (canceledLink) right.appendChild(canceledLink);
       right.appendChild(this.createDisplayControl(boardKind));
 
       const currentMode = this.getEffectiveViewMode();
@@ -1282,7 +1279,7 @@ export class TrackerWorkspace {
         this.option("updated", "Sort: Recently updated", currentSort === "updated"),
       );
       sortSelect.addEventListener("change", () => {
-        this.updateActiveView({ sortField: sortSelect.value as IssueSortField }, "body-only");
+        this.updateActiveView({ sortField: sortSelect.value as IssueSortField }, "keep-toolbar");
       });
       this.toolbarEl.appendChild(sortSelect);
     }
@@ -2589,10 +2586,7 @@ export class TrackerWorkspace {
 
     if (body) column.appendChild(body);
     if (status === "done") {
-      const footer = this.createDoneColumnFooter(
-        grouped.done.length,
-        visibleStatuses.has("canceled") ? grouped.canceled.length : 0,
-      );
+      const footer = this.createDoneColumnFooter(grouped.done.length);
       if (footer) column.appendChild(footer);
     }
     return column;
@@ -2790,21 +2784,48 @@ export class TrackerWorkspace {
     }
   }
 
-  private createDoneColumnFooter(doneCount: number, canceledCount: number): HTMLElement | null {
-    if (!this.actions.onShowIssueArchive) return null;
+  private createDoneColumnFooter(doneCount: number): HTMLElement | null {
+    if (!this.actions.onShowIssueArchive || doneCount <= KANBAN_DONE_LIMIT) return null;
     const footer = this.el("div", "minutiae-tracker-done-footer");
-    const addArchiveButton = (status: ArchivedIssueStatus, text: string) => {
-      const btn = this.el("button", "minutiae-tracker-done-link", text);
-      btn.type = "button";
-      btn.dataset.archiveStatus = status;
-      btn.addEventListener("click", () => this.openIssueArchive(status));
-      footer.appendChild(btn);
-    };
-    if (doneCount > KANBAN_DONE_LIMIT) addArchiveButton("done", `View all ${doneCount}`);
-    if (canceledCount > 0) {
-      addArchiveButton("canceled", `${ISSUE_STATUS_META.canceled.label} ${canceledCount}`);
+    footer.appendChild(
+      this.createArchiveButton("done", "minutiae-tracker-done-link", `View all ${doneCount}`),
+    );
+    return footer;
+  }
+
+  /** Canceled has no Kanban column, so the header carries its count. */
+  private createCanceledLink(snapshot: TrackerSnapshot): HTMLButtonElement | null {
+    if (
+      !this.actions.onShowIssueArchive ||
+      this.getActiveBoardKind() !== "issues" ||
+      this.getEffectiveViewMode() !== "kanban" ||
+      this.getEffectiveHiddenStatuses().includes("canceled")
+    ) {
+      return null;
     }
-    return footer.children.length > 0 ? footer : null;
+    const canceledCount = this.selectBoardIssues(
+      snapshot,
+      this.scope,
+      this.getEffectiveIssueFilters(),
+    ).filter((issue) => issue.status === "canceled").length;
+    if (canceledCount === 0) return null;
+    return this.createArchiveButton(
+      "canceled",
+      "minutiae-tracker-canceled-link",
+      `${ISSUE_STATUS_META.canceled.label} ${canceledCount}`,
+    );
+  }
+
+  private createArchiveButton(
+    status: ArchivedIssueStatus,
+    className: string,
+    text: string,
+  ): HTMLButtonElement {
+    const btn = this.el("button", className, text);
+    btn.type = "button";
+    btn.dataset.archiveStatus = status;
+    btn.addEventListener("click", () => this.openIssueArchive(status));
+    return btn;
   }
 
   private openIssueArchive(status: ArchivedIssueStatus): void {
