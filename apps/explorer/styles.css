@@ -1,29 +1,22 @@
-/* Split file explorer: top folders, bottom files */
-body.minutiae-split-explorer
-  .workspace-leaf-content[data-type="file-explorer"]
-  > .nav-files-container {
+/* Minutiae Explorer tab: folders on top, files below */
+.workspace-leaf-content[data-type="minutiae-explorer"] > .nav-files-container {
   flex: 0 0 var(--minutiae-top-ratio, 36%);
   min-height: 64px;
   padding-bottom: 6px;
   border-bottom: none;
 }
 
-body.minutiae-split-explorer
-  .workspace-leaf-content[data-type="file-explorer"]
-  > .nav-files-container
-  .nav-file {
+.workspace-leaf-content[data-type="minutiae-explorer"] > .nav-files-container .nav-file {
   display: none !important;
 }
 
-body.minutiae-split-explorer
-  .workspace-leaf-content[data-type="file-explorer"]
+.workspace-leaf-content[data-type="minutiae-explorer"]
   > .nav-files-container
   .nav-folder-children:not(:has(> .nav-folder)) {
   display: none;
 }
 
-body.minutiae-split-explorer
-  .workspace-leaf-content[data-type="file-explorer"]
+.workspace-leaf-content[data-type="minutiae-explorer"]
   > .nav-files-container
   .nav-folder:not(.mod-root)
   > .nav-folder-title {
@@ -31,8 +24,7 @@ body.minutiae-split-explorer
   font-weight: 650;
 }
 
-body.minutiae-split-explorer
-  .workspace-leaf-content[data-type="file-explorer"]
+.workspace-leaf-content[data-type="minutiae-explorer"]
   > .nav-files-container
   .nav-folder:not(.mod-root)
   :where(.nav-folder)
@@ -41,8 +33,7 @@ body.minutiae-split-explorer
   font-weight: 600;
 }
 
-body.minutiae-split-explorer
-  .workspace-leaf-content[data-type="file-explorer"]
+.workspace-leaf-content[data-type="minutiae-explorer"]
   > .nav-files-container
   .nav-folder:not(.mod-root)
   :where(.nav-folder .nav-folder)
@@ -51,8 +42,7 @@ body.minutiae-split-explorer
   font-weight: 550;
 }
 
-body.minutiae-split-explorer
-  .workspace-leaf-content[data-type="file-explorer"]
+.workspace-leaf-content[data-type="minutiae-explorer"]
   > .nav-files-container
   .nav-folder:not(.mod-root)
   :where(.nav-folder .nav-folder .nav-folder)
@@ -61,16 +51,14 @@ body.minutiae-split-explorer
   font-weight: 500;
 }
 
-body.minutiae-split-explorer
-  .workspace-leaf-content[data-type="file-explorer"]
+.workspace-leaf-content[data-type="minutiae-explorer"]
   > .nav-files-container
   .nav-folder:not(.mod-root)
   > .nav-folder-title:hover {
   color: var(--text-accent);
 }
 
-body.minutiae-split-explorer
-  .workspace-leaf-content[data-type="file-explorer"]
+.workspace-leaf-content[data-type="minutiae-explorer"]
   > .nav-files-container
   .nav-folder-title.minutiae-selected-folder {
   background-color: var(

@@ -471,7 +471,8 @@ body:not(.native-scrollbars)
 }
 
 /* File Explorer: folder/file hierarchy, active accent pill & tree guides */
-.workspace-leaf-content[data-type="file-explorer"] :is(.nav-file-title, .nav-folder-title) {
+.workspace-leaf-content:is([data-type="file-explorer"], [data-type="minutiae-explorer"])
+  :is(.nav-file-title, .nav-folder-title) {
   border-radius: 6px;
   margin-bottom: 1px;
   padding-block: 4px;
@@ -507,7 +508,8 @@ body:not(.native-scrollbars)
   color: var(--text-accent);
 }
 
-.workspace-leaf-content[data-type="file-explorer"] .nav-file-title.is-active {
+.workspace-leaf-content:is([data-type="file-explorer"], [data-type="minutiae-explorer"])
+  .nav-file-title.is-active {
   box-shadow: inset 2.5px 0 0 var(--text-accent);
 }
 
@@ -519,7 +521,8 @@ body:not(.native-scrollbars)
   );
 }
 
-.workspace-leaf-content[data-type="file-explorer"] .nav-file-tag {
+.workspace-leaf-content:is([data-type="file-explorer"], [data-type="minutiae-explorer"])
+  .nav-file-tag {
   font-family: var(--font-monospace);
   font-size: 9.5px;
   font-weight: 600;

@@ -17,6 +17,7 @@ import {
 } from "../src/store";
 import {
   type IssueArchiveRequest,
+  type MarkdownRenderFn,
   TrackerWorkspace,
   type TrackerWorkspaceActions,
 } from "../src/workspace";
@@ -365,6 +366,7 @@ class SimpleVaultAdapter implements TrackerVaultAdapter {
 function createWorkspaceHarness(
   extraActions: Partial<TrackerWorkspaceActions> = {},
   viewSource?: BoardViewSource,
+  renderMarkdown?: MarkdownRenderFn,
 ) {
   const doc = new MockDocument();
   const container = doc.createElement("div");
@@ -441,6 +443,7 @@ function createWorkspaceHarness(
     container: container as unknown as HTMLElement,
     store,
     viewSource,
+    renderMarkdown,
     getLabelColors: () => ({}),
     onError: (error) => errors.push(error),
     doc: doc as unknown as Document,
@@ -620,11 +623,8 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     initCard.dispatch("click");
     expect(workspace.getScope()).toEqual({ kind: "initiative", initiativeId: "INI-1" });
     expect(
-      container
-        .querySelectorAll(".minutiae-tracker-card")
-        .map((card) => card.dataset.issueId)
-        .sort(),
-    ).toEqual(["ISS-1", "ISS-3"]);
+      container.querySelectorAll(".minutiae-tracker-card").map((card) => card.dataset.projectId),
+    ).toEqual(["PRJ-1"]);
   });
 
   it("preserves Kanban horizontal scroll and column scroll across store updates", async () => {
@@ -2114,17 +2114,25 @@ describe("TrackerWorkspace default viewer", () => {
     });
   });
 
-  it("applies a project filter inside an initiative scope", () => {
+  it("ignores a stored initiative filter on an initiative board and keeps it for later", () => {
     const viewSource = createMemoryBoardViewSource();
-    const defaults = viewSource.getDefaultViews().issues;
+    const defaults = viewSource.getDefaultViews().projects;
     viewSource.saveView({
       ...defaults,
-      issueFilters: { ...defaults.issueFilters!, project: projectClause("PRJ-2") },
+      projectFilters: { ...defaults.projectFilters!, initiative: projectClause("unassigned") },
     });
     const { container, workspace } = createWorkspaceHarness({}, viewSource);
     workspace.setScope({ kind: "initiative", initiativeId: "INI-1" });
+    expect(projectIdsIn(container)).toEqual(["PRJ-1"]);
 
-    expect(issueIdsIn(container)).toEqual([]);
+    const searchInput = container.querySelector(".minutiae-tracker-search")!;
+    searchInput.value = "nothing matches";
+    searchInput.dispatch("input");
+    expect(projectIdsIn(container)).toEqual([]);
+    expect(viewSource.getDefaultViews().projects.projectFilters).toMatchObject({
+      search: "nothing matches",
+      initiative: projectClause("unassigned"),
+    });
   });
 
   it("keeps layout and hidden statuses on the shared default view object", () => {
@@ -2144,6 +2152,146 @@ describe("TrackerWorkspace default viewer", () => {
     expect(second.workspace.getViewMode()).toBe("list");
     second.workspace.setScope({ kind: "project", projectId: "PRJ-1" });
     expect(second.workspace.getViewMode()).toBe("list");
+  });
+});
+
+function projectIdsIn(container: MockElement): (string | undefined)[] {
+  return container
+    .querySelectorAll(".minutiae-tracker-project-card")
+    .map((card) => card.dataset.projectId);
+}
+
+describe("TrackerWorkspace initiative board", () => {
+  const initiativeScope: TrackerScope = { kind: "initiative", initiativeId: "INI-1" };
+
+  function seedIssue(
+    harness: ReturnType<typeof createWorkspaceHarness>,
+    id: string,
+    status: string,
+  ): void {
+    harness.vault.seed(`Tracker/Issues/${id}.md`, {
+      type: "issue",
+      id,
+      title: `${id} title`,
+      status,
+      project: "PRJ-1",
+      order: 1,
+    });
+  }
+
+  function nestedIssues(container: MockElement): (string | undefined)[][] {
+    return container
+      .querySelectorAll(".minutiae-tracker-project-issue")
+      .map((card) => [
+        card.dataset.issueId,
+        card.querySelector(".minutiae-tracker-card-status-badge")?.textContent,
+      ]);
+  }
+
+  it("shows project-status columns with open issues nested furthest-along first", () => {
+    const harness = createWorkspaceHarness();
+    seedIssue(harness, "ISS-10", "backlog");
+    seedIssue(harness, "ISS-11", "paused");
+    seedIssue(harness, "ISS-12", "progressing");
+    seedIssue(harness, "ISS-13", "done");
+    seedIssue(harness, "ISS-14", "canceled");
+    harness.store.refresh();
+    harness.workspace.setScope(initiativeScope);
+
+    const columns = harness.container.querySelectorAll(".minutiae-tracker-column");
+    expect(columns.map((column) => column.dataset.status)).toEqual([...PROJECT_STATUSES]);
+    expect(projectIdsIn(harness.container)).toEqual(["PRJ-1"]);
+    const expected = [
+      ["ISS-12", "Progressing"],
+      ["ISS-11", "Paused"],
+      ["ISS-1", "Todo"],
+      ["ISS-3", "Todo"],
+      ["ISS-10", "Backlog"],
+    ];
+    expect(nestedIssues(harness.container)).toEqual(expected);
+
+    harness.workspace.setViewMode("list");
+    expect(nestedIssues(harness.container)).toEqual(expected);
+
+    harness.workspace.setScope({ kind: "projects" });
+    expect(nestedIssues(harness.container)).toEqual([]);
+  });
+
+  it("reaches nested issues by keyboard and opens the clicked one", () => {
+    const edited: string[] = [];
+    const { container, workspace } = createWorkspaceHarness({
+      onEditIssue: (issue) => edited.push(issue.id),
+    });
+    workspace.setScope(initiativeScope);
+
+    workspace.handleKeydown({ key: "j", code: "KeyJ" });
+    expect(workspace.getSelectedItem()).toEqual({ kind: "project", id: "PRJ-1" });
+    workspace.handleKeydown({ key: "j", code: "KeyJ" });
+    expect(workspace.getSelectedItem()).toEqual({ kind: "issue", id: "ISS-1" });
+    const first = container.querySelector(
+      '.minutiae-tracker-project-issue[data-issue-id="ISS-1"]',
+    )!;
+    expect(first.classList.contains("is-keyboard-selected")).toBe(true);
+
+    container
+      .querySelector('.minutiae-tracker-project-issue[data-issue-id="ISS-3"]')!
+      .dispatch("click");
+    expect(edited).toEqual(["ISS-3"]);
+    expect(workspace.getScope()).toEqual(initiativeScope);
+  });
+
+  it("creates projects inside the initiative and issues inside the project", () => {
+    const projects: unknown[] = [];
+    const issues: unknown[] = [];
+    const { container, workspace } = createWorkspaceHarness({
+      onCreateProject: (defaults) => projects.push(defaults),
+      onCreateIssue: (defaults) => issues.push(defaults),
+    });
+    workspace.setScope(initiativeScope);
+
+    const clickButton = (title: string) =>
+      container
+        .querySelectorAll("button")
+        .find((button) => button.title === title)!
+        .dispatch("click");
+    clickButton("Add project to Planned");
+    clickButton("New project (Shift+P)");
+    container.querySelector('[data-action="create-project-issue"]')!.dispatch("click");
+    expect(projects).toEqual([
+      { initiativeId: "INI-1", status: "planned" },
+      { initiativeId: "INI-1" },
+    ]);
+    expect(issues).toEqual([{ projectId: "PRJ-1" }]);
+  });
+});
+
+describe("TrackerWorkspace summary", () => {
+  it("renders the scope's Markdown summary once per change and disposes it", async () => {
+    const rendered: string[][] = [];
+    let disposed = 0;
+    const { container, workspace, store } = createWorkspaceHarness(
+      {},
+      undefined,
+      (_target, markdown, sourcePath) => {
+        rendered.push([markdown, sourcePath]);
+        return () => {
+          disposed += 1;
+        };
+      },
+    );
+    const summary = container.querySelector(".minutiae-tracker-summary")!;
+    expect(summary.classList.contains("is-hidden")).toBe(true);
+
+    await store.updateProject("PRJ-1", { description: "# Goal\n\n- **one**\n- two" });
+    workspace.setScope({ kind: "project", projectId: "PRJ-1" });
+    await store.updateIssue("ISS-1", { title: "Renamed" });
+    expect(rendered).toEqual([["# Goal\n\n- **one**\n- two", "Tracker/Projects/PRJ-1 Board.md"]]);
+    expect(summary.classList.contains("is-hidden")).toBe(false);
+
+    workspace.setScope({ kind: "all" });
+    expect(disposed).toBe(1);
+    expect(summary.classList.contains("is-hidden")).toBe(true);
+    expect(summary.children.length).toBe(0);
   });
 });
 

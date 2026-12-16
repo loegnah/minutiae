@@ -1,9 +1,9 @@
 {
   "author": "loegnah",
-  "description": "Split file explorer with follow active file.",
+  "description": "Split file explorer in its own sidebar tab, with follow active file.",
   "id": "minutiae-explorer",
   "isDesktopOnly": false,
-  "minAppVersion": "0.15.0",
+  "minAppVersion": "1.7.2",
   "name": "Minutiae Explorer",
   "version": "0.1.0"
 }

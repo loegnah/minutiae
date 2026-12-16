@@ -466,6 +466,19 @@ export const KANBAN_ISSUE_COLUMNS = [
 ] as const satisfies readonly IssueStatus[];
 export type KanbanIssueColumn = (typeof KANBAN_ISSUE_COLUMNS)[number];
 
+/** Furthest along first. */
+export const OPEN_ISSUE_STATUSES = [
+  "progressing",
+  "paused",
+  "todo",
+  "backlog",
+] as const satisfies readonly IssueStatus[];
+
+export function getOpenIssuesForProject(snapshot: TrackerSnapshot, projectId: string): Issue[] {
+  const grouped = groupIssuesByStatus(getIssuesInScope(snapshot, { kind: "project", projectId }));
+  return OPEN_ISSUE_STATUSES.flatMap((status) => grouped[status]);
+}
+
 export const KANBAN_DONE_LIMIT = 20;
 
 /** Notes without `completed` fall back to their mtime. */

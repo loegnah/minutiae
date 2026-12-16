@@ -58,6 +58,17 @@ function createField(container: HTMLElement, labelText: string): HTMLElement {
   return field;
 }
 
+function createSummaryInput(container: HTMLElement, value = ""): HTMLTextAreaElement {
+  const input = createField(container, "Summary").createEl("textarea", {
+    cls: "minutiae-tracker-textarea",
+    placeholder: "Markdown summary shown under the title",
+  });
+  input.rows = 5;
+  input.value = value;
+  bindMarkdownTextarea(input);
+  return input;
+}
+
 function bindSubmitShortcut(
   container: HTMLElement,
   titleInput: HTMLInputElement,
@@ -294,13 +305,7 @@ export class InitiativeModal extends Modal {
       if (area.id === currentAreaId) option.selected = true;
     }
 
-    const descField = createField(contentEl, "Summary");
-    const descInput = descField.createEl("textarea", {
-      cls: "minutiae-tracker-textarea",
-      placeholder: "Short summary shown on initiative cards",
-    });
-    descInput.rows = 2;
-    descInput.value = this.existing?.description ?? "";
+    const descInput = createSummaryInput(contentEl, this.existing?.description);
 
     let bodyInput: HTMLTextAreaElement | null = null;
     if (!this.existing) {
@@ -454,13 +459,7 @@ export class ProjectModal extends Modal {
       if (initiative.id === selectedInitiativeId) option.selected = true;
     }
 
-    const descField = createField(contentEl, "Summary");
-    const descInput = descField.createEl("textarea", {
-      cls: "minutiae-tracker-textarea",
-      placeholder: "Short summary shown on project cards",
-    });
-    descInput.rows = 2;
-    descInput.value = this.existing?.description ?? "";
+    const descInput = createSummaryInput(contentEl, this.existing?.description);
 
     let bodyInput: HTMLTextAreaElement | null = null;
     if (!this.existing) {

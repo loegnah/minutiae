@@ -552,6 +552,56 @@
   font-size: var(--font-ui-smaller);
 }
 
+.minutiae-tracker-summary {
+  flex-shrink: 0;
+  max-height: 30vh;
+  overflow: auto;
+  padding: 2px 20px 8px;
+  background: var(--mt-column);
+}
+
+.minutiae-tracker-summary.is-hidden {
+  display: none;
+}
+
+.minutiae-tracker-summary-content {
+  max-width: 80ch;
+  color: var(--mt-text);
+  font-size: var(--font-ui-small);
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* Rendered Markdown brings its own blocks; raw newlines between them must not show. */
+.minutiae-tracker-summary-content:has(> *) {
+  white-space: normal;
+}
+
+.minutiae-tracker-summary-content > :first-child {
+  margin-top: 0;
+}
+
+.minutiae-tracker-summary-content > :last-child {
+  margin-bottom: 0;
+}
+
+.minutiae-tracker-summary-content :is(p, ul, ol, blockquote, pre) {
+  margin-block: 6px;
+}
+
+.minutiae-tracker-summary-content :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 10px 4px;
+  font-size: var(--font-ui-medium);
+  line-height: 1.35;
+}
+
+/* A summary is read-only here, so its checkboxes must not look toggleable. */
+.minutiae-tracker-summary-content input[type="checkbox"] {
+  pointer-events: none;
+}
+
 /* Segmented toggle: the pressed segment is ink-reversed */
 .minutiae-tracker-view-toggle {
   display: inline-flex;
@@ -1013,41 +1063,11 @@
   border-top: var(--mt-frame-bold);
 }
 
-/* Overview Grid & Project Strip */
+/* Overview Grid */
 .minutiae-tracker-overview-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 10px;
-}
-
-.minutiae-tracker-strip {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-bottom: 14px;
-  border-bottom: var(--mt-hairline);
-}
-
-.minutiae-tracker-strip-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.minutiae-tracker-strip-title {
-  font-size: 11.5px;
-}
-
-.minutiae-tracker-strip-list {
-  display: flex;
-  gap: 10px;
-  overflow-x: auto;
-  padding: 2px 4px 6px 2px;
-}
-
-.minutiae-tracker-strip-empty {
-  color: var(--mt-text-faint);
-  font-size: var(--font-ui-smaller);
 }
 
 .minutiae-tracker-overview-card {
@@ -1056,12 +1076,6 @@
   flex-direction: column;
   gap: 8px;
   cursor: pointer;
-}
-
-.minutiae-tracker-overview-card.is-compact {
-  min-width: 220px;
-  flex: 0 0 220px;
-  padding: 10px 12px;
 }
 
 .minutiae-tracker-overview-card-top {
@@ -1078,14 +1092,85 @@
 }
 
 .minutiae-tracker-overview-card-desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
   color: var(--mt-text-muted);
   font-size: var(--font-ui-smaller);
   line-height: 1.45;
 }
 
-.minutiae-tracker-parent-tag {
+/* Open issues under a project on an initiative's board */
+.minutiae-tracker-project-issues {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.minutiae-tracker-project-card .minutiae-tracker-project-issues {
+  padding-top: 8px;
+  border-top: var(--mt-hairline);
+}
+
+.minutiae-tracker-list-group > .minutiae-tracker-project-issues {
+  padding: 6px 8px 8px 32px;
+  border-bottom: 1px solid var(--mt-border-subtle);
+}
+
+.minutiae-tracker-project-issue {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--mt-border-subtle);
+  background: var(--mt-column);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.minutiae-tracker-project-issue:hover {
+  border-color: var(--mt-border-strong);
+}
+
+.minutiae-tracker-project-issue.is-keyboard-selected {
+  border-color: var(--mt-accent-line);
+  box-shadow: var(--mt-focus-inset);
+}
+
+.minutiae-tracker-project-issue-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.minutiae-tracker-project-issue-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--mt-text-strong);
+  font-weight: 550;
+}
+
+.minutiae-tracker-project-issue .minutiae-tracker-card-status-badge {
   font-size: 11px;
+}
+
+.minutiae-tracker-project-issue .minutiae-tracker-card-status-badge.is-tone-accent {
+  color: var(--mt-progress-ink);
+}
+
+.minutiae-tracker-project-issue .minutiae-tracker-card-status-badge.is-tone-muted {
   color: var(--mt-text-muted);
+}
+
+.minutiae-tracker-card-status-badge.is-clickable {
+  cursor: pointer;
 }
 
 .minutiae-tracker-overview-card-meta {
@@ -3050,7 +3135,6 @@
   font-weight: 500;
 }
 
-.minutiae-tracker-strip-title,
 .minutiae-tracker-popover-title,
 .minutiae-tracker-shortcut-section h3 {
   color: var(--mt-text-muted);

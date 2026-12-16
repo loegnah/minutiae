@@ -4,13 +4,13 @@ import { App, PluginSettingTab } from "obsidian";
 import type MinutiaeExplorerPlugin from "./main";
 
 export interface MinutiaeSettings {
-  splitExplorer: boolean;
   followActiveFile: boolean;
+  hasAddedTab: boolean;
 }
 
 export const DEFAULT_SETTINGS: MinutiaeSettings = {
-  splitExplorer: true,
   followActiveFile: true,
+  hasAddedTab: false,
 };
 
 export class MinutiaeSettingTab extends PluginSettingTab {
@@ -26,20 +26,8 @@ export class MinutiaeSettingTab extends PluginSettingTab {
     containerEl.empty();
 
     addToggleSetting(containerEl, {
-      name: "Split file explorer",
-      desc: "Show folders on top and files of the selected folder (or root) on the bottom.",
-      value: this.plugin.settings.splitExplorer,
-      onChange: async (value) => {
-        this.plugin.settings.splitExplorer = value;
-        this.plugin.refreshSplitExplorer();
-        this.plugin.followActiveFile();
-        await this.plugin.saveSettings();
-      },
-    });
-
-    addToggleSetting(containerEl, {
       name: "Follow active file",
-      desc: "Reveal the active file in the file explorer whenever it changes.",
+      desc: "Reveal the active file in the Minutiae Explorer tab whenever it changes.",
       value: this.plugin.settings.followActiveFile,
       onChange: async (value) => {
         this.plugin.settings.followActiveFile = value;

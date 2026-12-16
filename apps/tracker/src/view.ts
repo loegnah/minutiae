@@ -1,4 +1,14 @@
-import { ItemView, Menu, Notice, Scope, WorkspaceLeaf, setIcon } from "obsidian";
+import {
+  Component,
+  ItemView,
+  Keymap,
+  MarkdownRenderer,
+  Menu,
+  Notice,
+  Scope,
+  WorkspaceLeaf,
+  setIcon,
+} from "obsidian";
 
 import type MinutiaeTrackerPlugin from "./main";
 import { AreaModal, InitiativeModal, IssueArchiveModal, IssueModal, ProjectModal } from "./modal";
@@ -473,6 +483,8 @@ export class TrackerView extends ItemView {
       onScopeChange: (scope) => this.plugin.setScope(scope),
       subscribeScope: (listener) => this.plugin.subscribeScope(listener),
       viewSource: this.plugin.viewSource,
+      renderMarkdown: (target, markdown, sourcePath) =>
+        this.renderMarkdown(target, markdown, sourcePath),
       onError: (error) => {
         new Notice(error instanceof Error ? error.message : "Tracker action failed.");
       },
@@ -562,6 +574,26 @@ export class TrackerView extends ItemView {
     if (this.app.workspace.layoutReady) {
       void this.plugin.ensureSidebarRevealed(this.leaf);
     }
+  }
+
+  private renderMarkdown(target: HTMLElement, markdown: string, sourcePath: string): () => void {
+    const component = this.addChild(new Component());
+    // Obsidian only wires internal links inside its own Markdown views.
+    target.addEventListener("click", (event) => {
+      const link = (event.target as HTMLElement).closest("a.internal-link");
+      const href = link?.getAttribute("data-href");
+      if (!href) return;
+      event.preventDefault();
+      runSafely(
+        () => this.app.workspace.openLinkText(href, sourcePath, Keymap.isModEvent(event)),
+        "Failed to open link.",
+      );
+    });
+    runSafely(
+      () => MarkdownRenderer.render(this.app, markdown, target, sourcePath, component),
+      "Failed to render summary.",
+    );
+    return () => this.removeChild(component);
   }
 
   async onClose(): Promise<void> {
