@@ -12,6 +12,8 @@ import {
   getInitiativeStats,
   getProjectStats,
   groupProjectsByStatus,
+  resolveInitiativeColor,
+  resolveProjectColor,
 } from "./query";
 import type { TrackerStore } from "./store";
 
@@ -54,6 +56,7 @@ interface NavItemSpec {
   count?: number;
   active: boolean;
   tone?: StatusTone;
+  color?: string | null;
   dataset?: Record<string, string>;
   onSelect(): void;
   onContextMenu?(event: MouseEvent): void;
@@ -187,6 +190,7 @@ export class TrackerSidebar {
         label: initiative.title,
         count: getInitiativeStats(initiative, snapshot).totalIssues,
         active: scope.kind === "initiative" && scope.initiativeId === initiative.id,
+        color: resolveInitiativeColor(initiative),
         dataset: { initiativeId: initiative.id },
         onSelect: () =>
           this.actions.onSelectScope({ kind: "initiative", initiativeId: initiative.id }),
@@ -215,6 +219,7 @@ export class TrackerSidebar {
           count: getProjectStats(project, snapshot).total,
           active: scope.kind === "project" && scope.projectId === project.id,
           tone: PROJECT_STATUS_META[project.status].tone,
+          color: resolveProjectColor(project, snapshot.initiatives),
           dataset: { projectId: project.id },
           onSelect: () => this.actions.onSelectScope({ kind: "project", projectId: project.id }),
           onContextMenu: this.actions.onContextMenuProject
@@ -308,6 +313,10 @@ export class TrackerSidebar {
     const btn = this.el("button", `minutiae-tracker-nav-item${spec.active ? " is-active" : ""}`);
     btn.type = "button";
     if (spec.active) btn.setAttribute("aria-current", "page");
+    if (spec.color) {
+      btn.classList.add("has-entity-color");
+      btn.style.setProperty("--mt-entity-color", spec.color);
+    }
     for (const [key, value] of Object.entries(spec.dataset ?? {})) {
       btn.dataset[key] = value;
     }

@@ -21,8 +21,10 @@ import {
   groupIssuesIntoLanes,
   groupProjectsByStatus,
   pruneIssueFilters,
+  resolveInitiativeColor,
   resolveInitiativeForProject,
   resolveIssueCardDate,
+  resolveProjectColor,
   resolveProjectForIssue,
   sortIssues,
   sortIssuesByCompletion,
@@ -48,6 +50,7 @@ const initiatives: Initiative[] = [
     status: "active",
     areaRef: "AREA-1",
     description: "",
+    color: null,
     filePath: "Tracker/Initiatives/INI-1 Workspace Foundation.md",
     basename: "INI-1 Workspace Foundation",
     mtime: 100,
@@ -62,6 +65,7 @@ const projects: Project[] = [
     status: "progressing",
     initiativeRef: "INI-1",
     description: "",
+    color: null,
     order: 1000,
     filePath: "Tracker/Projects/PRJ-1 Kanban Board.md",
     basename: "PRJ-1 Kanban Board",
@@ -74,6 +78,7 @@ const projects: Project[] = [
     status: "ongoing",
     initiativeRef: null,
     description: "",
+    color: null,
     order: 2000,
     filePath: "Tracker/Projects/PRJ-2 Standalone Docs.md",
     basename: "PRJ-2 Standalone Docs",
@@ -491,5 +496,26 @@ describe("areas above initiatives", () => {
     );
     expect(pruned.area).toEqual({ operator: "is", values: ["unassigned"] });
     expect(pruned.initiative).toBeNull();
+  });
+});
+
+describe("entity color inheritance", () => {
+  it("inherits the parent initiative color unless the project specifies its own", () => {
+    const coloredInitiative: Initiative = { ...initiatives[0], color: "teal" };
+    const inheritingProject: Project = { ...projects[0], color: null };
+    const overriddenProject: Project = { ...projects[0], id: "PRJ-3", color: "crimson" };
+    const standaloneProject: Project = { ...projects[1], color: null };
+    const standaloneColored: Project = { ...projects[1], color: "#123456" };
+
+    expect(resolveInitiativeColor(coloredInitiative)).toBe("#0d9488");
+    expect(resolveInitiativeColor({ ...initiatives[0], color: null })).toBeNull();
+
+    expect(resolveProjectColor(inheritingProject, [coloredInitiative])).toBe("#0d9488");
+    expect(resolveProjectColor(overriddenProject, [coloredInitiative])).toBe("#dc2626");
+    expect(resolveProjectColor(standaloneProject, [coloredInitiative])).toBeNull();
+    expect(resolveProjectColor(standaloneColored, [coloredInitiative])).toBe("#123456");
+
+    const updatedInitiative: Initiative = { ...coloredInitiative, color: "indigo" };
+    expect(resolveProjectColor(inheritingProject, [updatedInitiative])).toBe("#4f46e5");
   });
 });

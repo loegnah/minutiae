@@ -15,6 +15,7 @@ import {
   type ProjectStatus,
   type BoardView,
   type TrackerSnapshot,
+  resolveEntityColorHex,
 } from "./model";
 
 export type TrackerScope =
@@ -231,6 +232,21 @@ export function resolveAreaForInitiative(
 ): Area | null {
   if (!initiative.areaRef) return null;
   return areas.find((area) => matchesEntityRef(area, initiative.areaRef!)) ?? null;
+}
+
+export function resolveInitiativeColor(initiative: Initiative): string | null {
+  return resolveEntityColorHex(initiative.color);
+}
+
+/** Projects without an explicit color inherit their parent initiative's color dynamically. */
+export function resolveProjectColor(
+  project: Project,
+  initiatives: readonly Initiative[],
+): string | null {
+  const own = resolveEntityColorHex(project.color);
+  if (own) return own;
+  const parent = resolveInitiativeForProject(project, initiatives);
+  return parent ? resolveInitiativeColor(parent) : null;
 }
 
 export type HierarchySnapshot = Pick<TrackerSnapshot, "areas" | "initiatives" | "projects">;

@@ -4,6 +4,9 @@ import { AutoSaveController, type AutoSaveStatus, mergeAutoSaveStatuses } from "
 import { bindMarkdownTextarea } from "./markdownTextarea";
 import {
   type Area,
+  type BoardView,
+  type BoardViewTarget,
+  ENTITY_COLOR_PRESETS,
   type FilterClause,
   type FilterOperator,
   INITIATIVE_STATUSES,
@@ -23,13 +26,13 @@ import {
   type Project,
   type ProjectFilterState,
   type ProjectStatus,
-  type BoardView,
-  type BoardViewTarget,
   type ViewMode,
   formatDateInputValue,
+  getEntityColorPreset,
   getLabelColor,
   normalizeLabels,
   parseDateInputValue,
+  resolveEntityColorHex,
 } from "./model";
 import { normalizeNoteBody } from "./noteBody";
 import {
@@ -67,6 +70,124 @@ function createSummaryInput(container: HTMLElement, value = ""): HTMLTextAreaEle
   input.value = value;
   bindMarkdownTextarea(input);
   return input;
+}
+
+interface ColorPickerOptions {
+  initialColor: string | null;
+  emptyLabel: string;
+  emptyHex: string | null;
+}
+
+interface ColorPickerControl {
+  getValue(): string | null;
+  setEmptyPreview(label: string, hex: string | null): void;
+}
+
+function createColorPickerField(
+  container: HTMLElement,
+  options: ColorPickerOptions,
+): ColorPickerControl {
+  let selectedColor: string | null = options.initialColor;
+  let emptyLabel = options.emptyLabel;
+  let emptyHex = options.emptyHex;
+
+  const field = container.createDiv({ cls: "minutiae-tracker-field minutiae-tracker-color-field" });
+  const header = field.createDiv({ cls: "minutiae-tracker-color-header" });
+  header.createEl("label", { cls: "minutiae-tracker-field-label", text: "Color" });
+  const controls = header.createDiv({ cls: "minutiae-tracker-color-controls" });
+
+  const resetBtn = controls.createEl("button", {
+    type: "button",
+    cls: "minutiae-tracker-color-reset",
+  });
+  const resetDot = resetBtn.createSpan({ cls: "minutiae-tracker-color-reset-dot" });
+  const resetText = resetBtn.createSpan({ cls: "minutiae-tracker-color-reset-label" });
+
+  let customBtn: HTMLButtonElement | null = null;
+  const customHex =
+    options.initialColor && !getEntityColorPreset(options.initialColor)
+      ? resolveEntityColorHex(options.initialColor)
+      : null;
+  if (customHex && options.initialColor) {
+    const preservedValue = options.initialColor;
+    customBtn = controls.createEl("button", {
+      type: "button",
+      cls: "minutiae-tracker-color-reset",
+    });
+    customBtn.dataset.color = preservedValue;
+    const customDot = customBtn.createSpan({ cls: "minutiae-tracker-color-reset-dot" });
+    customDot.style.setProperty("--swatch-color", customHex);
+    customBtn.createSpan({ cls: "minutiae-tracker-color-reset-label", text: preservedValue });
+    customBtn.addEventListener("click", () => {
+      selectedColor = preservedValue;
+      syncSelection();
+    });
+  }
+
+  const selectedName = controls.createSpan({ cls: "minutiae-tracker-color-selected-name" });
+
+  const grid = field.createDiv({ cls: "minutiae-tracker-color-grid" });
+  const swatchButtons: { id: string; btn: HTMLButtonElement }[] = [];
+  for (const preset of ENTITY_COLOR_PRESETS) {
+    const btn = grid.createEl("button", {
+      type: "button",
+      cls: "minutiae-tracker-color-swatch",
+    });
+    btn.title = preset.label;
+    btn.setAttribute("aria-label", `Color: ${preset.label}`);
+    btn.dataset.color = preset.id;
+    btn.style.setProperty("--swatch-color", preset.hex);
+    btn.addEventListener("click", () => {
+      selectedColor = preset.id;
+      syncSelection();
+    });
+    swatchButtons.push({ id: preset.id, btn });
+  }
+
+  resetBtn.addEventListener("click", () => {
+    selectedColor = null;
+    syncSelection();
+  });
+
+  const syncEmptyPreview = () => {
+    resetText.setText(emptyLabel);
+    if (emptyHex) {
+      resetDot.removeClass("is-none");
+      resetDot.style.setProperty("--swatch-color", emptyHex);
+    } else {
+      resetDot.addClass("is-none");
+      resetDot.style.removeProperty?.("--swatch-color");
+    }
+  };
+
+  const syncSelection = () => {
+    const isEmpty = selectedColor === null;
+    resetBtn.toggleClass("is-selected", isEmpty);
+    resetBtn.setAttribute("aria-pressed", String(isEmpty));
+    if (customBtn) {
+      const isCustom = selectedColor === customBtn.dataset.color;
+      customBtn.toggleClass("is-selected", isCustom);
+      customBtn.setAttribute("aria-pressed", String(isCustom));
+    }
+    for (const swatch of swatchButtons) {
+      const active = selectedColor === swatch.id;
+      swatch.btn.toggleClass("is-selected", active);
+      swatch.btn.setAttribute("aria-pressed", String(active));
+    }
+    selectedName.setText(getEntityColorPreset(selectedColor)?.label ?? "");
+  };
+
+  syncEmptyPreview();
+  syncSelection();
+
+  return {
+    getValue: () => selectedColor,
+    setEmptyPreview(label: string, hex: string | null) {
+      emptyLabel = label;
+      emptyHex = hex;
+      syncEmptyPreview();
+    },
+  };
 }
 
 function bindSubmitShortcut(
@@ -271,7 +392,9 @@ export class InitiativeModal extends Modal {
       value: this.existing?.title ?? "",
     });
 
-    const statusField = createField(contentEl, "Status");
+    const row = contentEl.createDiv({ cls: "minutiae-tracker-field-row" });
+
+    const statusField = createField(row, "Status");
     const statusSelect = statusField.createEl("select", { cls: "minutiae-tracker-select" });
     for (const status of INITIATIVE_STATUSES) {
       const option = statusSelect.createEl("option", {
@@ -290,7 +413,7 @@ export class InitiativeModal extends Modal {
     const currentAreaId = this.existing
       ? (resolvedArea?.id ?? unresolvedAreaRef ?? "")
       : (this.defaultAreaId ?? "");
-    const areaField = createField(contentEl, "Area");
+    const areaField = createField(row, "Area");
     const areaSelect = areaField.createEl("select", { cls: "minutiae-tracker-select" });
     areaSelect.createEl("option", { value: "", text: "No area" });
     if (unresolvedAreaRef) {
@@ -304,6 +427,12 @@ export class InitiativeModal extends Modal {
       const option = areaSelect.createEl("option", { value: area.id, text: area.title });
       if (area.id === currentAreaId) option.selected = true;
     }
+
+    const colorPicker = createColorPickerField(contentEl, {
+      initialColor: this.existing?.color ?? null,
+      emptyLabel: "None",
+      emptyHex: null,
+    });
 
     const descInput = createSummaryInput(contentEl, this.existing?.description);
 
@@ -327,6 +456,7 @@ export class InitiativeModal extends Modal {
       const status = statusSelect.value as InitiativeStatus;
       const areaId = areaSelect.value || null;
       const description = descInput.value.trim();
+      const color = colorPicker.getValue();
       try {
         if (this.existing) {
           await this.store.updateInitiative(this.existing.id, {
@@ -334,6 +464,7 @@ export class InitiativeModal extends Modal {
             status,
             areaId,
             description,
+            color,
           });
         } else {
           await this.store.createInitiative({
@@ -341,6 +472,7 @@ export class InitiativeModal extends Modal {
             status,
             areaId,
             description,
+            color,
             body: bodyInput?.value ?? "",
           });
         }
@@ -459,6 +591,24 @@ export class ProjectModal extends Modal {
       if (initiative.id === selectedInitiativeId) option.selected = true;
     }
 
+    const resolveEmptyPreview = (initiativeId: string): { label: string; hex: string | null } => {
+      const initiative = snapshot.initiatives.find((item) => item.id === initiativeId) ?? null;
+      const hex = initiative ? resolveEntityColorHex(initiative.color) : null;
+      if (!hex) return { label: "Inherit", hex: null };
+      const preset = initiative ? getEntityColorPreset(initiative.color) : null;
+      return { label: `Inherit (${preset?.label ?? hex})`, hex };
+    };
+    const initialPreview = resolveEmptyPreview(selectedInitiativeId);
+    const colorPicker = createColorPickerField(contentEl, {
+      initialColor: this.existing?.color ?? null,
+      emptyLabel: initialPreview.label,
+      emptyHex: initialPreview.hex,
+    });
+    initiativeSelect.addEventListener("change", () => {
+      const nextPreview = resolveEmptyPreview(initiativeSelect.value);
+      colorPicker.setEmptyPreview(nextPreview.label, nextPreview.hex);
+    });
+
     const descInput = createSummaryInput(contentEl, this.existing?.description);
 
     let bodyInput: HTMLTextAreaElement | null = null;
@@ -481,6 +631,7 @@ export class ProjectModal extends Modal {
       const status = statusSelect.value as ProjectStatus;
       const initiativeId = initiativeSelect.value || null;
       const description = descInput.value.trim();
+      const color = colorPicker.getValue();
       try {
         if (this.existing) {
           await this.store.updateProject(this.existing.id, {
@@ -488,6 +639,7 @@ export class ProjectModal extends Modal {
             status,
             initiativeId,
             description,
+            color,
           });
         } else {
           await this.store.createProject({
@@ -495,6 +647,7 @@ export class ProjectModal extends Modal {
             status,
             initiativeId,
             description,
+            color,
             body: bodyInput?.value ?? "",
           });
         }

@@ -59,7 +59,9 @@ import {
   hasActiveProjectFilters,
   pruneIssueFilters,
   pruneProjectFilters,
+  resolveInitiativeColor,
   resolveInitiativeForProject,
+  resolveProjectColor,
   resolveProjectForIssue,
   groupIssuesByCompletionDay,
   type IssueCardDate,
@@ -81,6 +83,12 @@ import {
 } from "./shortcuts";
 import type { TrackerStore } from "./store";
 import { toPlainSummary } from "./summary";
+
+function applyEntityColor(el: HTMLElement, hex: string | null): void {
+  if (!hex) return;
+  el.classList.add("has-entity-color");
+  el.style.setProperty("--mt-entity-color", hex);
+}
 
 export interface TrackerWorkspaceActions {
   onCreateArea?(): void;
@@ -966,6 +974,7 @@ export class TrackerWorkspace {
           breadcrumb.appendChild(this.el("span", "minutiae-tracker-crumb-sep", "/"));
           const initCrumb = this.el("button", "minutiae-tracker-crumb-btn", parentInitiative.title);
           initCrumb.type = "button";
+          applyEntityColor(initCrumb, resolveInitiativeColor(parentInitiative));
           initCrumb.addEventListener("click", () =>
             this.setScope({ kind: "initiative", initiativeId: parentInitiative.id }),
           );
@@ -1000,6 +1009,7 @@ export class TrackerWorkspace {
 
     if (activeInitiative) {
       const ini = activeInitiative;
+      applyEntityColor(titleRow, resolveInitiativeColor(ini));
       titleRow.appendChild(
         this.el(
           "span",
@@ -1015,6 +1025,7 @@ export class TrackerWorkspace {
 
     if (activeProject) {
       const prj = activeProject;
+      applyEntityColor(titleRow, resolveProjectColor(prj, snapshot.initiatives));
       titleRow.appendChild(
         this.el(
           "span",
@@ -1981,6 +1992,7 @@ export class TrackerWorkspace {
     const stats = getInitiativeStats(initiative, snapshot);
     const card = this.el("div", "minutiae-tracker-overview-card");
     this.bindSelectable(card, { kind: "initiative", id: initiative.id });
+    applyEntityColor(card, resolveInitiativeColor(initiative));
 
     const top = this.el("div", "minutiae-tracker-overview-card-top");
     top.appendChild(this.el("span", "minutiae-tracker-id", initiative.id));
@@ -2259,6 +2271,7 @@ export class TrackerWorkspace {
     card.draggable = true;
     this.bindSelectable(card, { kind: "project", id: project.id });
     card.dataset.status = project.status;
+    applyEntityColor(card, resolveProjectColor(project, snapshot.initiatives));
 
     card.addEventListener("dragstart", (event) => {
       this.draggingItem = { kind: "project", id: project.id };
@@ -2484,6 +2497,7 @@ export class TrackerWorkspace {
     const parentInitiative = this.resolveShownInitiative(snapshot, project);
     const row = this.el("div", "minutiae-tracker-list-row");
     this.bindSelectable(row, { kind: "project", id: project.id });
+    applyEntityColor(row, resolveProjectColor(project, snapshot.initiatives));
 
     const statusSelect = this.el("select", "minutiae-tracker-inline-select");
     statusSelect.setAttribute("aria-label", `Status for ${project.id}`);
@@ -2602,7 +2616,7 @@ export class TrackerWorkspace {
           `minutiae-tracker-lane${collapsed ? " is-collapsed" : ""}`,
         );
         laneEl.dataset.laneKey = lane.key;
-        laneEl.appendChild(this.createLaneHeader(lane, collapsed));
+        laneEl.appendChild(this.createLaneHeader(snapshot, lane, collapsed));
         if (!collapsed) {
           const cells = this.createKanbanCells(
             snapshot,
@@ -2778,9 +2792,18 @@ export class TrackerWorkspace {
     });
   }
 
-  private createLaneHeader(lane: IssueLane, collapsed: boolean): HTMLElement {
+  private createLaneHeader(
+    snapshot: TrackerSnapshot,
+    lane: IssueLane,
+    collapsed: boolean,
+  ): HTMLElement {
     const title = issueLaneTitle(lane);
     const header = this.el("div", "minutiae-tracker-lane-header");
+    if (lane.kind === "initiative" && lane.entity) {
+      applyEntityColor(header, resolveInitiativeColor(lane.entity));
+    } else if (lane.kind === "project" && lane.entity) {
+      applyEntityColor(header, resolveProjectColor(lane.entity, snapshot.initiatives));
+    }
     const toggleCollapsed = () => {
       if (collapsed) this.collapsedLanes.delete(lane.key);
       else this.collapsedLanes.add(lane.key);
@@ -2973,6 +2996,7 @@ export class TrackerWorkspace {
       `minutiae-tracker-project-group is-tone-${tone}${collapsed ? " is-collapsed" : ""}`,
     );
     group.dataset.projectGroup = project.id;
+    applyEntityColor(group, resolveProjectColor(project, snapshot.initiatives));
 
     const toggleCollapsed = () => {
       if (collapsed) this.collapsedProjectGroups.delete(key);
@@ -3076,6 +3100,7 @@ export class TrackerWorkspace {
       if (metaProject) {
         const name = this.el("span", "minutiae-tracker-card-project", metaProject.title);
         name.title = metaProject.title;
+        applyEntityColor(name, resolveProjectColor(metaProject, snapshot.initiatives));
         meta.appendChild(name);
       }
       card.appendChild(meta);
@@ -3097,7 +3122,7 @@ export class TrackerWorkspace {
       footer.appendChild(this.createPriorityIcon(issue));
       if (date) footer.appendChild(this.createIssueCardDate(date));
       if (projectPlacement === "footer" && project) {
-        footer.appendChild(this.createProjectRef(project));
+        footer.appendChild(this.createProjectRef(project, snapshot));
       }
       card.appendChild(footer);
       if (issue.labels.length > 0) {
@@ -3283,23 +3308,27 @@ export class TrackerWorkspace {
     return icon;
   }
 
-  private createProjectRef(project: Project): HTMLButtonElement {
+  private createProjectRef(project: Project, snapshot: TrackerSnapshot): HTMLButtonElement {
     const tone = PROJECT_STATUS_META[project.status].tone;
-    return this.createEntityRef(
+    const btn = this.createEntityRef(
       `minutiae-tracker-entity-ref is-tone-${tone}`,
       "minutiae-tracker-project-glyph",
       project.title,
       () => this.setScope({ kind: "project", projectId: project.id }),
     );
+    applyEntityColor(btn, resolveProjectColor(project, snapshot.initiatives));
+    return btn;
   }
 
   private createInitiativeRef(initiative: Initiative): HTMLButtonElement {
-    return this.createEntityRef(
+    const btn = this.createEntityRef(
       "minutiae-tracker-entity-ref",
       "minutiae-tracker-initiative-glyph",
       initiative.title,
       () => this.setScope({ kind: "initiative", initiativeId: initiative.id }),
     );
+    applyEntityColor(btn, resolveInitiativeColor(initiative));
+    return btn;
   }
 
   private createEntityRef(
@@ -3399,7 +3428,7 @@ export class TrackerWorkspace {
           `minutiae-tracker-lane minutiae-tracker-list-lane${collapsed ? " is-collapsed" : ""}`,
         );
         laneEl.dataset.laneKey = lane.key;
-        laneEl.appendChild(this.createLaneHeader(lane, collapsed));
+        laneEl.appendChild(this.createLaneHeader(snapshot, lane, collapsed));
         if (!collapsed) {
           const laneBody = this.el("div", "minutiae-tracker-list-lane-body");
           ordered.push(
@@ -3505,7 +3534,7 @@ export class TrackerWorkspace {
 
     const project = resolveProjectForIssue(issue, snapshot.projects);
     if (project && this.scope.kind !== "project") {
-      metaWrap.appendChild(this.createProjectRef(project));
+      metaWrap.appendChild(this.createProjectRef(project, snapshot));
     }
 
     const prioritySelect = this.el(

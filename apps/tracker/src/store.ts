@@ -14,6 +14,7 @@ import {
   buildEntityFileName,
   formatTimestamp,
   nextEntityId,
+  normalizeEntityColor,
   normalizeInitiativeStatus,
   normalizeIssuePriority,
   normalizeIssueStatus,
@@ -118,6 +119,7 @@ export interface CreateInitiativeInput {
   status?: InitiativeStatus;
   areaId?: string | null;
   description?: string;
+  color?: string | null;
   body?: string;
 }
 
@@ -126,6 +128,7 @@ export interface UpdateInitiativePatch {
   status?: InitiativeStatus;
   areaId?: string | null;
   description?: string;
+  color?: string | null;
 }
 
 export interface CreateProjectInput {
@@ -133,6 +136,7 @@ export interface CreateProjectInput {
   status?: ProjectStatus;
   initiativeId?: string | null;
   description?: string;
+  color?: string | null;
   body?: string;
 }
 
@@ -141,6 +145,7 @@ export interface UpdateProjectPatch {
   status?: ProjectStatus;
   initiativeId?: string | null;
   description?: string;
+  color?: string | null;
   order?: number;
 }
 
@@ -524,6 +529,7 @@ export class TrackerStore {
     const status = normalizeInitiativeStatus(input.status ?? "active");
     const areaRef = input.areaId?.trim() || null;
     const description = input.description?.trim() ?? "";
+    const color = normalizeEntityColor(input.color);
 
     const folder = this.getFolderForType("initiative");
     await this.adapter.ensureFolder(folder);
@@ -537,6 +543,7 @@ export class TrackerStore {
     };
     if (areaRef) frontmatter.area = areaRef;
     if (description) frontmatter.description = description;
+    if (color) frontmatter.color = color;
 
     const created = await this.adapter.createFile(
       filePath,
@@ -549,6 +556,7 @@ export class TrackerStore {
       status,
       areaRef,
       description,
+      color,
       filePath: created.path,
       basename: created.basename,
       mtime: created.mtime,
@@ -573,6 +581,8 @@ export class TrackerStore {
       patch.areaId !== undefined ? patch.areaId?.trim() || null : existing.areaRef;
     const nextDescription =
       patch.description !== undefined ? patch.description.trim() : existing.description;
+    const nextColor =
+      patch.color !== undefined ? normalizeEntityColor(patch.color) : existing.color;
 
     await this.adapter.updateFrontmatter(existing.filePath, (fm) => {
       fm.type = "initiative";
@@ -586,6 +596,10 @@ export class TrackerStore {
       }
       if (nextDescription) fm.description = nextDescription;
       else delete fm.description;
+      if (patch.color !== undefined) {
+        if (nextColor) fm.color = nextColor;
+        else delete fm.color;
+      }
     });
 
     const updated: Initiative = {
@@ -594,6 +608,7 @@ export class TrackerStore {
       status: nextStatus,
       areaRef: nextAreaRef,
       description: nextDescription,
+      color: nextColor,
       mtime: Date.now(),
     };
     this.snapshot = {
@@ -617,6 +632,7 @@ export class TrackerStore {
     const status = normalizeProjectStatus(input.status ?? "planned");
     const initiativeRef = input.initiativeId?.trim() || null;
     const description = input.description?.trim() ?? "";
+    const color = normalizeEntityColor(input.color);
     const order = this.nextTailOrderForStatus(this.snapshot.projects, status);
 
     const folder = this.getFolderForType("project");
@@ -632,6 +648,7 @@ export class TrackerStore {
     };
     if (initiativeRef) frontmatter.initiative = initiativeRef;
     if (description) frontmatter.description = description;
+    if (color) frontmatter.color = color;
 
     const created = await this.adapter.createFile(
       filePath,
@@ -644,6 +661,7 @@ export class TrackerStore {
       status,
       initiativeRef,
       description,
+      color,
       order,
       filePath: created.path,
       basename: created.basename,
@@ -671,6 +689,8 @@ export class TrackerStore {
         : existing.initiativeRef;
     const nextDescription =
       patch.description !== undefined ? patch.description.trim() : existing.description;
+    const nextColor =
+      patch.color !== undefined ? normalizeEntityColor(patch.color) : existing.color;
     const nextOrder =
       patch.order !== undefined
         ? patch.order
@@ -687,6 +707,10 @@ export class TrackerStore {
       else delete fm.initiative;
       if (nextDescription) fm.description = nextDescription;
       else delete fm.description;
+      if (patch.color !== undefined) {
+        if (nextColor) fm.color = nextColor;
+        else delete fm.color;
+      }
       if (nextOrder !== null) fm.order = nextOrder;
     });
 
@@ -696,6 +720,7 @@ export class TrackerStore {
       status: nextStatus,
       initiativeRef: nextInitiativeRef,
       description: nextDescription,
+      color: nextColor,
       order: nextOrder,
       mtime: Date.now(),
     };

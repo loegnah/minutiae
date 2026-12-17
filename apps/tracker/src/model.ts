@@ -154,6 +154,7 @@ export interface Initiative extends TrackerEntityBase {
   status: InitiativeStatus;
   areaRef: string | null;
   description: string;
+  color: string | null;
 }
 
 export interface Project extends TrackerEntityBase {
@@ -161,6 +162,7 @@ export interface Project extends TrackerEntityBase {
   status: ProjectStatus;
   initiativeRef: string | null;
   description: string;
+  color: string | null;
   order: number | null;
 }
 
@@ -203,6 +205,47 @@ const ISSUE_PRIORITY_SET = new Set<string>(ISSUE_PRIORITIES);
 const PROJECT_STATUS_SET = new Set<string>(PROJECT_STATUSES);
 const INITIATIVE_STATUS_SET = new Set<string>(INITIATIVE_STATUSES);
 
+export interface EntityColorPreset {
+  readonly id: string;
+  readonly label: string;
+  readonly hex: string;
+}
+
+export const ENTITY_COLOR_PRESETS = [
+  { id: "crimson", label: "Crimson", hex: "#dc2626" },
+  { id: "coral", label: "Coral", hex: "#ef5350" },
+  { id: "vermilion", label: "Vermilion", hex: "#ea580c" },
+  { id: "orange", label: "Orange", hex: "#f97316" },
+  { id: "amber", label: "Amber", hex: "#d97706" },
+  { id: "gold", label: "Gold", hex: "#eab308" },
+  { id: "lime", label: "Lime", hex: "#84cc16" },
+  { id: "moss", label: "Moss", hex: "#4d7c0f" },
+  { id: "green", label: "Green", hex: "#16a34a" },
+  { id: "emerald", label: "Emerald", hex: "#10b981" },
+  { id: "teal", label: "Teal", hex: "#0d9488" },
+  { id: "turquoise", label: "Turquoise", hex: "#06b6d4" },
+  { id: "sky", label: "Sky", hex: "#38bdf8" },
+  { id: "cerulean", label: "Cerulean", hex: "#0284c7" },
+  { id: "blue", label: "Blue", hex: "#2563eb" },
+  { id: "indigo", label: "Indigo", hex: "#4f46e5" },
+  { id: "violet", label: "Violet", hex: "#7c3aed" },
+  { id: "purple", label: "Purple", hex: "#a855f7" },
+  { id: "berry", label: "Berry", hex: "#a21caf" },
+  { id: "magenta", label: "Magenta", hex: "#db2777" },
+  { id: "rose", label: "Rose", hex: "#f43f5e" },
+  { id: "sienna", label: "Sienna", hex: "#9a3412" },
+  { id: "bronze", label: "Bronze", hex: "#a16207" },
+  { id: "slate", label: "Slate", hex: "#64748b" },
+] as const satisfies readonly EntityColorPreset[];
+
+export type EntityColorPresetId = (typeof ENTITY_COLOR_PRESETS)[number]["id"];
+
+const ENTITY_COLOR_BY_ID: ReadonlyMap<string, EntityColorPreset> = new Map(
+  ENTITY_COLOR_PRESETS.map((preset) => [preset.id, preset]),
+);
+
+const HEX_COLOR_PATTERN = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
 const DEFAULT_LABEL_PALETTE = [
   "#6366f1",
   "#0ea5e9",
@@ -215,6 +258,25 @@ const DEFAULT_LABEL_PALETTE = [
   "#f97316",
   "#84cc16",
 ] as const;
+
+export function getEntityColorPreset(value: string | null | undefined): EntityColorPreset | null {
+  if (!value) return null;
+  return ENTITY_COLOR_BY_ID.get(value.trim().toLowerCase()) ?? null;
+}
+
+/** Accepts preset IDs or #rgb/#rrggbb hex values so raw frontmatter cannot inject arbitrary CSS. */
+export function normalizeEntityColor(value: unknown): string | null {
+  const raw = readNonEmptyString(value)?.toLowerCase();
+  if (!raw) return null;
+  if (ENTITY_COLOR_BY_ID.has(raw)) return raw;
+  return HEX_COLOR_PATTERN.test(raw) ? raw : null;
+}
+
+export function resolveEntityColorHex(color: string | null | undefined): string | null {
+  const normalized = normalizeEntityColor(color);
+  if (!normalized) return null;
+  return ENTITY_COLOR_BY_ID.get(normalized)?.hex ?? normalized;
+}
 
 function readNonEmptyString(value: unknown): string | null {
   if (typeof value !== "string") return null;
@@ -391,6 +453,7 @@ export function parseEntityFromFrontmatter(
       status: normalizeInitiativeStatus(frontmatter.status),
       areaRef: normalizeEntityRef(frontmatter.area),
       description: readNonEmptyString(frontmatter.description) ?? "",
+      color: normalizeEntityColor(frontmatter.color),
     };
   }
 
@@ -401,6 +464,7 @@ export function parseEntityFromFrontmatter(
       status: normalizeProjectStatus(frontmatter.status),
       initiativeRef: normalizeEntityRef(frontmatter.initiative),
       description: readNonEmptyString(frontmatter.description) ?? "",
+      color: normalizeEntityColor(frontmatter.color),
       order: normalizeOrder(frontmatter.order),
     };
   }

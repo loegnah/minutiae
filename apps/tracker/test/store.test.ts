@@ -598,3 +598,50 @@ describe("TrackerStore issue body", () => {
     await expect(store.readIssueBody("ISS-404")).rejects.toThrow("Issue no longer exists.");
   });
 });
+
+describe("TrackerStore initiative and project colors", () => {
+  it("persists, preserves across unrelated patches, and clears color on initiatives and projects", async () => {
+    const vault = new MemoryVaultAdapter();
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+    const fmOf = (filePath: string) => vault.files.get(filePath)!.frontmatter;
+
+    const initiative = await store.createInitiative({ title: "Core", color: "indigo" });
+    expect(initiative.color).toBe("indigo");
+    expect(fmOf(initiative.filePath).color).toBe("indigo");
+
+    const inheritedProject = await store.createProject({
+      title: "Inherited",
+      initiativeId: initiative.id,
+    });
+    expect(inheritedProject.color).toBeNull();
+    expect(fmOf(inheritedProject.filePath).color).toBeUndefined();
+
+    const customProject = await store.createProject({
+      title: "Custom",
+      initiativeId: initiative.id,
+      color: "coral",
+    });
+    expect(customProject.color).toBe("coral");
+    expect(fmOf(customProject.filePath).color).toBe("coral");
+
+    await store.updateInitiative(initiative.id, { title: "Core v2" });
+    expect(store.getSnapshot().initiatives[0].color).toBe("indigo");
+    expect(fmOf(initiative.filePath).color).toBe("indigo");
+
+    await store.updateProject(customProject.id, { status: "progressing" });
+    expect(store.getSnapshot().projects.find((p) => p.id === customProject.id)?.color).toBe(
+      "coral",
+    );
+    expect(fmOf(customProject.filePath).color).toBe("coral");
+
+    await store.updateProject(customProject.id, { color: null });
+    expect(store.getSnapshot().projects.find((p) => p.id === customProject.id)?.color).toBeNull();
+    expect(fmOf(customProject.filePath).color).toBeUndefined();
+
+    await store.updateInitiative(initiative.id, { color: null });
+    expect(store.getSnapshot().initiatives[0].color).toBeNull();
+    expect(fmOf(initiative.filePath).color).toBeUndefined();
+    expect(store.refresh().initiatives[0].color).toBeNull();
+  });
+});

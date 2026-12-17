@@ -2342,3 +2342,146 @@ describe("TrackerWorkspace initiatives overview", () => {
     expect(created).toEqual(["AREA-2"]);
   });
 });
+
+describe("TrackerWorkspace and TrackerSidebar entity colors", () => {
+  const colorOf = (el: MockElement | null): string | undefined =>
+    el?.style.props.get("--mt-entity-color");
+
+  it("applies initiative color, inherits it onto uncolored projects, supports project overrides, and keeps issue cards neutral", async () => {
+    const harness = createWorkspaceHarness();
+    const { container, store, workspace } = harness;
+    const sidebarContainer = container.ownerDocument.createElement("div");
+    const sidebar = new TrackerSidebar({
+      container: sidebarContainer as unknown as HTMLElement,
+      store,
+      getScope: () => workspace.getScope(),
+      getViews: () => [],
+      doc: container.ownerDocument as unknown as Document,
+      actions: {
+        onSelectScope: (scope) => workspace.setScope(scope),
+        onCreateView() {},
+        onCreateInitiative() {},
+        onCreateProject() {},
+        onCreateIssue() {},
+      },
+    });
+    sidebar.mount();
+
+    await store.updateInitiative("INI-1", { color: "teal" });
+
+    // 1. Initiatives overview card
+    workspace.setScope({ kind: "initiatives" });
+    const iniCard = container.querySelector(
+      '.minutiae-tracker-overview-card[data-initiative-id="INI-1"]',
+    )!;
+    expect(iniCard.classList.contains("has-entity-color")).toBe(true);
+    expect(colorOf(iniCard)).toBe("#0d9488");
+
+    // 2. Initiative detail header
+    workspace.setScope({ kind: "initiative", initiativeId: "INI-1" });
+    expect(colorOf(container.querySelector(".minutiae-tracker-title-row"))).toBe("#0d9488");
+
+    // 3. Projects Kanban card, initiative ref, and List row inherit INI-1 color; PRJ-2 stays neutral
+    workspace.setScope({ kind: "projects" });
+    const prj1Card = container.querySelector(
+      '.minutiae-tracker-project-card[data-project-id="PRJ-1"]',
+    )!;
+    const prj2Card = container.querySelector(
+      '.minutiae-tracker-project-card[data-project-id="PRJ-2"]',
+    )!;
+    expect(colorOf(prj1Card)).toBe("#0d9488");
+    expect(colorOf(prj1Card.querySelector(".minutiae-tracker-entity-ref"))).toBe("#0d9488");
+    expect(prj2Card.classList.contains("has-entity-color")).toBe(false);
+
+    workspace.setViewMode("list");
+    expect(
+      colorOf(container.querySelector('.minutiae-tracker-list-row[data-project-id="PRJ-1"]')),
+    ).toBe("#0d9488");
+    expect(
+      container
+        .querySelector('.minutiae-tracker-list-row[data-project-id="PRJ-2"]')!
+        .classList.contains("has-entity-color"),
+    ).toBe(false);
+
+    // 4. Project detail header + parent initiative breadcrumb
+    workspace.setScope({ kind: "project", projectId: "PRJ-1" });
+    expect(colorOf(container.querySelector(".minutiae-tracker-title-row"))).toBe("#0d9488");
+    const initCrumb = container
+      .querySelectorAll(".minutiae-tracker-crumb-btn")
+      .find((btn) => btn.textContent === "Core")!;
+    expect(colorOf(initCrumb)).toBe("#0d9488");
+
+    // 5. All Issues: project group header, issue card ref, lane headers, and neutral issue card borders
+    workspace.setScope({ kind: "all" });
+    workspace.setViewMode("kanban");
+    expect(
+      colorOf(
+        container.querySelector('.minutiae-tracker-project-group[data-project-group="PRJ-1"]'),
+      ),
+    ).toBe("#0d9488");
+    const issueCard = container.querySelector('.minutiae-tracker-card[data-issue-id="ISS-1"]')!;
+    expect(issueCard.classList.contains("has-entity-color")).toBe(false);
+
+    container.querySelector('[data-control="display"]')!.dispatch("click");
+    container.querySelector('button[data-action="toggle-group-by-project"]')!.dispatch("click");
+    expect(
+      colorOf(
+        container
+          .querySelector('.minutiae-tracker-card[data-issue-id="ISS-1"]')!
+          .querySelector(".minutiae-tracker-entity-ref"),
+      ),
+    ).toBe("#0d9488");
+
+    container.querySelector('[data-sub-group="initiative"]')!.dispatch("click");
+    const iniLaneHeader = container
+      .querySelectorAll(".minutiae-tracker-lane")
+      .find((lane) => lane.dataset.laneKey === "initiative:INI-1")!
+      .querySelector(".minutiae-tracker-lane-header")!;
+    expect(colorOf(iniLaneHeader)).toBe("#0d9488");
+
+    container.querySelector('[data-sub-group="project"]')!.dispatch("click");
+    const prjLaneHeader = container
+      .querySelectorAll(".minutiae-tracker-lane")
+      .find((lane) => lane.dataset.laneKey === "project:PRJ-1")!
+      .querySelector(".minutiae-tracker-lane-header")!;
+    expect(colorOf(prjLaneHeader)).toBe("#0d9488");
+
+    // 6. Sidebar initiative & project items
+    expect(
+      colorOf(
+        sidebarContainer.querySelector('.minutiae-tracker-nav-item[data-initiative-id="INI-1"]'),
+      ),
+    ).toBe("#0d9488");
+    expect(
+      colorOf(
+        sidebarContainer.querySelector('.minutiae-tracker-nav-item[data-project-id="PRJ-1"]'),
+      ),
+    ).toBe("#0d9488");
+
+    // 7. Updating INI-1 propagates to PRJ-1; explicit PRJ-1 color overrides it
+    await store.updateInitiative("INI-1", { color: "indigo" });
+    expect(
+      colorOf(
+        sidebarContainer.querySelector('.minutiae-tracker-nav-item[data-project-id="PRJ-1"]'),
+      ),
+    ).toBe("#4f46e5");
+
+    await store.updateProject("PRJ-1", { color: "crimson" });
+    expect(
+      colorOf(
+        sidebarContainer.querySelector('.minutiae-tracker-nav-item[data-project-id="PRJ-1"]'),
+      ),
+    ).toBe("#dc2626");
+    expect(
+      colorOf(
+        sidebarContainer.querySelector('.minutiae-tracker-nav-item[data-initiative-id="INI-1"]'),
+      ),
+    ).toBe("#4f46e5");
+
+    const prjLaneAfterOverride = container
+      .querySelectorAll(".minutiae-tracker-lane")
+      .find((lane) => lane.dataset.laneKey === "project:PRJ-1")!
+      .querySelector(".minutiae-tracker-lane-header")!;
+    expect(colorOf(prjLaneAfterOverride)).toBe("#dc2626");
+  });
+});
