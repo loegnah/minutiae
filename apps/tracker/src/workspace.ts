@@ -164,7 +164,7 @@ const ISSUE_CLAUSE_FIELDS = [
 
 /** Hierarchy clauses a scope already pins down are neither offered nor applied there. */
 function issueFilterFieldsForScope(scope: TrackerScope): IssueFilterField[] {
-  if (scope.kind === "project" || scope.kind === "inbox") return ["status", "priority", "labels"];
+  if (scope.kind === "project") return ["status", "priority", "labels"];
   return [...ISSUE_CLAUSE_FIELDS];
 }
 
@@ -642,9 +642,6 @@ export class TrackerWorkspace {
       case "scope-all":
         this.setScope({ kind: "all" });
         return true;
-      case "scope-inbox":
-        this.setScope({ kind: "inbox" });
-        return true;
       case "scope-projects":
         this.setScope({ kind: "projects" });
         return true;
@@ -919,10 +916,7 @@ export class TrackerWorkspace {
     const activeView = this.getActiveSavedView();
     const boardKind = this.getActiveBoardKind();
 
-    if (this.scope.kind === "inbox") {
-      title = "Inbox";
-      subtitle = "Issues not assigned to a project";
-    } else if (this.scope.kind === "initiatives") {
+    if (this.scope.kind === "initiatives") {
       title = "Initiatives";
       subtitle = `${snapshot.initiatives.length} initiatives`;
     } else if (this.scope.kind === "projects") {
@@ -1484,7 +1478,7 @@ export class TrackerWorkspace {
         key: "project",
         label: "Project",
         options: [
-          { value: "unassigned", label: "No project (Inbox)" },
+          { value: "unassigned", label: "No project" },
           ...snapshot.projects.map((p) => ({ value: p.id, label: p.title })),
         ],
       });

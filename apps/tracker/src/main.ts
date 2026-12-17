@@ -79,7 +79,6 @@ export default class MinutiaeTrackerPlugin extends Plugin {
         new AreaModal(this.app, this.store).open();
       },
       "open-all-issues": () => void this.openScope({ kind: "all" }),
-      "open-inbox": () => void this.openScope({ kind: "inbox" }),
       "open-projects": () => void this.openScope({ kind: "projects" }),
       "open-initiatives": () => void this.openScope({ kind: "initiatives" }),
     };

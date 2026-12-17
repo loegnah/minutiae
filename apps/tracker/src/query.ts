@@ -19,7 +19,6 @@ import {
 
 export type TrackerScope =
   | { kind: "all" }
-  | { kind: "inbox" }
   | { kind: "initiatives" }
   | { kind: "projects" }
   | { kind: "initiative"; initiativeId: string }
@@ -280,12 +279,6 @@ export function getIssuesInScope(snapshot: TrackerSnapshot, scope: TrackerScope)
     scope.kind === "view"
   ) {
     return [...snapshot.issues];
-  }
-
-  if (scope.kind === "inbox") {
-    return snapshot.issues.filter(
-      (issue) => resolveProjectForIssue(issue, snapshot.projects) === null,
-    );
   }
 
   if (scope.kind === "project") {

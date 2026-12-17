@@ -9,7 +9,6 @@ export type GlobalCommandId =
   | "create-area"
   | "create-view"
   | "open-all-issues"
-  | "open-inbox"
   | "open-projects"
   | "open-initiatives";
 
@@ -75,11 +74,6 @@ export const TRACKER_GLOBAL_COMMANDS: readonly GlobalCommandSpec[] = [
     description: "Open Tracker switched to All Issues",
   },
   {
-    id: "open-inbox",
-    name: "Open Tracker: Inbox",
-    description: "Open Tracker switched to Inbox",
-  },
-  {
     id: "open-projects",
     name: "Open Tracker: Projects",
     description: "Open Tracker switched to Projects",
@@ -102,7 +96,6 @@ export type WorkspaceShortcutAction =
   | "toggle-display"
   | "clear-filters"
   | "scope-all"
-  | "scope-inbox"
   | "scope-projects"
   | "scope-initiatives"
   | "select-next"
@@ -138,9 +131,8 @@ export const WORKSPACE_SHORTCUT_HELP: readonly WorkspaceShortcutHelpEntry[] = [
   { keys: "Shift+X", description: "Clear active filters", category: "view" },
   { keys: "?", description: "Show keyboard shortcuts", category: "view" },
   { keys: "1", description: "Go to All Issues", category: "scope" },
-  { keys: "2", description: "Go to Inbox", category: "scope" },
-  { keys: "3", description: "Go to Projects", category: "scope" },
-  { keys: "4", description: "Go to Initiatives", category: "scope" },
+  { keys: "2", description: "Go to Projects", category: "scope" },
+  { keys: "3", description: "Go to Initiatives", category: "scope" },
   { keys: "J / ↓", description: "Select next card or row", category: "navigation" },
   { keys: "K / ↑", description: "Select previous card or row", category: "navigation" },
   { keys: "H / ←", description: "Select previous column or card", category: "navigation" },
@@ -192,9 +184,8 @@ const WORKSPACE_BINDINGS: readonly ShortcutBinding[] = [
   { action: "toggle-display", codes: ["KeyD"], keys: ["d"], shift: false },
   { action: "clear-filters", codes: ["KeyX"], keys: ["x"], shift: true },
   { action: "scope-all", codes: ["Digit1"], keys: ["1"], shift: false },
-  { action: "scope-inbox", codes: ["Digit2"], keys: ["2"], shift: false },
-  { action: "scope-projects", codes: ["Digit3"], keys: ["3"], shift: false },
-  { action: "scope-initiatives", codes: ["Digit4"], keys: ["4"], shift: false },
+  { action: "scope-projects", codes: ["Digit2"], keys: ["2"], shift: false },
+  { action: "scope-initiatives", codes: ["Digit3"], keys: ["3"], shift: false },
   {
     action: "select-next",
     codes: ["KeyJ", "ArrowDown"],

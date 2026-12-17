@@ -10,13 +10,12 @@ import {
   type TrackerScope,
   evaluateBoardViewCount,
   getInitiativeStats,
-  getIssuesInScope,
   getProjectStats,
   groupProjectsByStatus,
 } from "./query";
 import type { TrackerStore } from "./store";
 
-export const SIDEBAR_SECTION_IDS = ["workspace", "views", "initiatives", "projects"] as const;
+export const SIDEBAR_SECTION_IDS = ["views", "initiatives", "projects"] as const;
 export type SidebarSectionId = (typeof SIDEBAR_SECTION_IDS)[number];
 
 const SIDEBAR_PROJECT_STATUSES = [
@@ -126,46 +125,33 @@ export class TrackerSidebar {
     const primary = this.el("div", "minutiae-tracker-nav-group");
     for (const item of [
       {
-        icon: "inbox",
-        label: "Inbox",
-        count: getIssuesInScope(snapshot, { kind: "inbox" }).length,
-        active: scope.kind === "inbox",
-        onSelect: () => this.actions.onSelectScope({ kind: "inbox" }),
-      },
-      {
         icon: "layers",
-        label: "All Issues",
+        label: "Issue",
         count: snapshot.issues.length,
         active: scope.kind === "all",
+        dataset: { scope: "all" },
         onSelect: () => this.actions.onSelectScope({ kind: "all" }),
+      },
+      {
+        icon: "box",
+        label: "Project",
+        count: snapshot.projects.length,
+        active: scope.kind === "projects",
+        dataset: { scope: "projects" },
+        onSelect: () => this.actions.onSelectScope({ kind: "projects" }),
+      },
+      {
+        icon: "target",
+        label: "Initiative",
+        count: snapshot.initiatives.length,
+        active: scope.kind === "initiatives",
+        dataset: { scope: "initiatives" },
+        onSelect: () => this.actions.onSelectScope({ kind: "initiatives" }),
       },
     ]) {
       primary.appendChild(this.createNavItem(item));
     }
     this.rootEl.appendChild(primary);
-
-    this.renderSection({
-      id: "workspace",
-      label: "Workspace",
-      items: [
-        {
-          icon: "target",
-          label: "Initiatives",
-          count: snapshot.initiatives.length,
-          active: scope.kind === "initiatives",
-          dataset: { scope: "initiatives" },
-          onSelect: () => this.actions.onSelectScope({ kind: "initiatives" }),
-        },
-        {
-          icon: "box",
-          label: "Projects",
-          count: snapshot.projects.length,
-          active: scope.kind === "projects",
-          dataset: { scope: "projects" },
-          onSelect: () => this.actions.onSelectScope({ kind: "projects" }),
-        },
-      ],
-    });
 
     this.renderSection({
       id: "views",

@@ -35,6 +35,11 @@ describe("tracker shortcut registry", () => {
   it("exposes help entries covering creation, view, scope, navigation, and item actions", () => {
     const categories = new Set(WORKSPACE_SHORTCUT_HELP.map((entry) => entry.category));
     expect(categories).toEqual(new Set(["create", "view", "scope", "navigation", "item"]));
+    expect(WORKSPACE_SHORTCUT_HELP.filter((entry) => entry.category === "scope")).toEqual([
+      { keys: "1", description: "Go to All Issues", category: "scope" },
+      { keys: "2", description: "Go to Projects", category: "scope" },
+      { keys: "3", description: "Go to Initiatives", category: "scope" },
+    ]);
     expect(WORKSPACE_SHORTCUT_HELP.some((entry) => entry.keys === "Ctrl+Shift+Backspace")).toBe(
       true,
     );
@@ -62,9 +67,9 @@ describe("resolveWorkspaceShortcut", () => {
       "clear-filters",
     );
     expect(resolveWorkspaceShortcut({ key: "1", code: "Digit1" })).toBe("scope-all");
-    expect(resolveWorkspaceShortcut({ key: "2", code: "Digit2" })).toBe("scope-inbox");
-    expect(resolveWorkspaceShortcut({ key: "3", code: "Digit3" })).toBe("scope-projects");
-    expect(resolveWorkspaceShortcut({ key: "4", code: "Digit4" })).toBe("scope-initiatives");
+    expect(resolveWorkspaceShortcut({ key: "2", code: "Digit2" })).toBe("scope-projects");
+    expect(resolveWorkspaceShortcut({ key: "3", code: "Digit3" })).toBe("scope-initiatives");
+    expect(resolveWorkspaceShortcut({ key: "4", code: "Digit4" })).toBeNull();
   });
 
   it("works under Korean IME layouts via physical key codes", () => {

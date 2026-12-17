@@ -160,14 +160,13 @@ describe("hierarchy resolution and scoping", () => {
     expect(resolveInitiativeForProject(projects[1], initiatives)).toBeNull();
   });
 
-  it("scopes issues by all, inbox, project, and initiative", () => {
+  it("scopes issues by all, project, and initiative", () => {
     expect(getIssuesInScope(snapshot, { kind: "all" }).map((i) => i.id)).toEqual([
       "ISS-1",
       "ISS-2",
       "ISS-3",
       "ISS-4",
     ]);
-    expect(getIssuesInScope(snapshot, { kind: "inbox" }).map((i) => i.id)).toEqual(["ISS-3"]);
     expect(
       getIssuesInScope(snapshot, { kind: "project", projectId: "PRJ-1" }).map((i) => i.id),
     ).toEqual(["ISS-1", "ISS-2", "ISS-4"]);

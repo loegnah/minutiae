@@ -16,7 +16,7 @@ Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 �
   - **이슈·프로젝트 칸반·리스트 뷰 & Display**: 이슈(`backlog`, `todo`, `paused`, `progressing`, `done`, `canceled`)와 프로젝트(`planned`, `paused`, `progressing`, `ongoing`, `completed`, `canceled`) 모두 칸반(드래그앤드롭 상태 이동·순서 정렬)과 리스트 뷰를 제공한다. `Display` 팝오버와 컬럼 숨김 버튼으로 상태를 완전히 숨기거나 다시 표시할 수 있다. 이슈 칸반은 기본으로 각 컬럼 안의 이슈를 프로젝트 헤더 아래에 트리 형태로 묶어 보여 주며(그룹별 접기 지원), `Display → Group by project` 스위치로 끌 수 있다.
   - **Linear 스타일 필터 & 커스텀 뷰**: 속성별 `is` / `is not` 다중 필터 칩(`+ Filter`), `Save as view`, 오른쪽 사이드바 `Views` 섹션에서 커스텀 뷰를 생성·편집·조회할 수 있다. 우클릭 컨텍스트 메뉴로 편집·상태/우선순위 변경·삭제를 바로 실행한다.
   - **공개 API**: 다른 플러그인은 `app.plugins.getPlugin("minutiae-tracker").api`로 이슈를 읽는다. 계약 타입은 `@minutiae/shared/trackerApi`의 `TrackerApi`다.
-  - **전역 및 뷰 내부 키보드 단축키**: 트래커 화면 밖에서도 `Ctrl+Shift+T`(트래커 열기), `Ctrl+Shift+I`(새 이슈), `Ctrl+Shift+P`(새 프로젝트), `Ctrl+Shift+N`(새 이니셔티브), `Ctrl+Shift+V`(새 뷰), `Ctrl+Shift+B`(사이드바)로 바로 실행할 수 있으며 `설정 → 단축키`에서 스코프 이동 커맨드까지 자유롭게 변경할 수 있다. 트래커 뷰 내부에서는 `C`/`Shift+P`/`Shift+I`/`Shift+V`(생성), `V`(칸반↔리스트), `/`(검색), `F`(필터), `D`(Display), `1`~`4`(스코프 이동), `J`/`K`/`H`/`L`(카드·행 탐색), `Enter`/`E`/`O`/`S`/`P`(열기·편집·노트·상태·우선순위), `?`(단축키 안내)를 지원한다.
+  - **전역 및 뷰 내부 키보드 단축키**: 트래커 화면 밖에서도 `Ctrl+Shift+T`(트래커 열기), `Ctrl+Shift+I`(새 이슈), `Ctrl+Shift+P`(새 프로젝트), `Ctrl+Shift+N`(새 이니셔티브), `Ctrl+Shift+V`(새 뷰), `Ctrl+Shift+B`(사이드바)로 바로 실행할 수 있으며 `설정 → 단축키`에서 스코프 이동 커맨드까지 자유롭게 변경할 수 있다. 트래커 뷰 내부에서는 `C`/`Shift+P`/`Shift+I`/`Shift+V`(생성), `V`(칸반↔리스트), `/`(검색), `F`(필터), `D`(Display), `1`~`3`(스코프 이동), `J`/`K`/`H`/`L`(카드·행 탐색), `Enter`/`E`/`O`/`S`/`P`(열기·편집·노트·상태·우선순위), `?`(단축키 안내)를 지원한다.
 
 - **Minutiae MCP** (`apps/mcp`, id `minutiae-mcp`, 데스크톱 전용)
   - **로컬 MCP 서버**: Obsidian이 켜져 있는 동안 `http://127.0.0.1:44000/mcp`에서 Streamable HTTP MCP 서버를 연다. 모바일에서는 로드되지 않는다.

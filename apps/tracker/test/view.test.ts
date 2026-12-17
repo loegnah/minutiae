@@ -898,6 +898,32 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
 
     expect(mainContainer.querySelector(".minutiae-tracker-sidebar")).toBeNull();
     expect(
+      sidebarContainer.querySelector('.minutiae-tracker-nav-section[data-section="workspace"]'),
+    ).toBeNull();
+    expect(
+      sidebarContainer
+        .querySelector(".minutiae-tracker-nav-group")!
+        .querySelectorAll(".minutiae-tracker-nav-item-label")
+        .map((label) => label.textContent),
+    ).toEqual(["Issue", "Project", "Initiative"]);
+    expect(
+      sidebarContainer
+        .querySelectorAll(".minutiae-tracker-nav-item-label")
+        .map((label) => label.textContent),
+    ).not.toContain("Inbox");
+    sidebarContainer
+      .querySelector('.minutiae-tracker-nav-item[data-scope="initiatives"]')!
+      .dispatch("click");
+    expect(workspace.getScope()).toEqual({ kind: "initiatives" });
+    sidebarContainer
+      .querySelector('.minutiae-tracker-nav-item[data-scope="projects"]')!
+      .dispatch("click");
+    expect(workspace.getScope()).toEqual({ kind: "projects" });
+    sidebarContainer
+      .querySelector('.minutiae-tracker-nav-item[data-scope="all"]')!
+      .dispatch("click");
+    expect(workspace.getScope()).toEqual({ kind: "all" });
+    expect(
       mainContainer.querySelectorAll("button").some((btn) => btn.textContent.includes("↗")),
     ).toBe(false);
 
@@ -1156,7 +1182,7 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     ).toBe(true);
     expect(searchInput.focused).toBe(false);
 
-    // Scope switching 1-4 and Shift+X filter clearing
+    // Scope switching 1-3 and Shift+X filter clearing
     searchInput.value = "First";
     searchInput.dispatch("input");
     expect(container.querySelectorAll(".minutiae-tracker-list-row").length).toBe(1);
@@ -1164,12 +1190,12 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     expect(container.querySelectorAll(".minutiae-tracker-list-row").length).toBe(4);
 
     doc.dispatch("keydown", { key: "2", code: "Digit2" });
-    expect(workspace.getScope()).toEqual({ kind: "inbox" });
-    doc.dispatch("keydown", { key: "3", code: "Digit3" });
     expect(workspace.getScope()).toEqual({ kind: "projects" });
-    doc.dispatch("keydown", { key: "4", code: "Digit4" });
+    doc.dispatch("keydown", { key: "3", code: "Digit3" });
     expect(workspace.getScope()).toEqual({ kind: "initiatives" });
     doc.dispatch("keydown", { key: "1", code: "Digit1" });
+    expect(workspace.getScope()).toEqual({ kind: "all" });
+    doc.dispatch("keydown", { key: "4", code: "Digit4" });
     expect(workspace.getScope()).toEqual({ kind: "all" });
 
     workspace.destroy();
@@ -1200,7 +1226,6 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
       workspace.handleKeydown({ key: "Escape", code: "Escape", ...extra });
 
     const otherScopes: TrackerScope[] = [
-      { kind: "inbox" },
       { kind: "projects" },
       { kind: "initiatives" },
       { kind: "project", projectId: "PRJ-1" },
@@ -1341,8 +1366,8 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     expect(workspace.handleKeydown({ key: "Escape", code: "Escape" })).toBe(true);
     expect(workspace.getSelectedItem()).toBeNull();
 
-    // Switch to Projects (3): first non-empty column is progressing (PRJ-1); e edits, p is no-op, Enter drills into project
-    workspace.handleKeydown({ key: "3", code: "Digit3" });
+    // Switch to Projects (2): first non-empty column is progressing (PRJ-1); e edits, p is no-op, Enter drills into project
+    workspace.handleKeydown({ key: "2", code: "Digit2" });
     workspace.handleKeydown({ key: "j", code: "KeyJ" });
     expect(workspace.getSelectedItem()).toEqual({ kind: "project", id: "PRJ-1" });
     expect(workspace.handleKeydown({ key: "p", code: "KeyP" })).toBe(false);
@@ -1355,7 +1380,7 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     workspace.destroy();
   });
 
-  it("clears stale project filters when switching from All Issues to Inbox via external scope change", () => {
+  it("ignores stale project filters when switching from All Issues to a project via external scope change", () => {
     const { store } = createWorkspaceHarness();
     const doc = new MockDocument();
     const container = doc.createElement("div");
@@ -1396,7 +1421,6 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     });
     workspace.mount();
 
-    // Filter by PRJ-1 in All Issues
     container.querySelector('[data-control="filter"]')!.dispatch("click");
     container.querySelector('[data-filter-field="project"]')!.dispatch("click");
     container.querySelector('[data-filter-value="PRJ-1"]')!.dispatch("click");
@@ -1404,11 +1428,10 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
       container.querySelectorAll(".minutiae-tracker-list-row").map((row) => row.dataset.issueId),
     ).toEqual(["ISS-1", "ISS-3"]);
 
-    // External scope change to Inbox (like global Open Tracker: Inbox command) clears stale project filter
-    setExternalScope({ kind: "inbox" });
+    setExternalScope({ kind: "project", projectId: "PRJ-2" });
     expect(
       container.querySelectorAll(".minutiae-tracker-list-row").map((row) => row.dataset.issueId),
-    ).toEqual(["ISS-4"]);
+    ).toEqual(["ISS-2"]);
 
     workspace.destroy();
   });
@@ -1485,7 +1508,7 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     expect(store.getSnapshot().issues.some((i) => i.id === "ISS-4")).toBe(false);
 
     // Selecting a project and pressing Ctrl+Shift+Backspace -> ignored (issues only)
-    workspace.handleKeydown({ key: "3", code: "Digit3" });
+    workspace.handleKeydown({ key: "2", code: "Digit2" });
     workspace.handleKeydown({ key: "j", code: "KeyJ" });
     expect(workspace.getSelectedItem()).toEqual({ kind: "project", id: "PRJ-1" });
     expect(workspace.handleKeydown(deleteEvent)).toBe(false);
@@ -2102,7 +2125,7 @@ describe("TrackerWorkspace default viewer", () => {
       issueFilters: { ...defaults.issueFilters!, project: projectClause("PRJ-2") },
     });
     const { container, workspace } = createWorkspaceHarness({}, viewSource);
-    workspace.setScope({ kind: "inbox" });
+    workspace.setScope({ kind: "project", projectId: "PRJ-1" });
 
     const searchInput = container.querySelector(".minutiae-tracker-search")!;
     searchInput.value = "Backlog";

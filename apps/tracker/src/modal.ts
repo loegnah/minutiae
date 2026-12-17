@@ -695,7 +695,7 @@ export class IssueModal extends Modal {
     const projectSelect = projectField.createEl("select", { cls: "minutiae-tracker-select" });
     const unassignedOption = projectSelect.createEl("option", {
       value: "",
-      text: "No project (Inbox)",
+      text: "No project",
     });
     if (!selectedProjectId) unassignedOption.selected = true;
     if (unresolvedProjectRef) {
@@ -1353,7 +1353,7 @@ export class CustomViewModal extends Modal {
           dynamicArea,
           "Project filter",
           [
-            { value: "unassigned", label: "No project (Inbox)" },
+            { value: "unassigned", label: "No project" },
             ...snapshot.projects.map((p) => ({ value: p.id, label: p.title })),
           ],
           () => issueFilters.project,

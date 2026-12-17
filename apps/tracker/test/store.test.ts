@@ -407,7 +407,7 @@ describe("TrackerStore CRUD and Kanban moves", () => {
     expect(reloadedGrouped.todo.map((i) => i.id)).toEqual([b.id, c.id]);
   });
 
-  it("handles deleting a project cleanly by leaving its issues unassigned in inbox", async () => {
+  it("handles deleting a project cleanly by leaving its issues unassigned", async () => {
     const vault = new MemoryVaultAdapter();
     const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
     store.refresh();
@@ -416,9 +416,8 @@ describe("TrackerStore CRUD and Kanban moves", () => {
     const iss = await store.createIssue({ title: "Orphaned task", projectId: prj.id });
 
     expect(await store.deleteEntity("project", prj.id)).toBe(true);
-    expect(getIssuesInScope(store.getSnapshot(), { kind: "inbox" }).map((i) => i.id)).toEqual([
-      iss.id,
-    ]);
+    const remaining = store.getSnapshot().issues.find((i) => i.id === iss.id);
+    expect(remaining?.projectRef).toBeNull();
   });
 
   it("removes the project link from every issue that referenced a deleted project", async () => {
