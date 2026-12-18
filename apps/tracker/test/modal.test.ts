@@ -1,7 +1,7 @@
 import { describe, expect, it, mock } from "bun:test";
 
-import type { IssueStatus } from "../src/model";
-import type { CreateIssueInput, TrackerStore } from "../src/store";
+import type { Initiative, Issue, IssueStatus, Project, ProjectStatus } from "../src/model";
+import type { CreateIssueInput, TrackerStore, UpdateIssuePatch } from "../src/store";
 
 interface ElementOptions {
   cls?: string;
@@ -18,6 +18,7 @@ class FakeElement {
   readonly children: FakeElement[] = [];
   readonly style = { setProperty() {} };
   readonly listeners = new Map<string, Listener[]>();
+  readonly classes: string[] = [];
   text = "";
   selected = false;
   disabled = false;
@@ -44,6 +45,7 @@ class FakeElement {
     const el = new FakeElement(tag);
     el.text = options.text ?? "";
     el.value = options.value ?? "";
+    if (options.cls) el.classes.push(...options.cls.split(" "));
     this.children.push(el);
     return el;
   }
@@ -60,7 +62,11 @@ class FakeElement {
     this.children.length = 0;
   }
 
-  addClass(): void {}
+  addClass(cls: string): void {
+    this.classes.push(cls);
+  }
+
+  toggleClass(): void {}
 
   focus(): void {}
 
@@ -82,9 +88,37 @@ class FakeElement {
   }
 }
 
+interface ProjectOptionLike {
+  id: string | null;
+}
+
+interface ProjectSuggestLike {
+  getSuggestions(query: string): ProjectOptionLike[];
+  renderSuggestion(option: ProjectOptionLike, el: FakeElement): void;
+  selectSuggestion(option: ProjectOptionLike): void;
+}
+
+let createdSuggests: ProjectSuggestLike[] = [];
+
 void mock.module("obsidian", () => ({
+  AbstractInputSuggest: class {
+    constructor(
+      readonly app: unknown,
+      readonly textInputEl: FakeElement,
+    ) {
+      createdSuggests.push(this as unknown as ProjectSuggestLike);
+    }
+    setValue(value: string): void {
+      this.textInputEl.value = value;
+    }
+    getValue(): string {
+      return this.textInputEl.value;
+    }
+    close(): void {}
+  },
   Modal: class {
     readonly contentEl = new FakeElement("div");
+    readonly scope = { register() {} };
     constructor(readonly app: unknown) {}
     close(): void {}
   },
@@ -132,5 +166,207 @@ describe("IssueModal new issue status", () => {
 
     expect(selectedStatus).toBe("todo");
     expect(created[0].status).toBe("todo");
+  });
+});
+
+function makeProject(
+  id: string,
+  title: string,
+  status: ProjectStatus,
+  initiativeRef: string | null,
+) {
+  return {
+    type: "project",
+    id,
+    title,
+    status,
+    initiativeRef,
+    description: "",
+    color: null,
+    order: null,
+    filePath: `${id}.md`,
+    basename: id,
+    mtime: 0,
+  } satisfies Project;
+}
+
+const growthInitiative = {
+  type: "initiative",
+  id: "INI-1",
+  title: "Growth",
+  status: "active",
+  areaRef: null,
+  description: "",
+  color: null,
+  filePath: "INI-1.md",
+  basename: "INI-1",
+  mtime: 0,
+} satisfies Initiative;
+
+const pickerSnapshot = {
+  areas: [],
+  initiatives: [growthInitiative],
+  projects: [
+    makeProject("PRJ-3", "Alphabet soup", "completed", null),
+    makeProject("PRJ-2", "Beta launch", "planned", null),
+    makeProject("PRJ-1", "Alpha site", "progressing", "INI-1"),
+  ],
+  issues: [],
+};
+
+function openProjectPicker(
+  store: Partial<TrackerStore>,
+  options: ConstructorParameters<typeof IssueModal>[2] = {},
+) {
+  createdSuggests = [];
+  const modal = new IssueModal(
+    {} as never,
+    { getSnapshot: () => pickerSnapshot, ...store } as unknown as TrackerStore,
+    options,
+  );
+  modal.onOpen();
+  const root = modal.contentEl as unknown as FakeElement;
+  const [titleInput] = root.findAll((el) => el.tag === "input");
+  const [picker] = createdSuggests;
+  return { modal, root, titleInput, picker };
+}
+
+function renderCandidate(picker: ProjectSuggestLike, option: ProjectOptionLike) {
+  const el = new FakeElement("div");
+  picker.renderSuggestion(option, el);
+  const parts = el.findAll(() => true);
+  return {
+    texts: parts.map((part) => part.text).filter(Boolean),
+    classes: parts.flatMap((part) => part.classes),
+  };
+}
+
+describe("IssueModal project picker", () => {
+  it("lists no project first, then active projects before planned and finished ones", () => {
+    const { picker } = openProjectPicker({});
+
+    expect(picker.getSuggestions("").map((option) => option.id)).toEqual([
+      null,
+      "PRJ-1",
+      "PRJ-2",
+      "PRJ-3",
+    ]);
+  });
+
+  it("filters candidates by title or id, ignoring case", () => {
+    const { picker } = openProjectPicker({});
+
+    expect(picker.getSuggestions("ALPHA").map((option) => option.id)).toEqual(["PRJ-1", "PRJ-3"]);
+    expect(picker.getSuggestions("prj-2").map((option) => option.id)).toEqual(["PRJ-2"]);
+    expect(picker.getSuggestions("no proj").map((option) => option.id)).toEqual([null]);
+    expect(picker.getSuggestions("zzz")).toEqual([]);
+  });
+
+  it("shows id, title, status and initiative for each candidate", () => {
+    const { picker } = openProjectPicker({});
+    const [, alpha, beta] = picker.getSuggestions("");
+
+    const alphaView = renderCandidate(picker, alpha);
+    expect(alphaView.texts).toEqual(["PRJ-1", "Alpha site", "Progressing", "Growth"]);
+    expect(alphaView.classes).toContain("is-tone-accent");
+
+    const betaView = renderCandidate(picker, beta);
+    expect(betaView.texts).toEqual(["PRJ-2", "Beta launch", "Planned"]);
+    expect(betaView.classes).toContain("is-tone-muted");
+  });
+
+  it("lists everything while the input still shows the current project", () => {
+    const { root, picker } = openProjectPicker({}, { defaultProjectId: "PRJ-2" });
+    const projectInput = root.findAll((el) => el.tag === "input")[1];
+
+    expect(projectInput.value).toBe("PRJ-2 · Beta launch");
+    expect(picker.getSuggestions(projectInput.value)).toHaveLength(4);
+  });
+
+  it("creates the issue with the picked project", async () => {
+    const created: CreateIssueInput[] = [];
+    const { root, titleInput, picker } = openProjectPicker({
+      createIssue: async (input: CreateIssueInput) => {
+        created.push(input);
+        return {} as Issue;
+      },
+    });
+    titleInput.value = "Ship picker";
+    const [beta] = picker.getSuggestions("beta");
+    picker.selectSuggestion(beta);
+
+    const [createButton] = root.findAll((el) => el.tag === "button" && el.text === "Create");
+    createButton.dispatch("click");
+    await Promise.resolve();
+
+    expect(created.map((input) => input.projectId)).toEqual(["PRJ-2"]);
+  });
+
+  it("creates an unassigned issue when no project is picked over a default", async () => {
+    const created: CreateIssueInput[] = [];
+    const { root, titleInput, picker } = openProjectPicker(
+      {
+        createIssue: async (input: CreateIssueInput) => {
+          created.push(input);
+          return {} as Issue;
+        },
+      },
+      { defaultProjectId: "PRJ-1" },
+    );
+    titleInput.value = "Loose task";
+    const [noProject] = picker.getSuggestions("");
+    picker.selectSuggestion(noProject);
+
+    const [createButton] = root.findAll((el) => el.tag === "button" && el.text === "Create");
+    createButton.dispatch("click");
+    await Promise.resolve();
+
+    expect(created.map((input) => input.projectId)).toEqual([null]);
+  });
+
+  it("saves the picked project on an existing issue and keeps an unlinked project selectable", async () => {
+    const existing = {
+      type: "issue",
+      id: "ISS-9",
+      title: "Old task",
+      status: "todo",
+      priority: "none",
+      labels: [],
+      projectRef: "PRJ-404",
+      order: null,
+      createdAt: null,
+      startedAt: null,
+      completedAt: null,
+      filePath: "ISS-9.md",
+      basename: "ISS-9",
+      mtime: 0,
+    } satisfies Issue;
+    const patches: UpdateIssuePatch[] = [];
+    const { modal, picker } = openProjectPicker(
+      {
+        readIssueBody: async () => "",
+        updateIssue: async (_id: string, patch: UpdateIssuePatch) => {
+          patches.push(patch);
+          return { ...existing, projectRef: patch.projectId ?? null };
+        },
+      },
+      { existing },
+    );
+
+    const options = picker.getSuggestions("");
+    expect(options.map((option) => option.id)).toEqual([
+      null,
+      "PRJ-404",
+      "PRJ-1",
+      "PRJ-2",
+      "PRJ-3",
+    ]);
+    expect(renderCandidate(picker, options[1]).texts).toContain("Not found in tracker");
+
+    picker.selectSuggestion(options[2]);
+    modal.onClose();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(patches.map((patch) => patch.projectId)).toEqual(["PRJ-1"]);
   });
 });

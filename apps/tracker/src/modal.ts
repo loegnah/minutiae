@@ -1,4 +1,4 @@
-import { App, Modal, Notice, setIcon } from "obsidian";
+import { AbstractInputSuggest, App, Modal, Notice, setIcon } from "obsidian";
 
 import { AutoSaveController, type AutoSaveStatus, mergeAutoSaveStatuses } from "./autosave";
 import { bindMarkdownTextarea } from "./markdownTextarea";
@@ -37,11 +37,13 @@ import {
 } from "./model";
 import { normalizeNoteBody } from "./noteBody";
 import {
+  type HierarchySnapshot,
   cloneIssueFilters,
   cloneProjectFilters,
   collectAllLabels,
   createEmptyIssueFilters,
   createEmptyProjectFilters,
+  groupProjectsByStatus,
   resolveAreaForInitiative,
   resolveInitiativeForProject,
   resolveProjectForIssue,
@@ -688,6 +690,145 @@ export class ProjectModal extends Modal {
   }
 }
 
+/** Active statuses first, as in the sidebar, then the rest. */
+const PROJECT_PICKER_STATUS_ORDER = [
+  "progressing",
+  "ongoing",
+  "paused",
+  "planned",
+  "completed",
+  "canceled",
+] as const satisfies readonly ProjectStatus[];
+
+const NO_PROJECT_LABEL = "No project";
+
+interface ProjectPickerOption {
+  /** null means the issue has no project. */
+  id: string | null;
+  /** Text the input shows once the option is picked. */
+  label: string;
+  project: Project | null;
+  initiative: Initiative | null;
+}
+
+function buildProjectPickerOptions(
+  snapshot: Pick<HierarchySnapshot, "initiatives" | "projects">,
+  unresolvedProjectRef: string | null,
+): ProjectPickerOption[] {
+  const options: ProjectPickerOption[] = [{ id: null, label: "", project: null, initiative: null }];
+  if (unresolvedProjectRef) {
+    options.push({
+      id: unresolvedProjectRef,
+      label: `${unresolvedProjectRef} (unlinked)`,
+      project: null,
+      initiative: null,
+    });
+  }
+  const projectsByStatus = groupProjectsByStatus(snapshot.projects);
+  for (const status of PROJECT_PICKER_STATUS_ORDER) {
+    for (const project of projectsByStatus[status]) {
+      options.push({
+        id: project.id,
+        label: `${project.id} · ${project.title}`,
+        project,
+        initiative: resolveInitiativeForProject(project, snapshot.initiatives),
+      });
+    }
+  }
+  return options;
+}
+
+function filterProjectPickerOptions(
+  options: readonly ProjectPickerOption[],
+  query: string,
+): ProjectPickerOption[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [...options];
+  return options.filter((option) => {
+    if (option.id === null) return NO_PROJECT_LABEL.toLowerCase().includes(needle);
+    return (
+      option.id.toLowerCase().includes(needle) ||
+      (option.project?.title.toLowerCase().includes(needle) ?? false)
+    );
+  });
+}
+
+function renderProjectPickerOption(option: ProjectPickerOption, el: HTMLElement): void {
+  el.addClass("minutiae-tracker-project-option");
+  const main = el.createDiv({ cls: "minutiae-tracker-project-option-main" });
+  if (option.id === null) {
+    main.createSpan({ cls: "minutiae-tracker-project-option-title", text: NO_PROJECT_LABEL });
+    return;
+  }
+  const { project } = option;
+  if (project) {
+    main.createSpan({
+      cls: `minutiae-tracker-status-dot is-tone-${PROJECT_STATUS_META[project.status].tone}`,
+    });
+  }
+  main.createSpan({ cls: "minutiae-tracker-project-option-id", text: option.id });
+  main.createSpan({
+    cls: "minutiae-tracker-project-option-title",
+    text: project ? project.title : "(unlinked)",
+  });
+
+  const meta = el.createDiv({ cls: "minutiae-tracker-project-option-meta" });
+  meta.createSpan({
+    cls: "minutiae-tracker-project-option-status",
+    text: project ? PROJECT_STATUS_META[project.status].label : "Not found in tracker",
+  });
+  if (option.initiative) {
+    meta.createSpan({
+      cls: "minutiae-tracker-project-option-initiative",
+      text: option.initiative.title,
+    });
+  }
+}
+
+/** Type-ahead project field; the suggest popover owns arrow keys, Enter and Escape while open. */
+class ProjectPickerSuggest extends AbstractInputSuggest<ProjectPickerOption> {
+  private pickedOption: ProjectPickerOption;
+
+  constructor(
+    app: App,
+    inputEl: HTMLInputElement,
+    private readonly pickerOptions: readonly ProjectPickerOption[],
+    selectedProjectId: string,
+    private readonly onPick: () => void,
+  ) {
+    super(app, inputEl);
+    // An id that matches no option falls back to "No project", like a <select> without a match.
+    this.pickedOption =
+      pickerOptions.find((option) => (option.id ?? "") === selectedProjectId) ?? pickerOptions[0];
+    this.setValue(this.pickedOption.label);
+    inputEl.addEventListener("focus", () => inputEl.select());
+    // A typed query that was never picked must not look like the selection.
+    inputEl.addEventListener("blur", () => this.setValue(this.pickedOption.label));
+  }
+
+  getSelectedProjectId(): string | null {
+    return this.pickedOption.id;
+  }
+
+  protected getSuggestions(query: string): ProjectPickerOption[] {
+    // The input still shows the current pick on focus; list everything until the user types.
+    const effectiveQuery = query === this.pickedOption.label ? "" : query;
+    return filterProjectPickerOptions(this.pickerOptions, effectiveQuery);
+  }
+
+  renderSuggestion(option: ProjectPickerOption, el: HTMLElement): void {
+    renderProjectPickerOption(option, el);
+  }
+
+  selectSuggestion(option: ProjectPickerOption): void {
+    const changed = option.id !== this.pickedOption.id;
+    this.pickedOption = option;
+    this.setValue(option.label);
+    this.close();
+    if (changed) this.onPick();
+  }
+}
+
 export interface IssueModalOptions {
   existing?: Issue | null;
   defaultStatus?: IssueStatus;
@@ -846,26 +987,19 @@ export class IssueModal extends Modal {
     }
 
     const projectField = createField(contentEl, "Project");
-    const projectSelect = projectField.createEl("select", { cls: "minutiae-tracker-select" });
-    const unassignedOption = projectSelect.createEl("option", {
-      value: "",
-      text: "No project",
+    const projectInput = projectField.createEl("input", {
+      type: "text",
+      cls: "minutiae-tracker-input",
+      placeholder: `${NO_PROJECT_LABEL} — type to search`,
     });
-    if (!selectedProjectId) unassignedOption.selected = true;
-    if (unresolvedProjectRef) {
-      const preserved = projectSelect.createEl("option", {
-        value: unresolvedProjectRef,
-        text: `${unresolvedProjectRef} (unlinked)`,
-      });
-      preserved.selected = true;
-    }
-    for (const project of snapshot.projects) {
-      const option = projectSelect.createEl("option", {
-        value: project.id,
-        text: `${project.id} · ${project.title}`,
-      });
-      if (project.id === selectedProjectId) option.selected = true;
-    }
+    let onDraftMutated: () => void = () => {};
+    const projectPicker = new ProjectPickerSuggest(
+      this.app,
+      projectInput,
+      buildProjectPickerOptions(snapshot, unresolvedProjectRef),
+      selectedProjectId,
+      () => onDraftMutated(),
+    );
 
     const labelsField = createField(contentEl, "Labels");
     let currentLabels = [...(this.existing?.labels ?? [])];
@@ -886,8 +1020,6 @@ export class IssueModal extends Modal {
       text: "Add",
       attr: { type: "button" },
     });
-
-    let onDraftMutated: () => void = () => {};
 
     const renderChips = () => {
       chipsEl.empty();
@@ -968,7 +1100,7 @@ export class IssueModal extends Modal {
           status: statusSelect.value as IssueStatus,
           priority: prioritySelect.value as IssuePriority,
           labels,
-          projectId: projectSelect.value || null,
+          projectId: projectPicker.getSelectedProjectId(),
           dates: {
             created: dateInputs.created.value,
             started: dateInputs.started.value,
@@ -1081,7 +1213,6 @@ export class IssueModal extends Modal {
         onDraftMutated();
       });
       prioritySelect.addEventListener("change", onDraftMutated);
-      projectSelect.addEventListener("change", onDraftMutated);
       for (const field of ISSUE_DATE_FIELD_NAMES) {
         dateInputs[field].addEventListener("change", onDraftMutated);
       }
@@ -1251,7 +1382,7 @@ export class IssueModal extends Modal {
       }
       const status = statusSelect.value as IssueStatus;
       const priority = prioritySelect.value as IssuePriority;
-      const projectId = projectSelect.value || null;
+      const projectId = projectPicker.getSelectedProjectId();
       try {
         await this.store.createIssue({
           title,

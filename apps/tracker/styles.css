@@ -1,7 +1,8 @@
 /* Design tokens. Raised things (window, card, button) are notched and framed; sunken things (field, track) are square. */
 .workspace-leaf-content[data-type="minutiae-tracker-view"],
 .workspace-leaf-content[data-type="minutiae-tracker-sidebar-view"],
-.modal:has(> .minutiae-tracker-modal) {
+.modal:has(> .minutiae-tracker-modal),
+.suggestion-container:has(.minutiae-tracker-project-option) {
   /* Repaint Obsidian chrome (view header) inside Tracker leaves to match */
   --background-primary: var(--mt-bg);
   --background-secondary: var(--mt-bg-sidebar);
@@ -76,7 +77,8 @@
 
 .theme-dark .workspace-leaf-content[data-type="minutiae-tracker-view"],
 .theme-dark .workspace-leaf-content[data-type="minutiae-tracker-sidebar-view"],
-.theme-dark .modal:has(> .minutiae-tracker-modal) {
+.theme-dark .modal:has(> .minutiae-tracker-modal),
+.theme-dark .suggestion-container:has(.minutiae-tracker-project-option) {
   --mt-bg: #131416;
   --mt-bg-sidebar: #191a1d;
   --mt-column: #191a1d;
@@ -117,7 +119,8 @@
 @supports (corner-shape: notch) {
   .workspace-leaf-content[data-type="minutiae-tracker-view"],
   .workspace-leaf-content[data-type="minutiae-tracker-sidebar-view"],
-  .modal:has(> .minutiae-tracker-modal) {
+  .modal:has(> .minutiae-tracker-modal),
+  .suggestion-container:has(.minutiae-tracker-project-option) {
     --mt-radius-sm: 2px;
     --mt-radius: 3px;
     --mt-radius-lg: 4px;
@@ -134,37 +137,44 @@
 }
 
 .minutiae-tracker-root .is-tone-muted,
-.minutiae-tracker-sidebar-view .is-tone-muted {
+.minutiae-tracker-sidebar-view .is-tone-muted,
+.minutiae-tracker-project-option .is-tone-muted {
   --mt-tone: var(--mt-text-faint);
 }
 
 .minutiae-tracker-root .is-tone-default,
-.minutiae-tracker-sidebar-view .is-tone-default {
+.minutiae-tracker-sidebar-view .is-tone-default,
+.minutiae-tracker-project-option .is-tone-default {
   --mt-tone: var(--mt-text-strong);
 }
 
 .minutiae-tracker-root .is-tone-warning,
-.minutiae-tracker-sidebar-view .is-tone-warning {
+.minutiae-tracker-sidebar-view .is-tone-warning,
+.minutiae-tracker-project-option .is-tone-warning {
   --mt-tone: var(--mt-paused);
 }
 
 .minutiae-tracker-root .is-tone-accent,
-.minutiae-tracker-sidebar-view .is-tone-accent {
+.minutiae-tracker-sidebar-view .is-tone-accent,
+.minutiae-tracker-project-option .is-tone-accent {
   --mt-tone: var(--mt-progress);
 }
 
 .minutiae-tracker-root .is-tone-info,
-.minutiae-tracker-sidebar-view .is-tone-info {
+.minutiae-tracker-sidebar-view .is-tone-info,
+.minutiae-tracker-project-option .is-tone-info {
   --mt-tone: var(--mt-sky);
 }
 
 .minutiae-tracker-root .is-tone-success,
-.minutiae-tracker-sidebar-view .is-tone-success {
+.minutiae-tracker-sidebar-view .is-tone-success,
+.minutiae-tracker-project-option .is-tone-success {
   --mt-tone: var(--mt-green);
 }
 
 .minutiae-tracker-root .is-tone-danger,
-.minutiae-tracker-sidebar-view .is-tone-danger {
+.minutiae-tracker-sidebar-view .is-tone-danger,
+.minutiae-tracker-project-option .is-tone-danger {
   --mt-tone: var(--mt-red);
 }
 
@@ -2923,6 +2933,55 @@
 
 .minutiae-tracker-modal .minutiae-tracker-select:focus {
   background-color: var(--mt-surface);
+}
+
+.minutiae-tracker-project-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.minutiae-tracker-project-option-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.minutiae-tracker-project-option-id {
+  flex-shrink: 0;
+  font-family: var(--mt-font-figure);
+  font-size: var(--font-ui-smaller);
+  color: var(--mt-text-muted);
+}
+
+.minutiae-tracker-project-option-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--mt-text-strong);
+}
+
+.minutiae-tracker-project-option-meta {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  padding-left: 18px;
+  font-size: var(--font-ui-smaller);
+  color: var(--mt-text-faint);
+}
+
+.minutiae-tracker-project-option-initiative {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.minutiae-tracker-project-option-initiative::before {
+  content: "·";
+  margin-right: 6px;
 }
 
 .minutiae-tracker-textarea {
