@@ -10,6 +10,7 @@ import {
   isInteractiveControlTarget,
   isItemInLayout,
   moveSelection,
+  resolveTabShortcut,
   resolveWorkspaceShortcut,
 } from "../src/shortcuts";
 
@@ -41,10 +42,30 @@ describe("tracker shortcut registry", () => {
       { keys: "3", description: "Go to Initiatives", category: "scope" },
       { keys: "]", description: "Next tab", category: "scope" },
       { keys: "[", description: "Previous tab", category: "scope" },
+      { keys: "Cmd/Ctrl+W", description: "Close tab", category: "scope" },
     ]);
     expect(WORKSPACE_SHORTCUT_HELP.some((entry) => entry.keys === "Ctrl+Shift+Backspace")).toBe(
       true,
     );
+  });
+});
+
+describe("resolveTabShortcut", () => {
+  it("resolves Mod+W with Cmd on macOS and Ctrl elsewhere", () => {
+    expect(resolveTabShortcut({ key: "w", code: "KeyW", metaKey: true }, true)).toBe("close-tab");
+    expect(resolveTabShortcut({ key: "w", code: "KeyW", ctrlKey: true }, false)).toBe("close-tab");
+    expect(resolveTabShortcut({ key: "ㅈ", code: "KeyW", metaKey: true }, true)).toBe("close-tab");
+    expect(resolveTabShortcut({ key: "w", metaKey: true }, true)).toBe("close-tab");
+
+    expect(resolveTabShortcut({ key: "w", code: "KeyW", ctrlKey: true }, true)).toBeNull();
+    expect(resolveTabShortcut({ key: "w", code: "KeyW", metaKey: true }, false)).toBeNull();
+    expect(resolveTabShortcut({ key: "w", code: "KeyW" }, true)).toBeNull();
+    expect(
+      resolveTabShortcut({ key: "W", code: "KeyW", metaKey: true, shiftKey: true }, true),
+    ).toBeNull();
+    expect(
+      resolveTabShortcut({ key: "w", code: "KeyW", metaKey: true, altKey: true }, true),
+    ).toBeNull();
   });
 });
 

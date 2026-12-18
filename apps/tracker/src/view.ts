@@ -5,6 +5,7 @@ import {
   MarkdownRenderer,
   Menu,
   Notice,
+  Platform,
   Scope,
   WorkspaceLeaf,
   setIcon,
@@ -528,6 +529,8 @@ export class TrackerView extends ItemView {
       subscribeScope: (listener) => this.plugin.subscribeScope(listener),
       onOpenScopeInNewTab: (scope) => tabs.open(scope),
       onCycleTab: (offset) => tabs.cycle(offset),
+      onCloseActiveTab: () => tabs.closeActive(),
+      isMacOS: Platform.isMacOS,
       viewSource: this.plugin.viewSource,
       renderMarkdown: (target, markdown, sourcePath) =>
         this.renderMarkdown(target, markdown, sourcePath),

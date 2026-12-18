@@ -2636,6 +2636,8 @@ describe("TrackerTabBar with TrackerWorkspace", () => {
       subscribeScope: (listener) => tabs.subscribe(listener),
       onOpenScopeInNewTab: (scope) => tabs.open(scope),
       onCycleTab: (offset) => tabs.cycle(offset),
+      onCloseActiveTab: () => tabs.closeActive(),
+      isMacOS: true,
       doc: doc as unknown as Document,
       actions: {
         onCreateInitiative() {},
@@ -2789,6 +2791,32 @@ describe("TrackerTabBar with TrackerWorkspace", () => {
     expect(h.boardTitle()).toBe("All Issues");
 
     h.tabEl("All Issues").querySelector(".minutiae-tracker-tab-close")!.dispatch("click");
+    expect(h.tabTitles()).toEqual(["All Issues"]);
+  });
+
+  it("closes the active tab on Mod+W, even from the search field, until one tab is left", () => {
+    const h = createTabbedHarness();
+    h.tabs.open({ kind: "project", projectId: "PRJ-1" });
+    h.tabs.open({ kind: "initiatives" });
+    const cmdW = { key: "w", code: "KeyW", metaKey: true };
+
+    expect(h.doc.dispatch("keydown", { ...cmdW, ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(
+      h.doc.dispatch("keydown", { key: "w", code: "KeyW", ctrlKey: true }).defaultPrevented,
+    ).toBe(false);
+    expect(h.tabTitles()).toEqual(["All Issues", "Board", "Initiatives"]);
+
+    expect(h.doc.dispatch("keydown", cmdW).defaultPrevented).toBe(true);
+    expect(h.tabTitles()).toEqual(["All Issues", "Board"]);
+    expect(h.boardTitle()).toBe("Board");
+
+    const searchInput = h.workspaceContainer.querySelector(".minutiae-tracker-search")!;
+    expect(h.doc.dispatch("keydown", { ...cmdW, target: searchInput }).defaultPrevented).toBe(true);
+    expect(h.tabTitles()).toEqual(["All Issues"]);
+
+    const lastTab = h.tabs.getState();
+    expect(h.doc.dispatch("keydown", cmdW).defaultPrevented).toBe(false);
+    expect(h.tabs.getState()).toBe(lastTab);
     expect(h.tabTitles()).toEqual(["All Issues"]);
   });
 });

@@ -209,6 +209,13 @@ export class TrackerTabsController {
     this.apply(closeTab(this.state, tabId));
   }
 
+  /** Refuses the last tab so Mod+W falls through and closes the whole view, like a browser. */
+  closeActive(): boolean {
+    if (this.state.tabs.length < 2) return false;
+    this.close(this.state.activeTabId);
+    return true;
+  }
+
   cycle(offset: number): void {
     this.apply(cycleTab(this.state, offset));
   }

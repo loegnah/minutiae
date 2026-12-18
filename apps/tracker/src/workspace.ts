@@ -80,6 +80,7 @@ import {
   isItemInLayout,
   isSameSelectedItem,
   moveSelection,
+  resolveTabShortcut,
   resolveWorkspaceShortcut,
 } from "./shortcuts";
 import type { TrackerStore } from "./store";
@@ -145,6 +146,10 @@ export interface TrackerWorkspaceOptions {
   /** Cmd/Ctrl-click on a drilldown target calls this instead of replacing the scope. */
   onOpenScopeInNewTab?: (scope: TrackerScope) => void;
   onCycleTab?: (offset: number) => void;
+  /** Mod+W calls this; returning false leaves the key to Obsidian, which closes the view. */
+  onCloseActiveTab?: () => boolean;
+  /** Picks Cmd (macOS) or Ctrl as the Mod key of tab shortcuts. */
+  isMacOS?: boolean;
   /** Defaults to an in-memory source that forgets view changes on destroy. */
   viewSource?: BoardViewSource;
   /** Summaries fall back to plain text without it. */
@@ -282,6 +287,8 @@ export class TrackerWorkspace {
   private readonly externalSubscribeScope?: (listener: () => void) => () => void;
   private readonly openScopeInNewTab?: (scope: TrackerScope) => void;
   private readonly cycleTab?: (offset: number) => void;
+  private readonly closeActiveTab?: () => boolean;
+  private readonly isMacOS: boolean;
   private readonly viewSource: BoardViewSource;
   private readonly renderMarkdown?: MarkdownRenderFn;
   private readonly onError: (error: unknown) => void;
@@ -322,6 +329,8 @@ export class TrackerWorkspace {
     this.externalSubscribeScope = options.subscribeScope;
     this.openScopeInNewTab = options.onOpenScopeInNewTab;
     this.cycleTab = options.onCycleTab;
+    this.closeActiveTab = options.onCloseActiveTab;
+    this.isMacOS = options.isMacOS ?? false;
     this.viewSource = options.viewSource ?? createMemoryBoardViewSource();
     this.renderMarkdown = options.renderMarkdown;
     this.onError = options.onError ?? (() => {});
@@ -542,6 +551,12 @@ export class TrackerWorkspace {
   }
 
   handleKeydown(event: KeyboardEventLike & { preventDefault?: () => void }): boolean {
+    // Tab shortcuts run before the editable guard so they work from search fields, like a browser.
+    if (resolveTabShortcut(event, this.isMacOS) === "close-tab" && this.closeActiveTab?.()) {
+      event.preventDefault?.();
+      return true;
+    }
+
     if (isEditableTarget(event.target)) {
       if (event.key === "Escape" && !event.isComposing) {
         const node = event.target as Node | null;
