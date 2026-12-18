@@ -5,6 +5,7 @@ import {
   MarkdownRenderer,
   Menu,
   Notice,
+  Platform,
   Scope,
   WorkspaceLeaf,
   setIcon,
@@ -29,6 +30,7 @@ import {
   type StatusEntity,
 } from "./model";
 import { SIDEBAR_SECTION_IDS, type SidebarSectionId, TrackerSidebar } from "./sidebar";
+import { TrackerTabBar } from "./tabBar";
 import { TrackerWorkspace } from "./workspace";
 
 export const TRACKER_VIEW_TYPE = "minutiae-tracker-view";
@@ -172,6 +174,15 @@ function showViewContextMenu(
 
   menu.addItem((item) =>
     item
+      .setTitle("Open in new tab")
+      .setIcon("app-window")
+      .onClick(() => {
+        void plugin.openScopeInNewTab({ kind: "view", viewId: view.id });
+      }),
+  );
+
+  menu.addItem((item) =>
+    item
       .setTitle("Edit view")
       .setIcon("pencil")
       .onClick(() => {
@@ -274,6 +285,15 @@ function showProjectContextMenu(
       .setIcon("folder-open")
       .onClick(() => {
         void plugin.selectScopeFromSidebar({ kind: "project", projectId: project.id });
+      }),
+  );
+
+  menu.addItem((item) =>
+    item
+      .setTitle("Open in new tab")
+      .setIcon("app-window")
+      .onClick(() => {
+        void plugin.openScopeInNewTab({ kind: "project", projectId: project.id });
       }),
   );
 
@@ -399,6 +419,15 @@ function showInitiativeContextMenu(
 
   menu.addItem((item) =>
     item
+      .setTitle("Open in new tab")
+      .setIcon("app-window")
+      .onClick(() => {
+        void plugin.openScopeInNewTab({ kind: "initiative", initiativeId: initiative.id });
+      }),
+  );
+
+  menu.addItem((item) =>
+    item
       .setTitle("New project in initiative")
       .setIcon("plus")
       .onClick(() => {
@@ -453,6 +482,7 @@ function showInitiativeContextMenu(
 export class TrackerView extends ItemView {
   private readonly plugin: MinutiaeTrackerPlugin;
   private workspace: TrackerWorkspace | null = null;
+  private tabBar: TrackerTabBar | null = null;
 
   constructor(leaf: WorkspaceLeaf, plugin: MinutiaeTrackerPlugin) {
     super(leaf);
@@ -475,13 +505,43 @@ export class TrackerView extends ItemView {
     this.contentEl.empty();
     this.contentEl.addClass("minutiae-tracker-view-content");
 
+    const { tabs } = this.plugin;
+    this.tabBar = new TrackerTabBar({
+      container: this.contentEl.createDiv({ cls: "minutiae-tracker-tabbar-host" }),
+      store: this.plugin.store,
+      getState: () => tabs.getState(),
+      getViews: () => this.plugin.getViews(),
+      subscribe: (listener) => tabs.subscribe(listener),
+      renderIcon: setIcon,
+      showContextMenu: (event, items) => {
+        const menu = new Menu();
+        for (const { title, icon, onClick } of items) {
+          menu.addItem((item) => item.setTitle(title).setIcon(icon).onClick(onClick));
+        }
+        menu.showAtMouseEvent(event);
+      },
+      actions: {
+        onActivate: (tabId) => tabs.activate(tabId),
+        onClose: (tabId) => tabs.close(tabId),
+        onCloseOthers: (tabId) => tabs.closeOthers(tabId),
+        onSetPinned: (tabId, pinned) => tabs.setPinned(tabId, pinned),
+        onStepHistory: (direction) => tabs.step(direction),
+      },
+    });
+    this.tabBar.mount();
+
     this.workspace = new TrackerWorkspace({
-      container: this.contentEl,
+      container: this.contentEl.createDiv({ cls: "minutiae-tracker-workspace-host" }),
       store: this.plugin.store,
       getLabelColors: () => this.plugin.settings.labelColors,
       getScope: () => this.plugin.getScope(),
       onScopeChange: (scope) => this.plugin.setScope(scope),
       subscribeScope: (listener) => this.plugin.subscribeScope(listener),
+      onOpenScopeInNewTab: (scope) => tabs.open(scope),
+      onCycleTab: (offset) => tabs.cycle(offset),
+      onCloseActiveTab: () => tabs.closeActive(),
+      onTabHistory: (direction) => tabs.step(direction),
+      isMacOS: Platform.isMacOS,
       viewSource: this.plugin.viewSource,
       renderMarkdown: (target, markdown, sourcePath) =>
         this.renderMarkdown(target, markdown, sourcePath),
@@ -600,9 +660,12 @@ export class TrackerView extends ItemView {
     this.scope = null;
     this.workspace?.destroy();
     this.workspace = null;
+    this.tabBar?.destroy();
+    this.tabBar = null;
   }
 
   refresh(): void {
+    this.tabBar?.render();
     this.workspace?.render();
   }
 
@@ -659,11 +722,19 @@ export class TrackerSidebarView extends ItemView {
         onSelectScope: (scope) => {
           void this.plugin.selectScopeFromSidebar(scope);
         },
+        onOpenScopeInNewTab: (scope) => {
+          void this.plugin.openScopeInNewTab(scope);
+        },
         onCreateView: () => {
           this.plugin.openCustomViewModal();
         },
         onCreateInitiative: () => {
           new InitiativeModal(this.app, this.plugin.store, null).open();
+        },
+        onMoveInitiative: (initiativeId, targetIndex) => {
+          void this.plugin.store.moveInitiative(initiativeId, targetIndex).catch((error) => {
+            new Notice(error instanceof Error ? error.message : "Failed to move initiative.");
+          });
         },
         onCreateProject: ({ initiativeId, status }) => {
           new ProjectModal(this.app, this.plugin.store, {

@@ -98,6 +98,8 @@ export type WorkspaceShortcutAction =
   | "scope-all"
   | "scope-projects"
   | "scope-initiatives"
+  | "next-tab"
+  | "prev-tab"
   | "select-next"
   | "select-prev"
   | "select-left"
@@ -133,6 +135,17 @@ export const WORKSPACE_SHORTCUT_HELP: readonly WorkspaceShortcutHelpEntry[] = [
   { keys: "1", description: "Go to All Issues", category: "scope" },
   { keys: "2", description: "Go to Projects", category: "scope" },
   { keys: "3", description: "Go to Initiatives", category: "scope" },
+  { keys: "]", description: "Next tab", category: "scope" },
+  { keys: "[", description: "Previous tab", category: "scope" },
+  { keys: "Cmd/Ctrl+Shift+]", description: "Next tab, even from a text field", category: "scope" },
+  {
+    keys: "Cmd/Ctrl+Shift+[",
+    description: "Previous tab, even from a text field",
+    category: "scope",
+  },
+  { keys: "Cmd/Ctrl+W", description: "Close tab", category: "scope" },
+  { keys: "Cmd/Ctrl+[", description: "Back in tab history", category: "scope" },
+  { keys: "Cmd/Ctrl+]", description: "Forward in tab history", category: "scope" },
   { keys: "J / ↓", description: "Select next card or row", category: "navigation" },
   { keys: "K / ↑", description: "Select previous card or row", category: "navigation" },
   { keys: "H / ←", description: "Select previous column or card", category: "navigation" },
@@ -186,6 +199,8 @@ const WORKSPACE_BINDINGS: readonly ShortcutBinding[] = [
   { action: "scope-all", codes: ["Digit1"], keys: ["1"], shift: false },
   { action: "scope-projects", codes: ["Digit2"], keys: ["2"], shift: false },
   { action: "scope-initiatives", codes: ["Digit3"], keys: ["3"], shift: false },
+  { action: "next-tab", codes: ["BracketRight"], keys: ["]"], shift: false },
+  { action: "prev-tab", codes: ["BracketLeft"], keys: ["["], shift: false },
   {
     action: "select-next",
     codes: ["KeyJ", "ArrowDown"],
@@ -227,6 +242,42 @@ const WORKSPACE_BINDINGS: readonly ShortcutBinding[] = [
     shift: true,
   },
 ];
+
+export type TabShortcutAction = "close-tab" | "tab-back" | "tab-forward" | "tab-next" | "tab-prev";
+
+interface TabShortcutBinding {
+  action: TabShortcutAction;
+  codes: readonly string[];
+  keys: readonly string[];
+  shift: boolean;
+}
+
+// Shift turns the bracket keys into braces, so the key fallback lists those too.
+const TAB_BINDINGS: readonly TabShortcutBinding[] = [
+  { action: "close-tab", codes: ["KeyW"], keys: ["w"], shift: false },
+  { action: "tab-back", codes: ["BracketLeft"], keys: ["["], shift: false },
+  { action: "tab-forward", codes: ["BracketRight"], keys: ["]"], shift: false },
+  { action: "tab-prev", codes: ["BracketLeft"], keys: ["{"], shift: true },
+  { action: "tab-next", codes: ["BracketRight"], keys: ["}"], shift: true },
+];
+
+/** Mod is Cmd on macOS and Ctrl elsewhere, matching Obsidian's own hotkeys. */
+export function resolveTabShortcut(
+  event: KeyboardEventLike,
+  isMacOS: boolean,
+): TabShortcutAction | null {
+  const mod = isMacOS ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  if (!mod || event.altKey || event.isComposing) return null;
+  const shift = Boolean(event.shiftKey);
+  const code = event.code ?? "";
+  const lowerKey = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  const binding = TAB_BINDINGS.find(
+    (item) =>
+      item.shift === shift &&
+      (code.length > 0 ? item.codes.includes(code) : item.keys.includes(lowerKey)),
+  );
+  return binding?.action ?? null;
+}
 
 export function isEditableTarget(target: unknown): boolean {
   if (!target || typeof target !== "object") return false;

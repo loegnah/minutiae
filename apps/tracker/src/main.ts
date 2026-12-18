@@ -16,7 +16,13 @@ import { type TrackerScope, cloneIssueFilters, cloneProjectFilters } from "./que
 import { DEFAULT_SETTINGS, TrackerSettingTab, type TrackerSettings } from "./settings";
 import { type GlobalCommandId, TRACKER_GLOBAL_COMMANDS } from "./shortcuts";
 import { resolveSidebarSyncAction, revealOutlineInRightSidebar } from "./sidebarSync";
-import { TrackerStore, createObsidianVaultAdapter, isFileInRootFolder } from "./store";
+import {
+  TrackerStore,
+  createObsidianVaultAdapter,
+  isFileInRootFolder,
+  whenMetadataCacheSettled,
+} from "./store";
+import { TrackerTabsController, isScopeAvailable, parseTabsState } from "./tabs";
 import {
   TRACKER_SIDEBAR_VIEW_TYPE,
   TRACKER_VIEW_TYPE,
@@ -29,8 +35,7 @@ export default class MinutiaeTrackerPlugin extends Plugin {
   store!: TrackerStore;
   /** Read by other plugins through `app.plugins.getPlugin(TRACKER_PLUGIN_ID)`. */
   api!: TrackerApi;
-  private scope: TrackerScope = { kind: "all" };
-  private readonly scopeListeners = new Set<() => void>();
+  tabs!: TrackerTabsController;
   private refreshTimer: number | null = null;
   private syncingSidebar = false;
   private sidebarSyncPromise: Promise<void> | null = null;
@@ -38,6 +43,10 @@ export default class MinutiaeTrackerPlugin extends Plugin {
 
   async onload(): Promise<void> {
     await this.loadSettings();
+    this.tabs = new TrackerTabsController(this.settings.tabs, (state) => {
+      this.settings.tabs = state;
+      void this.saveSettings();
+    });
 
     this.store = new TrackerStore(createObsidianVaultAdapter(this.app), {
       rootFolder: this.settings.rootFolder,
@@ -58,18 +67,18 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       "open-tracker-sidebar": () => void this.ensureSidebarRevealed(),
       "create-view": () => this.openCustomViewModal(),
       "create-issue": () => {
+        const scope = this.getScope();
         const defaultProjectId =
-          this.isTrackerViewActive() && this.scope.kind === "project" ? this.scope.projectId : null;
+          this.isTrackerViewActive() && scope.kind === "project" ? scope.projectId : null;
         new IssueModal(this.app, this.store, {
           defaultProjectId,
           labelColors: this.settings.labelColors,
         }).open();
       },
       "create-project": () => {
+        const scope = this.getScope();
         const defaultInitiativeId =
-          this.isTrackerViewActive() && this.scope.kind === "initiative"
-            ? this.scope.initiativeId
-            : null;
+          this.isTrackerViewActive() && scope.kind === "initiative" ? scope.initiativeId : null;
         new ProjectModal(this.app, this.store, { defaultInitiativeId }).open();
       },
       "create-initiative": () => {
@@ -116,6 +125,10 @@ export default class MinutiaeTrackerPlugin extends Plugin {
 
     this.app.workspace.onLayoutReady(() => {
       this.store.refresh();
+      whenMetadataCacheSettled(this.app.metadataCache, () => {
+        const snapshot = this.store.refresh();
+        this.tabs.keepScopes((scope) => isScopeAvailable(scope, snapshot, this.settings.views));
+      });
       const activeLeaf = this.app.workspace.getMostRecentLeaf();
       if (activeLeaf) {
         void this.syncSidebarForLeaf(activeLeaf);
@@ -131,21 +144,15 @@ export default class MinutiaeTrackerPlugin extends Plugin {
   }
 
   getScope(): TrackerScope {
-    return this.scope;
+    return this.tabs.getScope();
   }
 
   setScope(scope: TrackerScope): void {
-    this.scope = scope;
-    for (const listener of this.scopeListeners) {
-      listener();
-    }
+    this.tabs.navigate(scope);
   }
 
   subscribeScope(listener: () => void): () => void {
-    this.scopeListeners.add(listener);
-    return () => {
-      this.scopeListeners.delete(listener);
-    };
+    return this.tabs.subscribe(listener);
   }
 
   getViews(): readonly BoardView[] {
@@ -210,13 +217,8 @@ export default class MinutiaeTrackerPlugin extends Plugin {
     const exists = this.settings.views.some((view) => view.id === viewId);
     if (!exists) return false;
     this.settings.views = this.settings.views.filter((view) => view.id !== viewId);
-    if (this.scope.kind === "view" && this.scope.viewId === viewId) {
-      this.scope = { kind: "all" };
-    }
+    this.tabs.keepScopes((scope) => !(scope.kind === "view" && scope.viewId === viewId));
     await this.saveSettings();
-    for (const listener of this.scopeListeners) {
-      listener();
-    }
     this.refreshOpenViews();
     return true;
   }
@@ -255,6 +257,11 @@ export default class MinutiaeTrackerPlugin extends Plugin {
     await this.activateView();
   }
 
+  async openScopeInNewTab(scope: TrackerScope): Promise<void> {
+    this.tabs.open(scope);
+    await this.activateView();
+  }
+
   async loadSettings(): Promise<void> {
     const raw = ((await this.loadData()) ?? {}) as Record<string, unknown>;
     this.settings = {
@@ -266,6 +273,7 @@ export default class MinutiaeTrackerPlugin extends Plugin {
           ? { ...(raw.labelColors as Record<string, string>) }
           : {},
       ...parseBoardViewState(raw),
+      tabs: parseTabsState(raw.tabs),
     };
   }
 

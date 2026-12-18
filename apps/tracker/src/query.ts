@@ -1,5 +1,6 @@
 import {
   type Area,
+  type EntityType,
   type FilterClause,
   ISSUE_PRIORITY_META,
   ISSUE_STATUSES,
@@ -14,9 +15,22 @@ import {
   type ProjectFilterState,
   type ProjectStatus,
   type BoardView,
+  type TrackerEntity,
   type TrackerSnapshot,
   resolveEntityColorHex,
 } from "./model";
+
+export function getEntitiesOfType(
+  snapshot: TrackerSnapshot,
+  type: EntityType,
+): readonly TrackerEntity[] {
+  return {
+    area: snapshot.areas,
+    initiative: snapshot.initiatives,
+    project: snapshot.projects,
+    issue: snapshot.issues,
+  }[type];
+}
 
 export type TrackerScope =
   | { kind: "all" }
@@ -486,6 +500,33 @@ export const OPEN_ISSUE_STATUSES = [
 export function getOpenIssuesForProject(snapshot: TrackerSnapshot, projectId: string): Issue[] {
   const grouped = groupIssuesByStatus(getIssuesInScope(snapshot, { kind: "project", projectId }));
   return OPEN_ISSUE_STATUSES.flatMap((status) => grouped[status]);
+}
+
+/** Statuses of a project that should always have its next issue lined up, in display order. */
+export const WAITING_PROJECT_STATUSES = [
+  "progressing",
+  "ongoing",
+  "paused",
+] as const satisfies readonly ProjectStatus[];
+
+/** Issues someone has committed to; a project with none of these waits for its next issue. */
+const COMMITTED_ISSUE_STATUSES: ReadonlySet<IssueStatus> = new Set(["todo", "progressing"]);
+
+/** Only the all-issues board spans several projects; initiative scopes show the projects board. */
+export function getWaitingProjects(snapshot: TrackerSnapshot, scope: TrackerScope): Project[] {
+  if (scope.kind !== "all") return [];
+
+  const committedProjectIds = new Set<string>();
+  for (const issue of snapshot.issues) {
+    if (!COMMITTED_ISSUE_STATUSES.has(issue.status)) continue;
+    const project = resolveProjectForIssue(issue, snapshot.projects);
+    if (project) committedProjectIds.add(project.id);
+  }
+  return WAITING_PROJECT_STATUSES.flatMap((status) =>
+    snapshot.projects
+      .filter((project) => project.status === status && !committedProjectIds.has(project.id))
+      .sort(compareOrderedManual),
+  );
 }
 
 export const KANBAN_DONE_LIMIT = 20;

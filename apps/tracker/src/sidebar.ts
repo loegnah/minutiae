@@ -5,6 +5,7 @@ import {
   type ProjectStatus,
   type BoardView,
   type StatusTone,
+  resolveEntityColorHex,
 } from "./model";
 import {
   type TrackerScope,
@@ -13,11 +14,11 @@ import {
   getProjectStats,
   groupProjectsByStatus,
   resolveInitiativeColor,
-  resolveProjectColor,
+  resolveInitiativeForProject,
 } from "./query";
 import type { TrackerStore } from "./store";
 
-export const SIDEBAR_SECTION_IDS = ["views", "initiatives", "projects"] as const;
+export const SIDEBAR_SECTION_IDS = ["views", "projects"] as const;
 export type SidebarSectionId = (typeof SIDEBAR_SECTION_IDS)[number];
 
 const SIDEBAR_PROJECT_STATUSES = [
@@ -28,6 +29,7 @@ const SIDEBAR_PROJECT_STATUSES = [
 
 export interface TrackerSidebarActions {
   onSelectScope(scope: TrackerScope): void;
+  onOpenScopeInNewTab?(scope: TrackerScope): void;
   onCreateView(): void;
   onCreateInitiative(): void;
   onCreateProject(defaults: { initiativeId?: string | null; status?: ProjectStatus }): void;
@@ -35,6 +37,8 @@ export interface TrackerSidebarActions {
   onContextMenuView?(view: BoardView, event: MouseEvent): void;
   onContextMenuInitiative?(initiative: Initiative, event: MouseEvent): void;
   onContextMenuProject?(project: Project, event: MouseEvent): void;
+  /** Enables dragging initiatives; targetIndex counts the other initiatives. */
+  onMoveInitiative?(initiativeId: string, targetIndex: number): void;
 }
 
 export interface TrackerSidebarOptions {
@@ -51,23 +55,37 @@ export interface TrackerSidebarOptions {
 }
 
 interface NavItemSpec {
-  icon: string;
+  icon?: string;
   label: string;
+  status?: { label: string; tone: StatusTone };
   count?: number;
   active: boolean;
-  tone?: StatusTone;
   color?: string | null;
   dataset?: Record<string, string>;
-  onSelect(): void;
+  onSelect(event: MouseEvent): void;
   onContextMenu?(event: MouseEvent): void;
+  /** Rendered indented under this item, like issues under a project group. */
+  children?: readonly NavItemSpec[];
+  /** Set when the item and its children can be dragged to reorder the section. */
+  dragId?: string;
 }
+
+interface NavHeadingSpec {
+  heading: string;
+  children: readonly NavItemSpec[];
+}
+
+type NavNode = NavItemSpec | NavHeadingSpec;
 
 interface NavSectionSpec {
   id: SidebarSectionId;
   label: string;
   add?: { title: string; onClick(): void };
   emptyText?: string;
-  items: NavItemSpec[];
+  items: readonly NavNode[];
+  /** Wraps each node with its children so groups can be spaced and dragged as one. */
+  grouped?: boolean;
+  onReorder?(draggedId: string, targetIndex: number): void;
 }
 
 export class TrackerSidebar {
@@ -81,6 +99,7 @@ export class TrackerSidebar {
   private readonly renderIcon?: (el: HTMLElement, icon: string) => void;
   private readonly onCollapsedSectionsChange?: (collapsed: SidebarSectionId[]) => void;
   private readonly collapsedSections: Set<SidebarSectionId>;
+  private draggingId: string | null = null;
 
   private rootEl!: HTMLElement;
   private unsubscribeStore: (() => void) | null = null;
@@ -133,7 +152,7 @@ export class TrackerSidebar {
         count: snapshot.issues.length,
         active: scope.kind === "all",
         dataset: { scope: "all" },
-        onSelect: () => this.actions.onSelectScope({ kind: "all" }),
+        onSelect: (event: MouseEvent) => this.selectScope({ kind: "all" }, event),
       },
       {
         icon: "box",
@@ -141,7 +160,7 @@ export class TrackerSidebar {
         count: snapshot.projects.length,
         active: scope.kind === "projects",
         dataset: { scope: "projects" },
-        onSelect: () => this.actions.onSelectScope({ kind: "projects" }),
+        onSelect: (event: MouseEvent) => this.selectScope({ kind: "projects" }, event),
       },
       {
         icon: "target",
@@ -149,7 +168,7 @@ export class TrackerSidebar {
         count: snapshot.initiatives.length,
         active: scope.kind === "initiatives",
         dataset: { scope: "initiatives" },
-        onSelect: () => this.actions.onSelectScope({ kind: "initiatives" }),
+        onSelect: (event: MouseEvent) => this.selectScope({ kind: "initiatives" }, event),
       },
     ]) {
       primary.appendChild(this.createNavItem(item));
@@ -170,37 +189,39 @@ export class TrackerSidebar {
         count: evaluateBoardViewCount(snapshot, view),
         active: scope.kind === "view" && scope.viewId === view.id,
         dataset: { viewId: view.id },
-        onSelect: () => this.actions.onSelectScope({ kind: "view", viewId: view.id }),
+        onSelect: (event) => this.selectScope({ kind: "view", viewId: view.id }, event),
         onContextMenu: this.actions.onContextMenuView
           ? (event) => this.actions.onContextMenuView?.(view, event)
           : undefined,
       })),
     });
 
-    this.renderSection({
-      id: "initiatives",
-      label: "Initiatives",
-      add: {
-        title: "New initiative (Shift+I / Ctrl+Shift+N)",
-        onClick: () => this.actions.onCreateInitiative(),
-      },
-      emptyText: "No initiatives yet",
-      items: snapshot.initiatives.map((initiative) => ({
-        icon: "target",
-        label: initiative.title,
-        count: getInitiativeStats(initiative, snapshot).totalIssues,
-        active: scope.kind === "initiative" && scope.initiativeId === initiative.id,
-        color: resolveInitiativeColor(initiative),
-        dataset: { initiativeId: initiative.id },
-        onSelect: () =>
-          this.actions.onSelectScope({ kind: "initiative", initiativeId: initiative.id }),
-        onContextMenu: this.actions.onContextMenuInitiative
-          ? (event) => this.actions.onContextMenuInitiative?.(initiative, event)
+    const projectItem = (project: Project): NavItemSpec => {
+      const status = PROJECT_STATUS_META[project.status];
+      return {
+        label: project.title,
+        status: { label: status.label, tone: status.tone },
+        count: getProjectStats(project, snapshot).total,
+        active: scope.kind === "project" && scope.projectId === project.id,
+        // An inherited initiative color would repeat the parent row's color on every child.
+        color: resolveEntityColorHex(project.color),
+        dataset: { projectId: project.id },
+        onSelect: (event) => this.selectScope({ kind: "project", projectId: project.id }, event),
+        onContextMenu: this.actions.onContextMenuProject
+          ? (event) => this.actions.onContextMenuProject?.(project, event)
           : undefined,
-      })),
-    });
-
+      };
+    };
     const projectsByStatus = groupProjectsByStatus(snapshot.projects);
+    const activeProjectsByInitiative = new Map<string | null, NavItemSpec[]>();
+    for (const project of SIDEBAR_PROJECT_STATUSES.flatMap((status) => projectsByStatus[status])) {
+      const initiativeId = resolveInitiativeForProject(project, snapshot.initiatives)?.id ?? null;
+      const siblings = activeProjectsByInitiative.get(initiativeId) ?? [];
+      siblings.push(projectItem(project));
+      activeProjectsByInitiative.set(initiativeId, siblings);
+    }
+    const orphanProjects = activeProjectsByInitiative.get(null) ?? [];
+
     this.renderSection({
       id: "projects",
       label: "Projects",
@@ -212,24 +233,40 @@ export class TrackerSidebar {
           }),
       },
       emptyText: "No active projects",
-      items: SIDEBAR_PROJECT_STATUSES.flatMap((status) => projectsByStatus[status]).map(
-        (project) => ({
-          icon: "box",
-          label: project.title,
-          count: getProjectStats(project, snapshot).total,
-          active: scope.kind === "project" && scope.projectId === project.id,
-          tone: PROJECT_STATUS_META[project.status].tone,
-          color: resolveProjectColor(project, snapshot.initiatives),
-          dataset: { projectId: project.id },
-          onSelect: () => this.actions.onSelectScope({ kind: "project", projectId: project.id }),
-          onContextMenu: this.actions.onContextMenuProject
-            ? (event) => this.actions.onContextMenuProject?.(project, event)
+      grouped: true,
+      onReorder: this.actions.onMoveInitiative
+        ? (initiativeId, targetIndex) => this.actions.onMoveInitiative?.(initiativeId, targetIndex)
+        : undefined,
+      items: [
+        ...snapshot.initiatives.map((initiative): NavItemSpec => ({
+          label: initiative.title,
+          count: getInitiativeStats(initiative, snapshot).totalIssues,
+          active: scope.kind === "initiative" && scope.initiativeId === initiative.id,
+          color: resolveInitiativeColor(initiative),
+          dataset: { initiativeId: initiative.id },
+          onSelect: (event) =>
+            this.selectScope({ kind: "initiative", initiativeId: initiative.id }, event),
+          onContextMenu: this.actions.onContextMenuInitiative
+            ? (event) => this.actions.onContextMenuInitiative?.(initiative, event)
             : undefined,
-        }),
-      ),
+          children: activeProjectsByInitiative.get(initiative.id),
+          dragId: this.actions.onMoveInitiative ? initiative.id : undefined,
+        })),
+        ...(orphanProjects.length > 0
+          ? [{ heading: "No initiative", children: orphanProjects }]
+          : []),
+      ],
     });
 
     this.rootEl.scrollTop = prevScrollTop;
+  }
+
+  private selectScope(scope: TrackerScope, event: MouseEvent): void {
+    if ((event.metaKey || event.ctrlKey) && this.actions.onOpenScopeInNewTab) {
+      this.actions.onOpenScopeInNewTab(scope);
+      return;
+    }
+    this.actions.onSelectScope(scope);
   }
 
   private createBrand(scope: TrackerScope): HTMLElement {
@@ -288,16 +325,103 @@ export class TrackerSidebar {
     section.appendChild(header);
 
     if (!collapsed) {
-      const list = this.el("div", "minutiae-tracker-nav-section-items");
+      const list = this.el(
+        "div",
+        `minutiae-tracker-nav-section-items${spec.grouped ? " is-grouped" : ""}`,
+      );
       if (spec.items.length === 0 && spec.emptyText) {
         list.appendChild(this.el("div", "minutiae-tracker-nav-empty", spec.emptyText));
       }
-      for (const item of spec.items) {
-        list.appendChild(this.createNavItem(item));
+      for (const node of spec.items) {
+        const parent = spec.grouped ? this.el("div", "minutiae-tracker-nav-group-item") : list;
+        if ("heading" in node) {
+          parent.appendChild(this.el("div", "minutiae-tracker-nav-heading", node.heading));
+        } else {
+          const item = this.createNavItem(node);
+          if (node.dragId && parent !== list) this.bindDragSource(item, parent, node.dragId);
+          parent.appendChild(item);
+        }
+        if (node.children?.length) {
+          const children = this.el("div", "minutiae-tracker-nav-children");
+          for (const child of node.children) children.appendChild(this.createNavItem(child));
+          parent.appendChild(children);
+        }
+        if (parent !== list) list.appendChild(parent);
       }
+      if (spec.grouped && spec.onReorder) this.bindDropZone(list, spec.onReorder);
       section.appendChild(list);
     }
     this.rootEl.appendChild(section);
+  }
+
+  private bindDragSource(handle: HTMLElement, group: HTMLElement, dragId: string): void {
+    group.dataset.dragId = dragId;
+    handle.draggable = true;
+    handle.addEventListener("dragstart", (event) => {
+      this.draggingId = dragId;
+      group.classList.add("is-dragging");
+      if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", dragId);
+      }
+    });
+    handle.addEventListener("dragend", () => {
+      this.draggingId = null;
+      group.classList.remove("is-dragging");
+      this.clearDropMarks(group.parentNode as HTMLElement | null);
+    });
+  }
+
+  /** Only drags that started in this list are accepted; files dragged in from elsewhere are not. */
+  private bindDropZone(
+    list: HTMLElement,
+    onReorder: (draggedId: string, targetIndex: number) => void,
+  ): void {
+    const dropIndexAt = (clientY: number) => {
+      const groups = this.dragGroups(list).filter(
+        (group) => group.dataset.dragId !== this.draggingId,
+      );
+      const index = groups.findIndex((group) => {
+        const rect = group.getBoundingClientRect();
+        return clientY < rect.top + rect.height / 2;
+      });
+      return { groups, index: index === -1 ? groups.length : index };
+    };
+    list.addEventListener("dragover", (event) => {
+      if (!this.draggingId) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+      const { groups, index } = dropIndexAt(event.clientY);
+      this.clearDropMarks(list);
+      if (index < groups.length) groups[index].classList.add("is-drop-before");
+      else groups[groups.length - 1]?.classList.add("is-drop-after");
+    });
+    list.addEventListener("dragleave", (event) => {
+      const related = event.relatedTarget as Node | null;
+      if (!related || !list.contains(related)) this.clearDropMarks(list);
+    });
+    list.addEventListener("drop", (event) => {
+      const draggedId = this.draggingId;
+      if (!draggedId) return;
+      event.preventDefault();
+      const { index } = dropIndexAt(event.clientY);
+      this.draggingId = null;
+      this.clearDropMarks(list);
+      onReorder(draggedId, index);
+    });
+  }
+
+  private dragGroups(list: HTMLElement): HTMLElement[] {
+    return Array.from(list.children).filter(
+      (child): child is HTMLElement => (child as HTMLElement).dataset.dragId !== undefined,
+    );
+  }
+
+  private clearDropMarks(list: HTMLElement | null): void {
+    if (!list) return;
+    for (const group of this.dragGroups(list)) {
+      group.classList.remove("is-drop-before", "is-drop-after");
+    }
   }
 
   private toggleSection(id: SidebarSectionId): void {
@@ -321,17 +445,23 @@ export class TrackerSidebar {
       btn.dataset[key] = value;
     }
 
-    const icon = this.el(
-      "span",
-      `minutiae-tracker-nav-item-icon${spec.tone ? ` is-tone-${spec.tone}` : ""}`,
-    );
-    this.setIcon(icon, spec.icon);
-    btn.appendChild(icon);
+    if (spec.icon) {
+      const icon = this.el("span", "minutiae-tracker-nav-item-icon");
+      this.setIcon(icon, spec.icon);
+      btn.appendChild(icon);
+    }
+    if (spec.status) {
+      const dot = this.el("span", `minutiae-tracker-status-dot is-tone-${spec.status.tone}`);
+      dot.title = spec.status.label;
+      dot.setAttribute("role", "img");
+      dot.setAttribute("aria-label", spec.status.label);
+      btn.appendChild(dot);
+    }
     btn.appendChild(this.el("span", "minutiae-tracker-nav-item-label", spec.label));
     if (spec.count !== undefined && spec.count > 0) {
       btn.appendChild(this.el("span", "minutiae-tracker-nav-item-count", String(spec.count)));
     }
-    btn.addEventListener("click", () => spec.onSelect());
+    btn.addEventListener("click", (event) => spec.onSelect(event));
 
     const { onContextMenu } = spec;
     if (onContextMenu) {

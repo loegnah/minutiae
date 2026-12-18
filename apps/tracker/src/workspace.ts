@@ -49,6 +49,7 @@ import {
   getProjectsForInitiative,
   getVisibleIssueStatuses,
   getVisibleProjectStatuses,
+  getWaitingProjects,
   groupIssuesIntoLanes,
   issueLaneTitle,
   groupInitiativesByArea,
@@ -74,15 +75,22 @@ import {
   type NavigationDirection,
   type SelectedTrackerItem,
   type SelectionLayout,
+  type TabShortcutAction,
   isEditableTarget,
   isInteractiveControlTarget,
   isItemInLayout,
   isSameSelectedItem,
   moveSelection,
+  resolveTabShortcut,
   resolveWorkspaceShortcut,
 } from "./shortcuts";
 import type { TrackerStore } from "./store";
 import { toPlainSummary } from "./summary";
+import { type TabHistoryDirection, trackerScopeKey } from "./tabs";
+
+function isModClick(event: MouseEvent): boolean {
+  return event.metaKey || event.ctrlKey;
+}
 
 function applyEntityColor(el: HTMLElement, hex: string | null): void {
   if (!hex) return;
@@ -136,6 +144,14 @@ export interface TrackerWorkspaceOptions {
   getScope?: () => TrackerScope;
   onScopeChange?: (scope: TrackerScope) => void;
   subscribeScope?: (listener: () => void) => () => void;
+  /** Cmd/Ctrl-click on a drilldown target calls this instead of replacing the scope. */
+  onOpenScopeInNewTab?: (scope: TrackerScope) => void;
+  onCycleTab?: (offset: number) => void;
+  /** Mod+W calls this; returning false leaves the key to Obsidian, which closes the view. */
+  onCloseActiveTab?: () => boolean;
+  onTabHistory?: (direction: TabHistoryDirection) => void;
+  /** Picks Cmd (macOS) or Ctrl as the Mod key of tab shortcuts. */
+  isMacOS?: boolean;
   /** Defaults to an in-memory source that forgets view changes on destroy. */
   viewSource?: BoardViewSource;
   /** Summaries fall back to plain text without it. */
@@ -271,6 +287,11 @@ export class TrackerWorkspace {
   private readonly externalGetScope?: () => TrackerScope;
   private readonly externalOnScopeChange?: (scope: TrackerScope) => void;
   private readonly externalSubscribeScope?: (listener: () => void) => () => void;
+  private readonly openScopeInNewTab?: (scope: TrackerScope) => void;
+  private readonly cycleTab?: (offset: number) => void;
+  private readonly closeActiveTab?: () => boolean;
+  private readonly stepTabHistory?: (direction: TabHistoryDirection) => void;
+  private readonly isMacOS: boolean;
   private readonly viewSource: BoardViewSource;
   private readonly renderMarkdown?: MarkdownRenderFn;
   private readonly onError: (error: unknown) => void;
@@ -309,6 +330,11 @@ export class TrackerWorkspace {
     this.externalGetScope = options.getScope;
     this.externalOnScopeChange = options.onScopeChange;
     this.externalSubscribeScope = options.subscribeScope;
+    this.openScopeInNewTab = options.onOpenScopeInNewTab;
+    this.cycleTab = options.onCycleTab;
+    this.closeActiveTab = options.onCloseActiveTab;
+    this.stepTabHistory = options.onTabHistory;
+    this.isMacOS = options.isMacOS ?? false;
     this.viewSource = options.viewSource ?? createMemoryBoardViewSource();
     this.renderMarkdown = options.renderMarkdown;
     this.onError = options.onError ?? (() => {});
@@ -324,13 +350,6 @@ export class TrackerWorkspace {
     if (this.externalOnScopeChange) {
       this.externalOnScopeChange(scope);
     }
-  }
-
-  private scopeKey(scope: TrackerScope): string {
-    if (scope.kind === "initiative") return `initiative:${scope.initiativeId}`;
-    if (scope.kind === "project") return `project:${scope.projectId}`;
-    if (scope.kind === "view") return `view:${scope.viewId}`;
-    return scope.kind;
   }
 
   private getActiveSavedView(): BoardView | null {
@@ -536,6 +555,13 @@ export class TrackerWorkspace {
   }
 
   handleKeydown(event: KeyboardEventLike & { preventDefault?: () => void }): boolean {
+    // Tab shortcuts run before the editable guard so they work from search fields, like a browser.
+    const tabAction = resolveTabShortcut(event, this.isMacOS);
+    if (tabAction && this.executeTabShortcut(tabAction)) {
+      event.preventDefault?.();
+      return true;
+    }
+
     if (isEditableTarget(event.target)) {
       if (event.key === "Escape" && !event.isComposing) {
         const node = event.target as Node | null;
@@ -565,6 +591,18 @@ export class TrackerWorkspace {
       event.preventDefault?.();
     }
     return handled;
+  }
+
+  private executeTabShortcut(action: TabShortcutAction): boolean {
+    if (action === "close-tab") return this.closeActiveTab?.() ?? false;
+    if (action === "tab-next" || action === "tab-prev") {
+      if (!this.cycleTab) return false;
+      this.cycleTab(action === "tab-next" ? 1 : -1);
+      return true;
+    }
+    if (!this.stepTabHistory) return false;
+    this.stepTabHistory(action === "tab-back" ? "back" : "forward");
+    return true;
   }
 
   private executeShortcutAction(
@@ -655,6 +693,11 @@ export class TrackerWorkspace {
         return true;
       case "scope-initiatives":
         this.setScope({ kind: "initiatives" });
+        return true;
+      case "next-tab":
+      case "prev-tab":
+        if (!this.cycleTab) return false;
+        this.cycleTab(action === "next-tab" ? 1 : -1);
         return true;
       case "select-next":
         return this.navigateSelection("down");
@@ -826,6 +869,14 @@ export class TrackerWorkspace {
     }
   }
 
+  private drillDown(scope: TrackerScope, event: MouseEvent): void {
+    if (isModClick(event) && this.openScopeInNewTab) {
+      this.openScopeInNewTab(scope);
+      return;
+    }
+    this.setScope(scope);
+  }
+
   setViewMode(mode: ViewMode): void {
     this.updateActiveView({ viewMode: mode });
   }
@@ -950,7 +1001,9 @@ export class TrackerWorkspace {
         const breadcrumb = this.el("div", "minutiae-tracker-breadcrumb");
         const crumbBtn = this.el("button", "minutiae-tracker-crumb-btn", "Initiatives");
         crumbBtn.type = "button";
-        crumbBtn.addEventListener("click", () => this.setScope({ kind: "initiatives" }));
+        crumbBtn.addEventListener("click", (event) =>
+          this.drillDown({ kind: "initiatives" }, event),
+        );
         breadcrumb.appendChild(crumbBtn);
         breadcrumb.appendChild(this.el("span", "minutiae-tracker-crumb-sep", "/"));
         breadcrumb.appendChild(
@@ -968,15 +1021,17 @@ export class TrackerWorkspace {
         const breadcrumb = this.el("div", "minutiae-tracker-breadcrumb");
         const projectsCrumb = this.el("button", "minutiae-tracker-crumb-btn", "Projects");
         projectsCrumb.type = "button";
-        projectsCrumb.addEventListener("click", () => this.setScope({ kind: "projects" }));
+        projectsCrumb.addEventListener("click", (event) =>
+          this.drillDown({ kind: "projects" }, event),
+        );
         breadcrumb.appendChild(projectsCrumb);
         if (parentInitiative) {
           breadcrumb.appendChild(this.el("span", "minutiae-tracker-crumb-sep", "/"));
           const initCrumb = this.el("button", "minutiae-tracker-crumb-btn", parentInitiative.title);
           initCrumb.type = "button";
           applyEntityColor(initCrumb, resolveInitiativeColor(parentInitiative));
-          initCrumb.addEventListener("click", () =>
-            this.setScope({ kind: "initiative", initiativeId: parentInitiative.id }),
+          initCrumb.addEventListener("click", (event) =>
+            this.drillDown({ kind: "initiative", initiativeId: parentInitiative.id }, event),
           );
           breadcrumb.appendChild(initCrumb);
         }
@@ -1841,7 +1896,7 @@ export class TrackerWorkspace {
   }
 
   private renderBody(snapshot: TrackerSnapshot): void {
-    const currentScopeKey = this.scopeKey(this.scope);
+    const currentScopeKey = trackerScopeKey(this.scope);
     const sameScope = currentScopeKey === this.lastRenderedScopeKey;
     this.lastRenderedScopeKey = currentScopeKey;
     if (!sameScope) {
@@ -1884,6 +1939,7 @@ export class TrackerWorkspace {
         this.getEffectiveIssueFilters(),
       );
 
+      this.renderWaitingProjects(snapshot);
       if (this.getEffectiveViewMode() === "kanban") {
         this.renderKanban(snapshot, filteredIssues, prevKanbanScroll, prevColumnScrollTops);
       } else {
@@ -1898,6 +1954,40 @@ export class TrackerWorkspace {
       this.selectedItem = null;
     }
     this.syncSelectionDom(false);
+  }
+
+  /** A single scrollable row, so the board below keeps its height. */
+  private renderWaitingProjects(snapshot: TrackerSnapshot): void {
+    const projects = getWaitingProjects(snapshot, this.scope);
+    if (projects.length === 0) return;
+
+    const strip = this.el("section", "minutiae-tracker-waiting");
+    strip.setAttribute("aria-label", "Waiting projects");
+    const heading = this.el("div", "minutiae-tracker-waiting-heading");
+    heading.appendChild(this.el("span", "minutiae-tracker-waiting-title", "Waiting projects"));
+    heading.appendChild(this.el("span", "minutiae-tracker-column-count", String(projects.length)));
+    strip.appendChild(heading);
+
+    const list = this.el("div", "minutiae-tracker-waiting-list");
+    for (const project of projects) {
+      const meta = PROJECT_STATUS_META[project.status];
+      const item = this.el("button", "minutiae-tracker-waiting-item");
+      item.type = "button";
+      item.dataset.projectId = project.id;
+      item.title = `New issue in ${project.title}`;
+      item.appendChild(this.el("span", `minutiae-tracker-status-dot is-tone-${meta.tone}`));
+      item.appendChild(this.el("span", "minutiae-tracker-waiting-name", project.title));
+      item.appendChild(
+        this.el("span", `minutiae-tracker-entity-status is-${project.status}`, meta.label),
+      );
+      // A backlog issue would not count as committed, so the project would stay waiting.
+      item.addEventListener("click", () =>
+        this.actions.onCreateIssue({ status: "todo", projectId: project.id }),
+      );
+      list.appendChild(item);
+    }
+    strip.appendChild(list);
+    this.bodyEl.appendChild(strip);
   }
 
   private renderInitiativesOverview(snapshot: TrackerSnapshot): void {
@@ -2037,8 +2127,8 @@ export class TrackerWorkspace {
     meta.appendChild(actions);
     card.appendChild(meta);
 
-    card.addEventListener("click", () =>
-      this.setScope({ kind: "initiative", initiativeId: initiative.id }),
+    card.addEventListener("click", (event) =>
+      this.drillDown({ kind: "initiative", initiativeId: initiative.id }, event),
     );
     this.bindContextMenu(
       card,
@@ -2126,10 +2216,6 @@ export class TrackerWorkspace {
     card.addEventListener("click", (event) => {
       event.stopPropagation();
       this.setSelectedItem({ kind: "issue", id: issue.id }, false);
-      if (event.metaKey || event.ctrlKey) {
-        this.runAsync(() => this.store.openEntityNote(issue.filePath, true));
-        return;
-      }
       this.actions.onEditIssue(issue);
     });
     this.bindContextMenu(
@@ -2290,7 +2376,12 @@ export class TrackerWorkspace {
     });
 
     const top = this.el("div", "minutiae-tracker-card-top");
-    top.appendChild(this.el("span", "minutiae-tracker-id", project.id));
+    const topLeft = this.el("div", "minutiae-tracker-card-top-left");
+    if (parentInitiative) {
+      topLeft.appendChild(this.createInitiativeRef(parentInitiative, { glyph: false }));
+    }
+    topLeft.appendChild(this.el("span", "minutiae-tracker-id", project.id));
+    top.appendChild(topLeft);
 
     const topRight = this.el("div", "minutiae-tracker-card-top-right");
     if (nestedIssues) topRight.appendChild(this.createAddProjectIssueButton(project));
@@ -2305,13 +2396,6 @@ export class TrackerWorkspace {
     card.appendChild(top);
 
     card.appendChild(this.el("div", "minutiae-tracker-card-title", project.title));
-
-    if (parentInitiative) {
-      const initBtn = this.createInitiativeRef(parentInitiative);
-      const tagWrap = this.el("div", "minutiae-tracker-card-footer");
-      tagWrap.appendChild(initBtn);
-      card.appendChild(tagWrap);
-    }
 
     if (project.description) {
       card.appendChild(
@@ -2331,13 +2415,9 @@ export class TrackerWorkspace {
       card.appendChild(this.createProjectIssueList(nestedIssues));
     }
 
-    card.addEventListener("click", (event) => {
-      if (event.metaKey || event.ctrlKey) {
-        this.runAsync(() => this.store.openEntityNote(project.filePath, true));
-        return;
-      }
-      this.setScope({ kind: "project", projectId: project.id });
-    });
+    card.addEventListener("click", (event) =>
+      this.drillDown({ kind: "project", projectId: project.id }, event),
+    );
     this.bindContextMenu(
       card,
       this.actions.onContextMenuProject
@@ -2539,7 +2619,9 @@ export class TrackerWorkspace {
     metaWrap.appendChild(editBtn);
     row.appendChild(metaWrap);
 
-    row.addEventListener("click", () => this.setScope({ kind: "project", projectId: project.id }));
+    row.addEventListener("click", (event) =>
+      this.drillDown({ kind: "project", projectId: project.id }, event),
+    );
     this.bindContextMenu(
       row,
       this.actions.onContextMenuProject
@@ -2722,6 +2804,8 @@ export class TrackerWorkspace {
   ): KanbanCell[] {
     const grouped = groupIssuesByStatus(issues);
     const groupByProject = this.getGroupIssuesByProject() && this.canGroupIssuesByProject();
+    const laneShowsInitiative =
+      laneKey !== undefined && this.getActiveView().subGroup === "initiative";
     const pausedIssues = visibleStatuses.has("paused")
       ? sortIssues(grouped.paused, "priority")
       : [];
@@ -2757,8 +2841,17 @@ export class TrackerWorkspace {
         }
         for (const group of projectGroups) {
           if (group.project) {
+            const initiative = laneShowsInitiative
+              ? null
+              : this.resolveShownInitiative(snapshot, group.project);
             body.appendChild(
-              this.createProjectIssueGroup(snapshot, status, group.project, group.issues),
+              this.createProjectIssueGroup(
+                snapshot,
+                status,
+                group.project,
+                initiative,
+                group.issues,
+              ),
             );
             continue;
           }
@@ -2832,7 +2925,7 @@ export class TrackerWorkspace {
       titleBtn.title = `Open ${title}`;
       titleBtn.addEventListener("click", (event) => {
         event.stopPropagation();
-        this.setScope(scope);
+        this.drillDown(scope, event);
       });
       header.appendChild(titleBtn);
     } else {
@@ -2986,14 +3079,15 @@ export class TrackerWorkspace {
     snapshot: TrackerSnapshot,
     status: IssueStatus,
     project: Project,
+    initiative: Initiative | null,
     issues: readonly Issue[],
   ): HTMLElement {
     const key = projectGroupKey(status, project.id);
     const collapsed = this.collapsedProjectGroups.has(key);
-    const tone = PROJECT_STATUS_META[project.status].tone;
+    const statusMeta = PROJECT_STATUS_META[project.status];
     const group = this.el(
       "div",
-      `minutiae-tracker-project-group is-tone-${tone}${collapsed ? " is-collapsed" : ""}`,
+      `minutiae-tracker-project-group is-tone-${statusMeta.tone}${collapsed ? " is-collapsed" : ""}`,
     );
     group.dataset.projectGroup = project.id;
     applyEntityColor(group, resolveProjectColor(project, snapshot.initiatives));
@@ -3005,7 +3099,8 @@ export class TrackerWorkspace {
     };
 
     const header = this.el("div", "minutiae-tracker-project-group-header");
-    header.title = `${project.title} · ${PROJECT_STATUS_META[project.status].label}`;
+    header.title = [initiative?.title, project.title, statusMeta.label].filter(Boolean).join(" · ");
+    header.setAttribute("aria-expanded", String(!collapsed));
     header.addEventListener("click", toggleCollapsed);
     this.bindContextMenu(
       header,
@@ -3014,29 +3109,39 @@ export class TrackerWorkspace {
         : undefined,
     );
     header.appendChild(this.el("span", "minutiae-tracker-project-glyph"));
+    if (initiative) header.appendChild(this.createInitiativeRef(initiative, { glyph: false }));
 
     const titleBtn = this.el("button", "minutiae-tracker-project-group-title", project.title);
     titleBtn.type = "button";
     titleBtn.title = `Show only ${project.title}`;
     titleBtn.addEventListener("click", (event) => {
       event.stopPropagation();
-      this.setScope({ kind: "project", projectId: project.id });
+      this.drillDown({ kind: "project", projectId: project.id }, event);
     });
     header.appendChild(titleBtn);
-    header.appendChild(
-      this.el("span", "minutiae-tracker-project-group-count", String(issues.length)),
-    );
 
-    const toggleBtn = this.el("button", "minutiae-tracker-project-group-toggle");
-    toggleBtn.type = "button";
-    toggleBtn.dataset.action = "toggle-project-group";
-    toggleBtn.setAttribute("aria-expanded", String(!collapsed));
-    toggleBtn.setAttribute("aria-label", `${collapsed ? "Expand" : "Collapse"} ${project.title}`);
-    toggleBtn.addEventListener("click", (event) => {
+    const statusIcon = this.el(
+      "span",
+      `minutiae-tracker-status-dot minutiae-tracker-project-group-status is-tone-${statusMeta.tone}`,
+    );
+    statusIcon.title = statusMeta.label;
+    statusIcon.setAttribute("aria-label", statusMeta.label);
+    header.appendChild(statusIcon);
+
+    const addBtn = this.el(
+      "button",
+      "minutiae-tracker-icon-btn minutiae-tracker-project-group-add",
+      "+",
+    );
+    addBtn.type = "button";
+    addBtn.dataset.action = "create-project-group-issue";
+    addBtn.title = `Add issue to ${project.title}`;
+    addBtn.setAttribute("aria-label", addBtn.title);
+    addBtn.addEventListener("click", (event) => {
       event.stopPropagation();
-      toggleCollapsed();
+      this.actions.onCreateIssue({ status, projectId: project.id });
     });
-    header.appendChild(toggleBtn);
+    header.appendChild(addBtn);
     group.appendChild(header);
 
     if (!collapsed) {
@@ -3132,12 +3237,8 @@ export class TrackerWorkspace {
       }
     }
 
-    card.addEventListener("click", (event) => {
+    card.addEventListener("click", () => {
       this.setSelectedItem({ kind: "issue", id: issue.id }, false);
-      if (event.metaKey || event.ctrlKey) {
-        this.runAsync(() => this.store.openEntityNote(issue.filePath, true));
-        return;
-      }
       this.actions.onEditIssue(issue);
     });
     this.bindContextMenu(
@@ -3314,18 +3415,21 @@ export class TrackerWorkspace {
       `minutiae-tracker-entity-ref is-tone-${tone}`,
       "minutiae-tracker-project-glyph",
       project.title,
-      () => this.setScope({ kind: "project", projectId: project.id }),
+      (event) => this.drillDown({ kind: "project", projectId: project.id }, event),
     );
     applyEntityColor(btn, resolveProjectColor(project, snapshot.initiatives));
     return btn;
   }
 
-  private createInitiativeRef(initiative: Initiative): HTMLButtonElement {
+  private createInitiativeRef(
+    initiative: Initiative,
+    { glyph = true }: { glyph?: boolean } = {},
+  ): HTMLButtonElement {
     const btn = this.createEntityRef(
       "minutiae-tracker-entity-ref",
-      "minutiae-tracker-initiative-glyph",
+      glyph ? "minutiae-tracker-initiative-glyph" : null,
       initiative.title,
-      () => this.setScope({ kind: "initiative", initiativeId: initiative.id }),
+      (event) => this.drillDown({ kind: "initiative", initiativeId: initiative.id }, event),
     );
     applyEntityColor(btn, resolveInitiativeColor(initiative));
     return btn;
@@ -3333,18 +3437,18 @@ export class TrackerWorkspace {
 
   private createEntityRef(
     className: string,
-    glyphClassName: string,
+    glyphClassName: string | null,
     title: string,
-    onClick: () => void,
+    onClick: (event: MouseEvent) => void,
   ): HTMLButtonElement {
     const btn = this.el("button", className);
     btn.type = "button";
     btn.title = title;
-    btn.appendChild(this.el("span", glyphClassName));
+    if (glyphClassName) btn.appendChild(this.el("span", glyphClassName));
     btn.appendChild(this.el("span", "minutiae-tracker-entity-ref-title", title));
     btn.addEventListener("click", (event) => {
       event.stopPropagation();
-      onClick();
+      onClick(event);
     });
     return btn;
   }
