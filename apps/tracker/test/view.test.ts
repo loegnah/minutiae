@@ -2601,6 +2601,11 @@ describe("TrackerWorkspace waiting projects", () => {
 describe("TrackerTabBar with TrackerWorkspace", () => {
   function createTabbedHarness() {
     const { store } = createWorkspaceHarness();
+    const openedNotes: string[] = [];
+    store.openEntityNote = async (filePath) => {
+      openedNotes.push(filePath);
+    };
+    const editedIssues: string[] = [];
     const doc = new MockDocument();
     const tabBarContainer = doc.createElement("div");
     tabBarContainer.isConnectedRoot = true;
@@ -2638,7 +2643,7 @@ describe("TrackerTabBar with TrackerWorkspace", () => {
         onCreateProject() {},
         onEditProject() {},
         onCreateIssue() {},
-        onEditIssue() {},
+        onEditIssue: (issue) => editedIssues.push(issue.id),
       },
     });
     const sidebar = new TrackerSidebar({
@@ -2683,6 +2688,8 @@ describe("TrackerTabBar with TrackerWorkspace", () => {
     return {
       doc,
       tabs,
+      openedNotes,
+      editedIssues,
       workspaceContainer,
       sidebarContainer,
       tabTitles,
@@ -2726,6 +2733,40 @@ describe("TrackerTabBar with TrackerWorkspace", () => {
       true,
     );
     expect(h.boardTitle()).toBe("Board");
+  });
+
+  it("opens a Cmd-clicked project kanban card in a new tab instead of its note", () => {
+    const h = createTabbedHarness();
+    h.tabs.navigate({ kind: "projects" });
+    const projectCard = (id: string) =>
+      h.workspaceContainer.querySelector(`.minutiae-tracker-card[data-project-id="${id}"]`)!;
+
+    projectCard("PRJ-1").dispatch("click", { metaKey: true });
+    expect(h.tabTitles()).toEqual(["Projects", "Board"]);
+    expect(h.activeTabTitle()).toBe("Board");
+    expect(h.boardTitle()).toBe("Board");
+
+    h.tabEl("Projects").querySelector(".minutiae-tracker-tab-label")!.dispatch("click");
+    projectCard("PRJ-2").dispatch("click");
+    expect(h.tabTitles()).toEqual(["Other", "Board"]);
+    expect(h.boardTitle()).toBe("Other");
+    expect(h.openedNotes).toEqual([]);
+  });
+
+  it("edits Cmd-clicked issue cards instead of opening their notes", () => {
+    const h = createTabbedHarness();
+    h.workspaceContainer
+      .querySelector('.minutiae-tracker-card[data-issue-id="ISS-1"]')!
+      .dispatch("click", { metaKey: true });
+
+    h.tabs.navigate({ kind: "initiative", initiativeId: "INI-1" });
+    h.workspaceContainer
+      .querySelector('.minutiae-tracker-project-issue[data-issue-id="ISS-3"]')!
+      .dispatch("click", { ctrlKey: true });
+
+    expect(h.editedIssues).toEqual(["ISS-1", "ISS-3"]);
+    expect(h.tabTitles()).toEqual(["Core"]);
+    expect(h.openedNotes).toEqual([]);
   });
 
   it("removes a closed tab and shows its neighbor, and middle-click closes a tab", () => {

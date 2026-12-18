@@ -2184,10 +2184,6 @@ export class TrackerWorkspace {
     card.addEventListener("click", (event) => {
       event.stopPropagation();
       this.setSelectedItem({ kind: "issue", id: issue.id }, false);
-      if (event.metaKey || event.ctrlKey) {
-        this.runAsync(() => this.store.openEntityNote(issue.filePath, true));
-        return;
-      }
       this.actions.onEditIssue(issue);
     });
     this.bindContextMenu(
@@ -2385,13 +2381,9 @@ export class TrackerWorkspace {
       card.appendChild(this.createProjectIssueList(nestedIssues));
     }
 
-    card.addEventListener("click", (event) => {
-      if (event.metaKey || event.ctrlKey) {
-        this.runAsync(() => this.store.openEntityNote(project.filePath, true));
-        return;
-      }
-      this.setScope({ kind: "project", projectId: project.id });
-    });
+    card.addEventListener("click", (event) =>
+      this.drillDown({ kind: "project", projectId: project.id }, event),
+    );
     this.bindContextMenu(
       card,
       this.actions.onContextMenuProject
@@ -3188,12 +3180,8 @@ export class TrackerWorkspace {
       }
     }
 
-    card.addEventListener("click", (event) => {
+    card.addEventListener("click", () => {
       this.setSelectedItem({ kind: "issue", id: issue.id }, false);
-      if (event.metaKey || event.ctrlKey) {
-        this.runAsync(() => this.store.openEntityNote(issue.filePath, true));
-        return;
-      }
       this.actions.onEditIssue(issue);
     });
     this.bindContextMenu(
