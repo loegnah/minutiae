@@ -43,6 +43,8 @@ describe("tracker shortcut registry", () => {
       { keys: "]", description: "Next tab", category: "scope" },
       { keys: "[", description: "Previous tab", category: "scope" },
       { keys: "Cmd/Ctrl+W", description: "Close tab", category: "scope" },
+      { keys: "Cmd/Ctrl+[", description: "Back in tab history", category: "scope" },
+      { keys: "Cmd/Ctrl+]", description: "Forward in tab history", category: "scope" },
     ]);
     expect(WORKSPACE_SHORTCUT_HELP.some((entry) => entry.keys === "Ctrl+Shift+Backspace")).toBe(
       true,
@@ -66,6 +68,19 @@ describe("resolveTabShortcut", () => {
     expect(
       resolveTabShortcut({ key: "w", code: "KeyW", metaKey: true, altKey: true }, true),
     ).toBeNull();
+  });
+
+  it("keeps Mod+brackets for tab history apart from plain bracket tab cycling", () => {
+    const back = { key: "[", code: "BracketLeft" };
+    const forward = { key: "]", code: "BracketRight" };
+    expect(resolveTabShortcut({ ...back, metaKey: true }, true)).toBe("tab-back");
+    expect(resolveTabShortcut({ ...forward, ctrlKey: true }, false)).toBe("tab-forward");
+    expect(resolveTabShortcut(back, true)).toBeNull();
+    expect(resolveTabShortcut(forward, false)).toBeNull();
+
+    expect(resolveWorkspaceShortcut({ ...back, metaKey: true })).toBeNull();
+    expect(resolveWorkspaceShortcut({ ...forward, ctrlKey: true })).toBeNull();
+    expect(resolveWorkspaceShortcut(back)).toBe("prev-tab");
   });
 });
 

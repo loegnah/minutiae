@@ -516,6 +516,7 @@ export class TrackerView extends ItemView {
       actions: {
         onActivate: (tabId) => tabs.activate(tabId),
         onClose: (tabId) => tabs.close(tabId),
+        onStepHistory: (direction) => tabs.step(direction),
       },
     });
     this.tabBar.mount();
@@ -530,6 +531,7 @@ export class TrackerView extends ItemView {
       onOpenScopeInNewTab: (scope) => tabs.open(scope),
       onCycleTab: (offset) => tabs.cycle(offset),
       onCloseActiveTab: () => tabs.closeActive(),
+      onTabHistory: (direction) => tabs.step(direction),
       isMacOS: Platform.isMacOS,
       viewSource: this.plugin.viewSource,
       renderMarkdown: (target, markdown, sourcePath) =>

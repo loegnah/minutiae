@@ -127,7 +127,7 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       this.store.refresh();
       whenMetadataCacheSettled(this.app.metadataCache, () => {
         const snapshot = this.store.refresh();
-        this.tabs.keep((tab) => isScopeAvailable(tab.scope, snapshot, this.settings.views));
+        this.tabs.keepScopes((scope) => isScopeAvailable(scope, snapshot, this.settings.views));
       });
       const activeLeaf = this.app.workspace.getMostRecentLeaf();
       if (activeLeaf) {
@@ -217,7 +217,7 @@ export default class MinutiaeTrackerPlugin extends Plugin {
     const exists = this.settings.views.some((view) => view.id === viewId);
     if (!exists) return false;
     this.settings.views = this.settings.views.filter((view) => view.id !== viewId);
-    this.tabs.keep(({ scope }) => !(scope.kind === "view" && scope.viewId === viewId));
+    this.tabs.keepScopes((scope) => !(scope.kind === "view" && scope.viewId === viewId));
     await this.saveSettings();
     this.refreshOpenViews();
     return true;

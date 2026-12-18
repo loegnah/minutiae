@@ -86,6 +86,7 @@ class MockElement {
   placeholder = "";
   title = "";
   selected = false;
+  disabled = false;
   draggable = false;
   isConnectedRoot = false;
   focused = false;
@@ -2625,6 +2626,7 @@ describe("TrackerTabBar with TrackerWorkspace", () => {
       actions: {
         onActivate: (tabId) => tabs.activate(tabId),
         onClose: (tabId) => tabs.close(tabId),
+        onStepHistory: (direction) => tabs.step(direction),
       },
     });
     const workspace = new TrackerWorkspace({
@@ -2637,6 +2639,7 @@ describe("TrackerTabBar with TrackerWorkspace", () => {
       onOpenScopeInNewTab: (scope) => tabs.open(scope),
       onCycleTab: (offset) => tabs.cycle(offset),
       onCloseActiveTab: () => tabs.closeActive(),
+      onTabHistory: (direction) => tabs.step(direction),
       isMacOS: true,
       doc: doc as unknown as Document,
       actions: {
@@ -2682,6 +2685,8 @@ describe("TrackerTabBar with TrackerWorkspace", () => {
         .find((tab) => tab.querySelector(".minutiae-tracker-tab-title")!.textContent === title)!;
     const boardTitle = () =>
       workspaceContainer.querySelector(".minutiae-tracker-title")!.textContent;
+    const historyButton = (label: "Back" | "Forward") =>
+      tabBarContainer.querySelector(`.minutiae-tracker-tab-history[aria-label="${label}"]`)!;
     const activeSidebarItem = () =>
       sidebarContainer
         .querySelector(".minutiae-tracker-nav-item.is-active")!
@@ -2698,6 +2703,7 @@ describe("TrackerTabBar with TrackerWorkspace", () => {
       activeTabTitle,
       tabEl,
       boardTitle,
+      historyButton,
       activeSidebarItem,
     };
   }
@@ -2818,5 +2824,60 @@ describe("TrackerTabBar with TrackerWorkspace", () => {
     expect(h.doc.dispatch("keydown", cmdW).defaultPrevented).toBe(false);
     expect(h.tabs.getState()).toBe(lastTab);
     expect(h.tabTitles()).toEqual(["All Issues"]);
+  });
+
+  it("walks the active tab's history with Mod+[ and Mod+] while plain brackets cycle tabs", () => {
+    const h = createTabbedHarness();
+    h.sidebarContainer.querySelector('[data-scope="projects"]')!.dispatch("click");
+    h.sidebarContainer.querySelector('[data-project-id="PRJ-2"]')!.dispatch("click");
+    expect(h.boardTitle()).toBe("Other");
+
+    const cmd = (key: "[" | "]") => ({
+      key,
+      code: key === "[" ? "BracketLeft" : "BracketRight",
+      metaKey: true,
+    });
+    expect(h.doc.dispatch("keydown", cmd("[")).defaultPrevented).toBe(true);
+    expect(h.boardTitle()).toBe("Projects");
+    h.doc.dispatch("keydown", cmd("["));
+    expect(h.boardTitle()).toBe("All Issues");
+    expect(h.doc.dispatch("keydown", cmd("[")).defaultPrevented).toBe(true);
+    expect(h.boardTitle()).toBe("All Issues");
+
+    h.doc.dispatch("keydown", cmd("]"));
+    expect(h.boardTitle()).toBe("Projects");
+    expect(h.tabTitles()).toEqual(["Projects"]);
+
+    h.tabs.open({ kind: "initiatives" });
+    h.doc.dispatch("keydown", { key: "[", code: "BracketLeft" });
+    expect(h.activeTabTitle()).toBe("Projects");
+    expect(h.boardTitle()).toBe("Projects");
+    h.doc.dispatch("keydown", cmd("]"));
+    expect(h.tabTitles()).toEqual(["Other", "Initiatives"]);
+    expect(h.boardTitle()).toBe("Other");
+  });
+
+  it("disables the history buttons on an empty stack and steps the active tab on click", () => {
+    const h = createTabbedHarness();
+    expect(h.historyButton("Back").disabled).toBe(true);
+    expect(h.historyButton("Forward").disabled).toBe(true);
+
+    h.sidebarContainer.querySelector('[data-scope="projects"]')!.dispatch("click");
+    expect(h.historyButton("Back").disabled).toBe(false);
+    expect(h.historyButton("Forward").disabled).toBe(true);
+
+    h.historyButton("Back").dispatch("click");
+    expect(h.boardTitle()).toBe("All Issues");
+    expect(h.historyButton("Back").disabled).toBe(true);
+    expect(h.historyButton("Forward").disabled).toBe(false);
+
+    h.tabs.open({ kind: "initiatives" });
+    expect(h.historyButton("Back").disabled).toBe(true);
+    expect(h.historyButton("Forward").disabled).toBe(true);
+
+    h.tabEl("All Issues").querySelector(".minutiae-tracker-tab-label")!.dispatch("click");
+    h.historyButton("Forward").dispatch("click");
+    expect(h.boardTitle()).toBe("Projects");
+    expect(h.historyButton("Forward").disabled).toBe(true);
   });
 });

@@ -75,6 +75,7 @@ import {
   type NavigationDirection,
   type SelectedTrackerItem,
   type SelectionLayout,
+  type TabShortcutAction,
   isEditableTarget,
   isInteractiveControlTarget,
   isItemInLayout,
@@ -85,7 +86,7 @@ import {
 } from "./shortcuts";
 import type { TrackerStore } from "./store";
 import { toPlainSummary } from "./summary";
-import { trackerScopeKey } from "./tabs";
+import { type TabHistoryDirection, trackerScopeKey } from "./tabs";
 
 function isModClick(event: MouseEvent): boolean {
   return event.metaKey || event.ctrlKey;
@@ -148,6 +149,7 @@ export interface TrackerWorkspaceOptions {
   onCycleTab?: (offset: number) => void;
   /** Mod+W calls this; returning false leaves the key to Obsidian, which closes the view. */
   onCloseActiveTab?: () => boolean;
+  onTabHistory?: (direction: TabHistoryDirection) => void;
   /** Picks Cmd (macOS) or Ctrl as the Mod key of tab shortcuts. */
   isMacOS?: boolean;
   /** Defaults to an in-memory source that forgets view changes on destroy. */
@@ -288,6 +290,7 @@ export class TrackerWorkspace {
   private readonly openScopeInNewTab?: (scope: TrackerScope) => void;
   private readonly cycleTab?: (offset: number) => void;
   private readonly closeActiveTab?: () => boolean;
+  private readonly stepTabHistory?: (direction: TabHistoryDirection) => void;
   private readonly isMacOS: boolean;
   private readonly viewSource: BoardViewSource;
   private readonly renderMarkdown?: MarkdownRenderFn;
@@ -330,6 +333,7 @@ export class TrackerWorkspace {
     this.openScopeInNewTab = options.onOpenScopeInNewTab;
     this.cycleTab = options.onCycleTab;
     this.closeActiveTab = options.onCloseActiveTab;
+    this.stepTabHistory = options.onTabHistory;
     this.isMacOS = options.isMacOS ?? false;
     this.viewSource = options.viewSource ?? createMemoryBoardViewSource();
     this.renderMarkdown = options.renderMarkdown;
@@ -552,7 +556,8 @@ export class TrackerWorkspace {
 
   handleKeydown(event: KeyboardEventLike & { preventDefault?: () => void }): boolean {
     // Tab shortcuts run before the editable guard so they work from search fields, like a browser.
-    if (resolveTabShortcut(event, this.isMacOS) === "close-tab" && this.closeActiveTab?.()) {
+    const tabAction = resolveTabShortcut(event, this.isMacOS);
+    if (tabAction && this.executeTabShortcut(tabAction)) {
       event.preventDefault?.();
       return true;
     }
@@ -586,6 +591,13 @@ export class TrackerWorkspace {
       event.preventDefault?.();
     }
     return handled;
+  }
+
+  private executeTabShortcut(action: TabShortcutAction): boolean {
+    if (action === "close-tab") return this.closeActiveTab?.() ?? false;
+    if (!this.stepTabHistory) return false;
+    this.stepTabHistory(action === "tab-back" ? "back" : "forward");
+    return true;
   }
 
   private executeShortcutAction(

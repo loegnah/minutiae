@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test";
 
 import type { BoardView, TrackerSnapshot } from "../src/model";
+import type { TrackerScope } from "../src/query";
 import {
+  TAB_HISTORY_LIMIT,
   type TrackerTabsState,
   TrackerTabsController,
   activateTab,
@@ -10,11 +12,13 @@ import {
   cycleTab,
   getActiveTab,
   isScopeAvailable,
+  keepScopes,
   keepTabs,
   navigateActiveTab,
   openTab,
   parseTabsState,
   resolveScopeTitle,
+  stepActiveTabHistory,
 } from "../src/tabs";
 
 const snapshot = {
@@ -115,6 +119,80 @@ describe("tracker tab model", () => {
   });
 });
 
+describe("tracker tab history", () => {
+  const project: TrackerScope = { kind: "project", projectId: "PRJ-1" };
+  const initiative: TrackerScope = { kind: "initiative", initiativeId: "INI-1" };
+
+  it("pushes the previous scope on navigation and ignores a same-scope navigation", () => {
+    let state = navigateActiveTab(createTabsState(), { kind: "projects" });
+    state = navigateActiveTab(state, project);
+    expect(getActiveTab(state).back).toEqual([{ kind: "all" }, { kind: "projects" }]);
+    expect(getActiveTab(state).forward).toBeUndefined();
+    expect(navigateActiveTab(state, project)).toBe(state);
+  });
+
+  it("moves scopes between the back and forward stacks", () => {
+    let state = navigateActiveTab(
+      navigateActiveTab(createTabsState(), { kind: "projects" }),
+      project,
+    );
+    state = stepActiveTabHistory(state, "back");
+    expect(getActiveTab(state)).toMatchObject({
+      scope: { kind: "projects" },
+      back: [{ kind: "all" }],
+      forward: [project],
+    });
+    state = stepActiveTabHistory(state, "back");
+    expect(getActiveTab(state)).toEqual({
+      id: state.activeTabId,
+      scope: { kind: "all" },
+      forward: [project, { kind: "projects" }],
+    });
+    expect(stepActiveTabHistory(state, "back")).toBe(state);
+
+    state = stepActiveTabHistory(state, "forward");
+    expect(getActiveTab(state).scope).toEqual({ kind: "projects" });
+    expect(getActiveTab(state).back).toEqual([{ kind: "all" }]);
+    expect(getActiveTab(state).forward).toEqual([project]);
+  });
+
+  it("clears the forward stack on a new navigation", () => {
+    let state = navigateActiveTab(createTabsState(), project);
+    state = stepActiveTabHistory(state, "back");
+    state = navigateActiveTab(state, initiative);
+    expect(getActiveTab(state).back).toEqual([{ kind: "all" }]);
+    expect(getActiveTab(state).forward).toBeUndefined();
+  });
+
+  it("keeps history per tab and starts a new tab with none", () => {
+    let state = navigateActiveTab(createTabsState(), { kind: "projects" });
+    state = openTab(state, project);
+    expect(getActiveTab(state).back).toBeUndefined();
+
+    state = navigateActiveTab(state, initiative);
+    state = activateTab(state, state.tabs[0].id);
+    state = stepActiveTabHistory(state, "back");
+    expect(state.tabs.map((tab) => tab.scope)).toEqual([{ kind: "all" }, initiative]);
+    expect(state.tabs[1].back).toEqual([project]);
+  });
+
+  it("caps each stack at the history limit, dropping the oldest entries", () => {
+    let state = createTabsState();
+    for (let index = 0; index <= TAB_HISTORY_LIMIT + 5; index += 1) {
+      state = navigateActiveTab(state, { kind: "view", viewId: `VIEW-${index}` });
+    }
+    const back = getActiveTab(state).back!;
+    expect(back).toHaveLength(TAB_HISTORY_LIMIT);
+    expect(back[0]).toEqual({ kind: "view", viewId: "VIEW-5" });
+
+    for (let index = 0; index < TAB_HISTORY_LIMIT + 5; index += 1) {
+      state = stepActiveTabHistory(state, "back");
+    }
+    expect(getActiveTab(state).back).toBeUndefined();
+    expect(getActiveTab(state).forward).toHaveLength(TAB_HISTORY_LIMIT);
+  });
+});
+
 describe("tracker tab persistence", () => {
   it("round-trips open tabs and the active tab through saved data", () => {
     const state = activateTab(threeTabs(), threeTabs().tabs[1].id);
@@ -156,6 +234,63 @@ describe("tracker tab persistence", () => {
     });
     expect(parseTabsState(undefined)).toEqual(createTabsState());
     expect(parseTabsState({ tabs: [] })).toEqual(createTabsState());
+  });
+
+  it("round-trips tab history and drops malformed history entries", () => {
+    let state = navigateActiveTab(createTabsState(), { kind: "projects" });
+    state = stepActiveTabHistory(
+      navigateActiveTab(state, { kind: "view", viewId: "VIEW-1" }),
+      "back",
+    );
+    expect(parseTabsState(JSON.parse(JSON.stringify(state)))).toEqual(state);
+
+    expect(
+      parseTabsState({
+        tabs: [
+          {
+            id: "TAB-1",
+            scope: { kind: "all" },
+            back: [{ kind: "bogus" }, { kind: "projects" }],
+            forward: "x",
+          },
+        ],
+        activeTabId: "TAB-1",
+      }),
+    ).toEqual({
+      tabs: [{ id: "TAB-1", scope: { kind: "all" }, back: [{ kind: "projects" }] }],
+      activeTabId: "TAB-1",
+    });
+  });
+
+  it("prunes history entries whose entity is gone and merges the neighbors they leave", () => {
+    const missingProject: TrackerScope = { kind: "project", projectId: "PRJ-9" };
+    const missingView: TrackerScope = { kind: "view", viewId: "VIEW-9" };
+    let state = createTabsState();
+    for (const scope of [
+      { kind: "project", projectId: "PRJ-1" },
+      missingProject,
+      { kind: "project", projectId: "PRJ-1" },
+      { kind: "initiatives" },
+      missingView,
+      { kind: "initiatives" },
+      missingView,
+      { kind: "projects" },
+    ] as TrackerScope[]) {
+      state = navigateActiveTab(state, scope);
+    }
+    state = stepActiveTabHistory(stepActiveTabHistory(state, "back"), "back");
+    expect(getActiveTab(state).forward).toEqual([{ kind: "projects" }, missingView]);
+
+    const pruned = keepScopes(state, (scope) => isScopeAvailable(scope, snapshot, views));
+    expect(pruned.tabs).toEqual([
+      {
+        id: state.activeTabId,
+        scope: { kind: "initiatives" },
+        back: [{ kind: "all" }, { kind: "project", projectId: "PRJ-1" }],
+        forward: [{ kind: "projects" }],
+      },
+    ]);
+    expect(keepScopes(pruned, () => true)).toBe(pruned);
   });
 
   it("drops tabs whose entity or view no longer exists", () => {

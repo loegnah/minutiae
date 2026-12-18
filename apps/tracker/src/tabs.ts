@@ -4,7 +4,13 @@ import type { TrackerScope } from "./query";
 export interface TrackerTab {
   id: string;
   scope: TrackerScope;
+  /** Oldest first; Back returns to the last entry. Omitted while empty. */
+  back?: TrackerScope[];
+  /** Farthest first; Forward returns to the last entry. Omitted while empty. */
+  forward?: TrackerScope[];
 }
+
+export type TabHistoryDirection = "back" | "forward";
 
 export interface TrackerTabsState {
   tabs: TrackerTab[];
@@ -12,12 +18,33 @@ export interface TrackerTabsState {
 }
 
 const TAB_ID_PREFIX = "TAB";
+/** Bounds each stack so the tabs saved in settings stay small. */
+export const TAB_HISTORY_LIMIT = 50;
 
 export function trackerScopeKey(scope: TrackerScope): string {
   if (scope.kind === "initiative") return `initiative:${scope.initiativeId}`;
   if (scope.kind === "project") return `project:${scope.projectId}`;
   if (scope.kind === "view") return `view:${scope.viewId}`;
   return scope.kind;
+}
+
+function createTab(
+  id: string,
+  scope: TrackerScope,
+  back: readonly TrackerScope[] = [],
+  forward: readonly TrackerScope[] = [],
+): TrackerTab {
+  const tab: TrackerTab = { id, scope };
+  if (back.length > 0) tab.back = back.slice(-TAB_HISTORY_LIMIT);
+  if (forward.length > 0) tab.forward = forward.slice(-TAB_HISTORY_LIMIT);
+  return tab;
+}
+
+function replaceTab(state: TrackerTabsState, tab: TrackerTab): TrackerTabsState {
+  return {
+    tabs: state.tabs.map((item) => (item.id === tab.id ? tab : item)),
+    activeTabId: state.activeTabId,
+  };
 }
 
 export function createTabsState(scope: TrackerScope = { kind: "all" }): TrackerTabsState {
@@ -40,13 +67,13 @@ export function openTab(state: TrackerTabsState, scope: TrackerScope): TrackerTa
   const existing = state.tabs.find((tab) => trackerScopeKey(tab.scope) === key);
   if (existing) return activateTab(state, existing.id);
 
-  const tab: TrackerTab = {
-    id: nextEntityId(
+  const tab = createTab(
+    nextEntityId(
       TAB_ID_PREFIX,
       state.tabs.map((item) => item.id),
     ),
     scope,
-  };
+  );
   const tabs = [...state.tabs];
   tabs.splice(tabs.indexOf(getActiveTab(state)) + 1, 0, tab);
   return { tabs, activeTabId: tab.id };
@@ -55,10 +82,25 @@ export function openTab(state: TrackerTabsState, scope: TrackerScope): TrackerTa
 export function navigateActiveTab(state: TrackerTabsState, scope: TrackerScope): TrackerTabsState {
   const active = getActiveTab(state);
   if (trackerScopeKey(active.scope) === trackerScopeKey(scope)) return state;
-  return {
-    tabs: state.tabs.map((tab) => (tab.id === active.id ? { id: tab.id, scope } : tab)),
-    activeTabId: active.id,
-  };
+  return replaceTab(state, createTab(active.id, scope, [...(active.back ?? []), active.scope]));
+}
+
+export function stepActiveTabHistory(
+  state: TrackerTabsState,
+  direction: TabHistoryDirection,
+): TrackerTabsState {
+  const active = getActiveTab(state);
+  const from = (direction === "back" ? active.back : active.forward) ?? [];
+  if (from.length === 0) return state;
+  const target = from[from.length - 1];
+  const rest = from.slice(0, -1);
+  const to = [...((direction === "back" ? active.forward : active.back) ?? []), active.scope];
+  return replaceTab(
+    state,
+    direction === "back"
+      ? createTab(active.id, target, rest, to)
+      : createTab(active.id, target, to, rest),
+  );
 }
 
 export function closeTab(state: TrackerTabsState, tabId: string): TrackerTabsState {
@@ -79,6 +121,40 @@ export function keepTabs(
   const activeIndex = state.tabs.findIndex((tab) => tab.id === state.activeTabId);
   const keptBeforeActive = state.tabs.slice(0, Math.max(0, activeIndex)).filter(keep).length;
   return { tabs, activeTabId: tabs[Math.min(keptBeforeActive, tabs.length - 1)].id };
+}
+
+/** Pruning can leave neighbors equal, such as A, B, A losing B, so those collapse into one step. */
+function pruneHistory(
+  history: readonly TrackerScope[] | undefined,
+  current: TrackerScope,
+  keepScope: (scope: TrackerScope) => boolean,
+): TrackerScope[] {
+  const kept: TrackerScope[] = [];
+  for (const scope of [...(history ?? []).filter(keepScope), current]) {
+    if (kept.length === 0 || trackerScopeKey(kept[kept.length - 1]) !== trackerScopeKey(scope)) {
+      kept.push(scope);
+    }
+  }
+  return kept.slice(0, -1);
+}
+
+/** Drops tabs on a missing scope and the same scopes from the history of the tabs that stay. */
+export function keepScopes(
+  state: TrackerTabsState,
+  keepScope: (scope: TrackerScope) => boolean,
+): TrackerTabsState {
+  const kept = keepTabs(state, (tab) => keepScope(tab.scope));
+  let changed = kept !== state;
+  const tabs = kept.tabs.map((tab) => {
+    const back = pruneHistory(tab.back, tab.scope, keepScope);
+    const forward = pruneHistory(tab.forward, tab.scope, keepScope);
+    if (back.length === (tab.back?.length ?? 0) && forward.length === (tab.forward?.length ?? 0)) {
+      return tab;
+    }
+    changed = true;
+    return createTab(tab.id, tab.scope, back, forward);
+  });
+  return changed ? { tabs, activeTabId: kept.activeTabId } : state;
 }
 
 export function cycleTab(state: TrackerTabsState, offset: number): TrackerTabsState {
@@ -110,6 +186,11 @@ function parseScope(raw: unknown): TrackerScope | null {
   }
 }
 
+function parseHistory(raw: unknown): TrackerScope[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map(parseScope).filter((scope): scope is TrackerScope => scope !== null);
+}
+
 /** Reads persisted tabs; anything malformed falls back to a single All Issues tab. */
 export function parseTabsState(raw: unknown): TrackerTabsState {
   if (!raw || typeof raw !== "object") return createTabsState();
@@ -118,12 +199,13 @@ export function parseTabsState(raw: unknown): TrackerTabsState {
   const seenIds = new Set<string>();
   for (const item of Array.isArray(value.tabs) ? value.tabs : []) {
     if (!item || typeof item !== "object") continue;
-    const id = (item as Record<string, unknown>).id;
-    const scope = parseScope((item as Record<string, unknown>).scope);
+    const record = item as Record<string, unknown>;
+    const id = record.id;
+    const scope = parseScope(record.scope);
     // Navigating a tab can leave two tabs on one scope, so only ids must be unique.
     if (typeof id !== "string" || !id || !scope || seenIds.has(id)) continue;
     seenIds.add(id);
-    tabs.push({ id, scope });
+    tabs.push(createTab(id, scope, parseHistory(record.back), parseHistory(record.forward)));
   }
   if (tabs.length === 0) return createTabsState();
   const activeTabId =
@@ -220,8 +302,12 @@ export class TrackerTabsController {
     this.apply(cycleTab(this.state, offset));
   }
 
-  keep(predicate: (tab: TrackerTab) => boolean): void {
-    this.apply(keepTabs(this.state, predicate));
+  step(direction: TabHistoryDirection): void {
+    this.apply(stepActiveTabHistory(this.state, direction));
+  }
+
+  keepScopes(keepScope: (scope: TrackerScope) => boolean): void {
+    this.apply(keepScopes(this.state, keepScope));
   }
 
   subscribe(listener: () => void): () => void {

@@ -138,6 +138,8 @@ export const WORKSPACE_SHORTCUT_HELP: readonly WorkspaceShortcutHelpEntry[] = [
   { keys: "]", description: "Next tab", category: "scope" },
   { keys: "[", description: "Previous tab", category: "scope" },
   { keys: "Cmd/Ctrl+W", description: "Close tab", category: "scope" },
+  { keys: "Cmd/Ctrl+[", description: "Back in tab history", category: "scope" },
+  { keys: "Cmd/Ctrl+]", description: "Forward in tab history", category: "scope" },
   { keys: "J / ↓", description: "Select next card or row", category: "navigation" },
   { keys: "K / ↑", description: "Select previous card or row", category: "navigation" },
   { keys: "H / ←", description: "Select previous column or card", category: "navigation" },
@@ -235,7 +237,7 @@ const WORKSPACE_BINDINGS: readonly ShortcutBinding[] = [
   },
 ];
 
-export type TabShortcutAction = "close-tab";
+export type TabShortcutAction = "close-tab" | "tab-back" | "tab-forward";
 
 interface TabShortcutBinding {
   action: TabShortcutAction;
@@ -245,6 +247,8 @@ interface TabShortcutBinding {
 
 const TAB_BINDINGS: readonly TabShortcutBinding[] = [
   { action: "close-tab", codes: ["KeyW"], keys: ["w"] },
+  { action: "tab-back", codes: ["BracketLeft"], keys: ["["] },
+  { action: "tab-forward", codes: ["BracketRight"], keys: ["]"] },
 ];
 
 /** Mod is Cmd on macOS and Ctrl elsewhere, matching Obsidian's own hotkeys. */

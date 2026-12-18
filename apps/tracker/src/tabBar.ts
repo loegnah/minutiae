@@ -1,11 +1,17 @@
 import type { BoardView } from "./model";
 import type { TrackerScope } from "./query";
 import type { TrackerStore } from "./store";
-import { type TrackerTabsState, resolveScopeTitle } from "./tabs";
+import {
+  type TabHistoryDirection,
+  type TrackerTabsState,
+  getActiveTab,
+  resolveScopeTitle,
+} from "./tabs";
 
 export interface TrackerTabBarActions {
   onActivate(tabId: string): void;
   onClose(tabId: string): void;
+  onStepHistory(direction: TabHistoryDirection): void;
 }
 
 export interface TrackerTabBarOptions {
@@ -39,6 +45,8 @@ export class TrackerTabBar {
   private readonly renderIcon?: (el: HTMLElement, icon: string) => void;
 
   private rootEl!: HTMLElement;
+  private navEl!: HTMLElement;
+  private listEl!: HTMLElement;
   private unsubscribeStore: (() => void) | null = null;
   private unsubscribeTabs: (() => void) | null = null;
 
@@ -56,7 +64,11 @@ export class TrackerTabBar {
   mount(): void {
     this.container.innerHTML = "";
     this.rootEl = this.el("div", "minutiae-tracker-tabbar");
-    this.rootEl.setAttribute("role", "tablist");
+    this.navEl = this.el("div", "minutiae-tracker-tabbar-nav");
+    this.listEl = this.el("div", "minutiae-tracker-tabbar-tabs");
+    this.listEl.setAttribute("role", "tablist");
+    this.rootEl.appendChild(this.navEl);
+    this.rootEl.appendChild(this.listEl);
     this.container.appendChild(this.rootEl);
 
     this.unsubscribeStore = this.store.subscribe(() => this.render());
@@ -76,7 +88,8 @@ export class TrackerTabBar {
     const snapshot = this.store.getSnapshot();
     const views = this.getViews();
     const state = this.getState();
-    this.rootEl.innerHTML = "";
+    this.renderHistoryButtons(state);
+    this.listEl.innerHTML = "";
 
     for (const tab of state.tabs) {
       const active = tab.id === state.activeTabId;
@@ -118,7 +131,34 @@ export class TrackerTabBar {
       });
       tabEl.appendChild(closeBtn);
 
-      this.rootEl.appendChild(tabEl);
+      this.listEl.appendChild(tabEl);
+    }
+  }
+
+  private renderHistoryButtons(state: TrackerTabsState): void {
+    const active = getActiveTab(state);
+    this.navEl.innerHTML = "";
+    const buttons = [
+      { direction: "back", label: "Back", icon: "chevron-left", text: "‹", steps: active.back },
+      {
+        direction: "forward",
+        label: "Forward",
+        icon: "chevron-right",
+        text: "›",
+        steps: active.forward,
+      },
+    ] as const;
+    for (const { direction, label, icon, text, steps } of buttons) {
+      const btn = this.el("button", "minutiae-tracker-tab-history");
+      btn.type = "button";
+      btn.title = label;
+      btn.setAttribute("aria-label", label);
+      btn.dataset.direction = direction;
+      btn.disabled = !steps?.length;
+      if (this.renderIcon) this.renderIcon(btn, icon);
+      else btn.textContent = text;
+      btn.addEventListener("click", () => this.actions.onStepHistory(direction));
+      this.navEl.appendChild(btn);
     }
   }
 
