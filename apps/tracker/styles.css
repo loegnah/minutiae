@@ -1600,6 +1600,18 @@
   opacity: 1;
 }
 
+.minutiae-tracker-priority-icon.is-low {
+  color: var(--mt-sky);
+}
+
+.minutiae-tracker-priority-icon.is-medium {
+  color: var(--mt-progress);
+}
+
+.minutiae-tracker-priority-icon.is-high {
+  color: var(--mt-orange);
+}
+
 .minutiae-tracker-priority-icon.is-none {
   align-items: center;
   padding-bottom: 0;
@@ -1629,7 +1641,7 @@
 }
 
 .minutiae-tracker-priority-icon.is-clickable:not(.is-urgent):hover {
-  color: var(--mt-text-strong);
+  background: var(--mt-hover);
 }
 
 /* Project / initiative reference: glyph + text, no chip. Root-scoped to beat Obsidian's button fill. */
