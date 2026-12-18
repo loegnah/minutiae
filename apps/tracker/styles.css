@@ -220,6 +220,7 @@
 }
 
 .minutiae-tracker-root *,
+.minutiae-tracker-tabbar *,
 .minutiae-tracker-sidebar-view *,
 .minutiae-tracker-modal *,
 .modal:has(> .minutiae-tracker-modal) {
@@ -228,11 +229,124 @@
 
 /* State changes are instant, like the desktops this borrows from */
 .minutiae-tracker-root *,
+.minutiae-tracker-tabbar *,
 .minutiae-tracker-sidebar-view *,
 .minutiae-tracker-modal *,
 .minutiae-tracker-root *::before,
 .minutiae-tracker-root *::after {
   transition: none !important;
+}
+
+/* In-view tab bar; the active tab joins the header below it */
+.minutiae-tracker-workspace-host {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.minutiae-tracker-tabbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 6px 8px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-shrink: 0;
+  background: var(--mt-bg);
+  border-bottom: var(--mt-frame);
+  font-size: var(--font-ui-small);
+}
+
+.minutiae-tracker-tabbar .minutiae-tracker-tab {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 1 auto;
+  min-width: 72px;
+  max-width: 200px;
+  height: 28px;
+  padding: 0 3px 0 8px;
+  margin-bottom: calc(-1 * var(--mt-line-w));
+  border: var(--mt-line-w) solid transparent;
+  border-bottom: none;
+  border-radius: var(--mt-radius) var(--mt-radius) 0 0;
+  color: var(--mt-text-muted);
+}
+
+.minutiae-tracker-tabbar .minutiae-tracker-tab:hover {
+  background: var(--mt-hover);
+  color: var(--mt-text);
+}
+
+.minutiae-tracker-tabbar .minutiae-tracker-tab.is-active {
+  height: 30px;
+  border-color: var(--mt-border);
+  background: linear-gradient(var(--mt-accent-line) 0 0) top / 100% var(--mt-line-bold-w) no-repeat
+    var(--mt-column);
+  color: var(--mt-text-strong);
+  font-weight: 600;
+}
+
+.minutiae-tracker-tabbar .minutiae-tracker-tab-label,
+.minutiae-tracker-tabbar .minutiae-tracker-tab-close {
+  appearance: none;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.minutiae-tracker-tabbar .minutiae-tracker-tab-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 0;
+  text-align: left;
+}
+
+.minutiae-tracker-tabbar .minutiae-tracker-tab-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--mt-text-faint);
+  --icon-size: 14px;
+  --icon-stroke: 1.75px;
+}
+
+.minutiae-tracker-tabbar .minutiae-tracker-tab-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.minutiae-tracker-tabbar .minutiae-tracker-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: var(--mt-radius-sm);
+  color: var(--mt-text-faint);
+  --icon-size: 12px;
+  --icon-stroke: 2px;
+}
+
+.minutiae-tracker-tabbar .minutiae-tracker-tab-close:hover {
+  background: var(--mt-selected);
+  color: var(--mt-text-strong);
+}
+
+.minutiae-tracker-tabbar .minutiae-tracker-tab-label:focus-visible,
+.minutiae-tracker-tabbar .minutiae-tracker-tab-close:focus-visible {
+  outline: none;
+  box-shadow: var(--mt-focus-inset);
 }
 
 /* Right-Dock Sidebar View */

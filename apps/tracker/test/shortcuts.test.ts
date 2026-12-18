@@ -39,6 +39,8 @@ describe("tracker shortcut registry", () => {
       { keys: "1", description: "Go to All Issues", category: "scope" },
       { keys: "2", description: "Go to Projects", category: "scope" },
       { keys: "3", description: "Go to Initiatives", category: "scope" },
+      { keys: "]", description: "Next tab", category: "scope" },
+      { keys: "[", description: "Previous tab", category: "scope" },
     ]);
     expect(WORKSPACE_SHORTCUT_HELP.some((entry) => entry.keys === "Ctrl+Shift+Backspace")).toBe(
       true,
@@ -70,6 +72,8 @@ describe("resolveWorkspaceShortcut", () => {
     expect(resolveWorkspaceShortcut({ key: "2", code: "Digit2" })).toBe("scope-projects");
     expect(resolveWorkspaceShortcut({ key: "3", code: "Digit3" })).toBe("scope-initiatives");
     expect(resolveWorkspaceShortcut({ key: "4", code: "Digit4" })).toBeNull();
+    expect(resolveWorkspaceShortcut({ key: "]", code: "BracketRight" })).toBe("next-tab");
+    expect(resolveWorkspaceShortcut({ key: "[", code: "BracketLeft" })).toBe("prev-tab");
   });
 
   it("works under Korean IME layouts via physical key codes", () => {

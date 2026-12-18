@@ -4,6 +4,7 @@ import { type DefaultBoardViews, createDefaultBoardViews } from "./boardView";
 import type MinutiaeTrackerPlugin from "./main";
 import { type BoardView, normalizePrefix } from "./model";
 import { normalizeVaultPath } from "./store";
+import { type TrackerTabsState, createTabsState } from "./tabs";
 
 export interface TrackerSettings {
   rootFolder: string;
@@ -11,6 +12,7 @@ export interface TrackerSettings {
   labelColors: Record<string, string>;
   defaultViews: DefaultBoardViews;
   views: BoardView[];
+  tabs: TrackerTabsState;
 }
 
 export const DEFAULT_SETTINGS: TrackerSettings = {
@@ -19,6 +21,7 @@ export const DEFAULT_SETTINGS: TrackerSettings = {
   labelColors: {},
   defaultViews: createDefaultBoardViews(),
   views: [],
+  tabs: createTabsState(),
 };
 
 export function parseLabelColorsText(input: string): Record<string, string> {

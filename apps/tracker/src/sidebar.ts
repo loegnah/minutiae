@@ -28,6 +28,7 @@ const SIDEBAR_PROJECT_STATUSES = [
 
 export interface TrackerSidebarActions {
   onSelectScope(scope: TrackerScope): void;
+  onOpenScopeInNewTab?(scope: TrackerScope): void;
   onCreateView(): void;
   onCreateInitiative(): void;
   onCreateProject(defaults: { initiativeId?: string | null; status?: ProjectStatus }): void;
@@ -58,7 +59,7 @@ interface NavItemSpec {
   tone?: StatusTone;
   color?: string | null;
   dataset?: Record<string, string>;
-  onSelect(): void;
+  onSelect(event: MouseEvent): void;
   onContextMenu?(event: MouseEvent): void;
 }
 
@@ -133,7 +134,7 @@ export class TrackerSidebar {
         count: snapshot.issues.length,
         active: scope.kind === "all",
         dataset: { scope: "all" },
-        onSelect: () => this.actions.onSelectScope({ kind: "all" }),
+        onSelect: (event: MouseEvent) => this.selectScope({ kind: "all" }, event),
       },
       {
         icon: "box",
@@ -141,7 +142,7 @@ export class TrackerSidebar {
         count: snapshot.projects.length,
         active: scope.kind === "projects",
         dataset: { scope: "projects" },
-        onSelect: () => this.actions.onSelectScope({ kind: "projects" }),
+        onSelect: (event: MouseEvent) => this.selectScope({ kind: "projects" }, event),
       },
       {
         icon: "target",
@@ -149,7 +150,7 @@ export class TrackerSidebar {
         count: snapshot.initiatives.length,
         active: scope.kind === "initiatives",
         dataset: { scope: "initiatives" },
-        onSelect: () => this.actions.onSelectScope({ kind: "initiatives" }),
+        onSelect: (event: MouseEvent) => this.selectScope({ kind: "initiatives" }, event),
       },
     ]) {
       primary.appendChild(this.createNavItem(item));
@@ -170,7 +171,7 @@ export class TrackerSidebar {
         count: evaluateBoardViewCount(snapshot, view),
         active: scope.kind === "view" && scope.viewId === view.id,
         dataset: { viewId: view.id },
-        onSelect: () => this.actions.onSelectScope({ kind: "view", viewId: view.id }),
+        onSelect: (event) => this.selectScope({ kind: "view", viewId: view.id }, event),
         onContextMenu: this.actions.onContextMenuView
           ? (event) => this.actions.onContextMenuView?.(view, event)
           : undefined,
@@ -192,8 +193,8 @@ export class TrackerSidebar {
         active: scope.kind === "initiative" && scope.initiativeId === initiative.id,
         color: resolveInitiativeColor(initiative),
         dataset: { initiativeId: initiative.id },
-        onSelect: () =>
-          this.actions.onSelectScope({ kind: "initiative", initiativeId: initiative.id }),
+        onSelect: (event) =>
+          this.selectScope({ kind: "initiative", initiativeId: initiative.id }, event),
         onContextMenu: this.actions.onContextMenuInitiative
           ? (event) => this.actions.onContextMenuInitiative?.(initiative, event)
           : undefined,
@@ -221,7 +222,7 @@ export class TrackerSidebar {
           tone: PROJECT_STATUS_META[project.status].tone,
           color: resolveProjectColor(project, snapshot.initiatives),
           dataset: { projectId: project.id },
-          onSelect: () => this.actions.onSelectScope({ kind: "project", projectId: project.id }),
+          onSelect: (event) => this.selectScope({ kind: "project", projectId: project.id }, event),
           onContextMenu: this.actions.onContextMenuProject
             ? (event) => this.actions.onContextMenuProject?.(project, event)
             : undefined,
@@ -230,6 +231,14 @@ export class TrackerSidebar {
     });
 
     this.rootEl.scrollTop = prevScrollTop;
+  }
+
+  private selectScope(scope: TrackerScope, event: MouseEvent): void {
+    if ((event.metaKey || event.ctrlKey) && this.actions.onOpenScopeInNewTab) {
+      this.actions.onOpenScopeInNewTab(scope);
+      return;
+    }
+    this.actions.onSelectScope(scope);
   }
 
   private createBrand(scope: TrackerScope): HTMLElement {
@@ -331,7 +340,7 @@ export class TrackerSidebar {
     if (spec.count !== undefined && spec.count > 0) {
       btn.appendChild(this.el("span", "minutiae-tracker-nav-item-count", String(spec.count)));
     }
-    btn.addEventListener("click", () => spec.onSelect());
+    btn.addEventListener("click", (event) => spec.onSelect(event));
 
     const { onContextMenu } = spec;
     if (onContextMenu) {

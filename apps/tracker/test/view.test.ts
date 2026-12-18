@@ -15,6 +15,8 @@ import {
   type VaultFileEntry,
   normalizeVaultPath,
 } from "../src/store";
+import { TrackerTabBar } from "../src/tabBar";
+import { TrackerTabsController, createTabsState } from "../src/tabs";
 import {
   type IssueArchiveRequest,
   type MarkdownRenderFn,
@@ -2593,5 +2595,159 @@ describe("TrackerWorkspace waiting projects", () => {
 
     workspace.setScope({ kind: "project", projectId: "PRJ-4" });
     expect(container.querySelector(".minutiae-tracker-waiting")).toBeNull();
+  });
+});
+
+describe("TrackerTabBar with TrackerWorkspace", () => {
+  function createTabbedHarness() {
+    const { store } = createWorkspaceHarness();
+    const doc = new MockDocument();
+    const tabBarContainer = doc.createElement("div");
+    tabBarContainer.isConnectedRoot = true;
+    const workspaceContainer = doc.createElement("div");
+    workspaceContainer.isConnectedRoot = true;
+    const sidebarContainer = doc.createElement("div");
+    sidebarContainer.isConnectedRoot = true;
+    const tabs = new TrackerTabsController(createTabsState());
+
+    const tabBar = new TrackerTabBar({
+      container: tabBarContainer as unknown as HTMLElement,
+      store,
+      getState: () => tabs.getState(),
+      getViews: () => [],
+      subscribe: (listener) => tabs.subscribe(listener),
+      doc: doc as unknown as Document,
+      actions: {
+        onActivate: (tabId) => tabs.activate(tabId),
+        onClose: (tabId) => tabs.close(tabId),
+      },
+    });
+    const workspace = new TrackerWorkspace({
+      container: workspaceContainer as unknown as HTMLElement,
+      store,
+      getLabelColors: () => ({}),
+      getScope: () => tabs.getScope(),
+      onScopeChange: (scope) => tabs.navigate(scope),
+      subscribeScope: (listener) => tabs.subscribe(listener),
+      onOpenScopeInNewTab: (scope) => tabs.open(scope),
+      onCycleTab: (offset) => tabs.cycle(offset),
+      doc: doc as unknown as Document,
+      actions: {
+        onCreateInitiative() {},
+        onEditInitiative() {},
+        onCreateProject() {},
+        onEditProject() {},
+        onCreateIssue() {},
+        onEditIssue() {},
+      },
+    });
+    const sidebar = new TrackerSidebar({
+      container: sidebarContainer as unknown as HTMLElement,
+      store,
+      getScope: () => tabs.getScope(),
+      getViews: () => [],
+      subscribeScope: (listener) => tabs.subscribe(listener),
+      doc: doc as unknown as Document,
+      actions: {
+        onSelectScope: (scope) => tabs.navigate(scope),
+        onOpenScopeInNewTab: (scope) => tabs.open(scope),
+        onCreateView() {},
+        onCreateInitiative() {},
+        onCreateProject() {},
+        onCreateIssue() {},
+      },
+    });
+    tabBar.mount();
+    workspace.mount();
+    sidebar.mount();
+
+    const tabTitles = () =>
+      tabBarContainer
+        .querySelectorAll(".minutiae-tracker-tab-title")
+        .map((title) => title.textContent);
+    const activeTabTitle = () =>
+      tabBarContainer
+        .querySelector(".minutiae-tracker-tab.is-active")!
+        .querySelector(".minutiae-tracker-tab-title")!.textContent;
+    const tabEl = (title: string) =>
+      tabBarContainer
+        .querySelectorAll(".minutiae-tracker-tab")
+        .find((tab) => tab.querySelector(".minutiae-tracker-tab-title")!.textContent === title)!;
+    const boardTitle = () =>
+      workspaceContainer.querySelector(".minutiae-tracker-title")!.textContent;
+    const activeSidebarItem = () =>
+      sidebarContainer
+        .querySelector(".minutiae-tracker-nav-item.is-active")!
+        .querySelector(".minutiae-tracker-nav-item-label")!.textContent;
+
+    return {
+      doc,
+      tabs,
+      workspaceContainer,
+      sidebarContainer,
+      tabTitles,
+      activeTabTitle,
+      tabEl,
+      boardTitle,
+      activeSidebarItem,
+    };
+  }
+
+  it("opens Cmd-clicked drilldowns in new tabs and switches the rendered scope from the tab bar", () => {
+    const h = createTabbedHarness();
+    expect(h.tabTitles()).toEqual(["All Issues"]);
+    expect(h.boardTitle()).toBe("All Issues");
+
+    const groupTitle = h.workspaceContainer
+      .querySelectorAll(".minutiae-tracker-project-group-title")
+      .find((title) => title.textContent === "Board")!;
+    groupTitle.dispatch("click", { metaKey: true });
+    expect(h.tabTitles()).toEqual(["All Issues", "Board"]);
+    expect(h.activeTabTitle()).toBe("Board");
+    expect(h.boardTitle()).toBe("Board");
+    expect(h.activeSidebarItem()).toBe("Board");
+
+    h.sidebarContainer.querySelector('[data-project-id="PRJ-2"]')!.dispatch("click", {
+      ctrlKey: true,
+    });
+    expect(h.tabTitles()).toEqual(["All Issues", "Board", "Other"]);
+    expect(h.boardTitle()).toBe("Other");
+
+    h.tabEl("All Issues").querySelector(".minutiae-tracker-tab-label")!.dispatch("click");
+    expect(h.activeTabTitle()).toBe("All Issues");
+    expect(h.boardTitle()).toBe("All Issues");
+    expect(h.activeSidebarItem()).toBe("Issue");
+
+    h.sidebarContainer.querySelector('[data-scope="projects"]')!.dispatch("click");
+    expect(h.tabTitles()).toEqual(["Projects", "Board", "Other"]);
+    expect(h.boardTitle()).toBe("Projects");
+
+    expect(h.doc.dispatch("keydown", { key: "]", code: "BracketRight" }).defaultPrevented).toBe(
+      true,
+    );
+    expect(h.boardTitle()).toBe("Board");
+  });
+
+  it("removes a closed tab and shows its neighbor, and middle-click closes a tab", () => {
+    const h = createTabbedHarness();
+    h.tabs.open({ kind: "project", projectId: "PRJ-1" });
+    h.tabs.open({ kind: "initiatives" });
+    h.tabs.activate(h.tabs.getState().tabs[1].id);
+    expect(h.tabTitles()).toEqual(["All Issues", "Board", "Initiatives"]);
+    expect(h.boardTitle()).toBe("Board");
+
+    h.tabEl("Board").querySelector(".minutiae-tracker-tab-close")!.dispatch("click");
+    expect(h.tabTitles()).toEqual(["All Issues", "Initiatives"]);
+    expect(h.activeTabTitle()).toBe("Initiatives");
+    expect(h.boardTitle()).toBe("Initiatives");
+
+    h.tabEl("All Issues").dispatch("auxclick", { button: 0 });
+    expect(h.tabTitles()).toEqual(["All Issues", "Initiatives"]);
+    h.tabEl("Initiatives").dispatch("auxclick", { button: 1 });
+    expect(h.tabTitles()).toEqual(["All Issues"]);
+    expect(h.boardTitle()).toBe("All Issues");
+
+    h.tabEl("All Issues").querySelector(".minutiae-tracker-tab-close")!.dispatch("click");
+    expect(h.tabTitles()).toEqual(["All Issues"]);
   });
 });

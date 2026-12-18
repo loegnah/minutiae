@@ -98,6 +98,8 @@ export type WorkspaceShortcutAction =
   | "scope-all"
   | "scope-projects"
   | "scope-initiatives"
+  | "next-tab"
+  | "prev-tab"
   | "select-next"
   | "select-prev"
   | "select-left"
@@ -133,6 +135,8 @@ export const WORKSPACE_SHORTCUT_HELP: readonly WorkspaceShortcutHelpEntry[] = [
   { keys: "1", description: "Go to All Issues", category: "scope" },
   { keys: "2", description: "Go to Projects", category: "scope" },
   { keys: "3", description: "Go to Initiatives", category: "scope" },
+  { keys: "]", description: "Next tab", category: "scope" },
+  { keys: "[", description: "Previous tab", category: "scope" },
   { keys: "J / ↓", description: "Select next card or row", category: "navigation" },
   { keys: "K / ↑", description: "Select previous card or row", category: "navigation" },
   { keys: "H / ←", description: "Select previous column or card", category: "navigation" },
@@ -186,6 +190,8 @@ const WORKSPACE_BINDINGS: readonly ShortcutBinding[] = [
   { action: "scope-all", codes: ["Digit1"], keys: ["1"], shift: false },
   { action: "scope-projects", codes: ["Digit2"], keys: ["2"], shift: false },
   { action: "scope-initiatives", codes: ["Digit3"], keys: ["3"], shift: false },
+  { action: "next-tab", codes: ["BracketRight"], keys: ["]"], shift: false },
+  { action: "prev-tab", codes: ["BracketLeft"], keys: ["["], shift: false },
   {
     action: "select-next",
     codes: ["KeyJ", "ArrowDown"],
