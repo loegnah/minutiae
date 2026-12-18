@@ -611,22 +611,16 @@ describe("getWaitingProjects", () => {
     ]);
   });
 
-  it("limits the initiative scope to its projects and returns none for single-project scopes", () => {
+  it("returns none outside the all-issues scope", () => {
     const scopeSnapshot: TrackerSnapshot = {
       areas,
       initiatives,
-      projects: [
-        project("PRJ-1", "progressing", { initiativeRef: "INI-1" }),
-        project("PRJ-2", "progressing", { initiativeRef: null }),
-      ],
+      projects: [project("PRJ-1", "progressing", { initiativeRef: "INI-1" })],
       issues: [],
     };
-    expect(ids(getWaitingProjects(scopeSnapshot, { kind: "all" }))).toEqual(["PRJ-1", "PRJ-2"]);
+    expect(ids(getWaitingProjects(scopeSnapshot, { kind: "all" }))).toEqual(["PRJ-1"]);
     expect(
-      ids(getWaitingProjects(scopeSnapshot, { kind: "initiative", initiativeId: "INI-1" })),
-    ).toEqual(["PRJ-1"]);
-    expect(
-      getWaitingProjects(scopeSnapshot, { kind: "initiative", initiativeId: "INI-9" }),
+      getWaitingProjects(scopeSnapshot, { kind: "initiative", initiativeId: "INI-1" }),
     ).toEqual([]);
     expect(getWaitingProjects(scopeSnapshot, { kind: "project", projectId: "PRJ-1" })).toEqual([]);
   });

@@ -2582,7 +2582,7 @@ describe("TrackerWorkspace waiting projects", () => {
     container
       .querySelector('.minutiae-tracker-waiting-item[data-project-id="PRJ-3"]')!
       .dispatch("click");
-    expect(created).toEqual([{ projectId: "PRJ-3" }]);
+    expect(created).toEqual([{ status: "todo", projectId: "PRJ-3" }]);
   });
 
   it("shows the strip in List view and hides it inside a single project", () => {

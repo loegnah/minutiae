@@ -1948,7 +1948,10 @@ export class TrackerWorkspace {
       item.appendChild(
         this.el("span", `minutiae-tracker-entity-status is-${project.status}`, meta.label),
       );
-      item.addEventListener("click", () => this.actions.onCreateIssue({ projectId: project.id }));
+      // A backlog issue would not count as committed, so the project would stay waiting.
+      item.addEventListener("click", () =>
+        this.actions.onCreateIssue({ status: "todo", projectId: project.id }),
+      );
       list.appendChild(item);
     }
     strip.appendChild(list);

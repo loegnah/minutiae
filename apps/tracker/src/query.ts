@@ -498,13 +498,9 @@ export const WAITING_PROJECT_STATUSES = [
 /** Issues someone has committed to; a project with none of these waits for its next issue. */
 const COMMITTED_ISSUE_STATUSES: ReadonlySet<IssueStatus> = new Set(["todo", "progressing"]);
 
-/** Only the all-issues and initiative scopes span several projects, so others return none. */
+/** Only the all-issues board spans several projects; initiative scopes show the projects board. */
 export function getWaitingProjects(snapshot: TrackerSnapshot, scope: TrackerScope): Project[] {
-  let candidates: readonly Project[];
-  if (scope.kind === "all") candidates = snapshot.projects;
-  else if (scope.kind === "initiative") {
-    candidates = getProjectsForInitiative(snapshot, scope.initiativeId);
-  } else return [];
+  if (scope.kind !== "all") return [];
 
   const committedProjectIds = new Set<string>();
   for (const issue of snapshot.issues) {
@@ -513,7 +509,7 @@ export function getWaitingProjects(snapshot: TrackerSnapshot, scope: TrackerScop
     if (project) committedProjectIds.add(project.id);
   }
   return WAITING_PROJECT_STATUSES.flatMap((status) =>
-    candidates
+    snapshot.projects
       .filter((project) => project.status === status && !committedProjectIds.has(project.id))
       .sort(compareOrderedManual),
   );
