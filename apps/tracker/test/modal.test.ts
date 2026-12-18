@@ -217,6 +217,7 @@ const growthInitiative = {
   areaRef: null,
   description: "",
   color: "#112233",
+  order: null,
   filePath: "INI-1.md",
   basename: "INI-1",
   mtime: 0,
@@ -387,7 +388,7 @@ describe("IssueModal project picker", () => {
     const patches: UpdateIssuePatch[] = [];
     const { modal, picker } = openProjectPicker(
       {
-        readIssueBody: async () => "",
+        readEntityBody: async () => "",
         updateIssue: async (_id: string, patch: UpdateIssuePatch) => {
           patches.push(patch);
           return { ...existing, projectRef: patch.projectId ?? null };

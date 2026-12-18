@@ -156,6 +156,7 @@ export interface Initiative extends TrackerEntityBase {
   areaRef: string | null;
   description: string;
   color: string | null;
+  order: number | null;
 }
 
 export interface Project extends TrackerEntityBase {
@@ -455,6 +456,7 @@ export function parseEntityFromFrontmatter(
       areaRef: normalizeEntityRef(frontmatter.area),
       description: readNonEmptyString(frontmatter.description) ?? "",
       color: normalizeEntityColor(frontmatter.color),
+      order: normalizeOrder(frontmatter.order),
     };
   }
 

@@ -3,159 +3,12 @@ import { describe, expect, it } from "bun:test";
 import { getIssuesInScope, groupIssuesByStatus, groupProjectsByStatus } from "../src/query";
 import {
   TrackerStore,
-  type TrackerVaultAdapter,
-  type VaultFileEntry,
   isFileInRootFolder,
-  normalizeVaultPath,
   ISSUE_BODY_CONFLICT_MESSAGE,
   serializeFrontmatterNote,
   whenMetadataCacheSettled,
 } from "../src/store";
-
-interface MemoryFile {
-  path: string;
-  content: string;
-  frontmatter: Record<string, unknown>;
-  body: string;
-  mtime: number;
-}
-
-function parseSimpleYamlFrontmatter(content: string): {
-  frontmatter: Record<string, unknown>;
-  body: string;
-} {
-  const match = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(content);
-  if (!match) return { frontmatter: {}, body: content };
-  const fm: Record<string, unknown> = {};
-  const lines = match[1].split("\n");
-  let activeArrayKey: string | null = null;
-  for (const line of lines) {
-    const arrayItem = /^\s+-\s+(.*)$/.exec(line);
-    if (arrayItem && activeArrayKey) {
-      const raw = arrayItem[1].trim();
-      const val = raw.startsWith('"') ? (JSON.parse(raw) as string) : raw;
-      (fm[activeArrayKey] as unknown[]).push(val);
-      continue;
-    }
-    activeArrayKey = null;
-    const kv = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line);
-    if (!kv) continue;
-    const [, key, rawValue] = kv;
-    if (rawValue === "") {
-      fm[key] = [];
-      activeArrayKey = key;
-    } else if (rawValue === "[]") {
-      fm[key] = [];
-    } else if (rawValue.startsWith('"')) {
-      fm[key] = JSON.parse(rawValue);
-    } else if (/^-?\d+(\.\d+)?$/.test(rawValue)) {
-      fm[key] = Number(rawValue);
-    } else {
-      fm[key] = rawValue;
-    }
-  }
-  return { frontmatter: fm, body: match[2] };
-}
-
-class MemoryVaultAdapter implements TrackerVaultAdapter {
-  readonly files = new Map<string, MemoryFile>();
-  readonly folders = new Set<string>();
-  readonly opened: { path: string; newLeaf: boolean }[] = [];
-  private clock = 1000;
-
-  private basenameOf(path: string): string {
-    const name = path.split("/").pop() ?? path;
-    return name.endsWith(".md") ? name.slice(0, -3) : name;
-  }
-
-  seedFile(path: string, frontmatter: Record<string, unknown>, body = ""): void {
-    const normalized = normalizeVaultPath(path);
-    this.files.set(normalized, {
-      path: normalized,
-      content: serializeFrontmatterNote(frontmatter, body),
-      frontmatter: { ...frontmatter },
-      body,
-      mtime: ++this.clock,
-    });
-  }
-
-  renameFile(oldPath: string, newPath: string): void {
-    const from = normalizeVaultPath(oldPath);
-    const to = normalizeVaultPath(newPath);
-    const entry = this.files.get(from);
-    if (!entry) throw new Error(`Missing file ${from}`);
-    this.files.delete(from);
-    this.files.set(to, { ...entry, path: to, mtime: ++this.clock });
-  }
-
-  listMarkdownFiles(): VaultFileEntry[] {
-    return Array.from(this.files.values()).map((file) => ({
-      path: file.path,
-      basename: this.basenameOf(file.path),
-      mtime: file.mtime,
-      frontmatter: { ...file.frontmatter },
-    }));
-  }
-
-  exists(path: string): boolean {
-    return this.files.has(normalizeVaultPath(path));
-  }
-
-  async ensureFolder(folderPath: string): Promise<void> {
-    this.folders.add(normalizeVaultPath(folderPath));
-  }
-
-  async createFile(path: string, content: string): Promise<VaultFileEntry> {
-    const normalized = normalizeVaultPath(path);
-    const parsed = parseSimpleYamlFrontmatter(content);
-    const entry: MemoryFile = {
-      path: normalized,
-      content,
-      frontmatter: parsed.frontmatter,
-      body: parsed.body,
-      mtime: ++this.clock,
-    };
-    this.files.set(normalized, entry);
-    return {
-      path: normalized,
-      basename: this.basenameOf(normalized),
-      mtime: entry.mtime,
-      frontmatter: { ...entry.frontmatter },
-    };
-  }
-
-  async updateFrontmatter(
-    path: string,
-    updater: (fm: Record<string, unknown>) => void,
-  ): Promise<void> {
-    const normalized = normalizeVaultPath(path);
-    const file = this.files.get(normalized);
-    if (!file) throw new Error(`File not found: ${normalized}`);
-    updater(file.frontmatter);
-    file.mtime = ++this.clock;
-  }
-
-  async readBody(path: string): Promise<string> {
-    const file = this.files.get(normalizeVaultPath(path));
-    if (!file) throw new Error(`File not found: ${path}`);
-    return file.body;
-  }
-
-  async processBody(path: string, update: (body: string) => string): Promise<void> {
-    const file = this.files.get(normalizeVaultPath(path));
-    if (!file) throw new Error(`File not found: ${path}`);
-    file.body = update(file.body);
-    file.mtime = ++this.clock;
-  }
-
-  async deleteFile(path: string): Promise<void> {
-    this.files.delete(normalizeVaultPath(path));
-  }
-
-  async openFile(path: string, newLeaf = true): Promise<void> {
-    this.opened.push({ path: normalizeVaultPath(path), newLeaf });
-  }
-}
+import { MemoryVaultAdapter } from "./memoryVault";
 
 describe("path helpers and YAML serialization", () => {
   it("scopes files strictly under rootFolder and allows whole vault when empty", () => {
@@ -507,6 +360,24 @@ describe("TrackerStore CRUD and Kanban moves", () => {
     expect(store.getSnapshot().issues).toHaveLength(0);
   });
 
+  it("reorders initiatives, keeps the order after refresh, and appends new ones last", async () => {
+    const vault = new MemoryVaultAdapter();
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+
+    const i1 = await store.createInitiative({ title: "Core" });
+    const i2 = await store.createInitiative({ title: "Growth" });
+    const i3 = await store.createInitiative({ title: "Ops" });
+
+    await store.moveInitiative(i3.id, 0);
+    expect(store.getSnapshot().initiatives.map((i) => i.id)).toEqual([i3.id, i1.id, i2.id]);
+    expect(store.refresh().initiatives.map((i) => i.id)).toEqual([i3.id, i1.id, i2.id]);
+
+    await store.moveInitiative(i1.id, 2);
+    const i4 = await store.createInitiative({ title: "Later" });
+    expect(store.refresh().initiatives.map((i) => i.id)).toEqual([i3.id, i2.id, i1.id, i4.id]);
+  });
+
   it("moves projects across statuses and reorders within a column", async () => {
     const vault = new MemoryVaultAdapter();
     const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
@@ -598,20 +469,27 @@ describe("TrackerStore issue body", () => {
     const issue = await store.createIssue({ title: "Work", status: "todo", body: "- [ ] first" });
     const bodyOf = () => vault.files.get(issue.filePath)!.body;
 
-    const loaded = await store.readIssueBody(issue.id);
+    const loaded = await store.readEntityBody("issue", issue.id);
     expect(loaded).toBe("- [ ] first");
 
-    const stored = await store.updateIssueBody(issue.id, loaded, "- [ ] first\n- [x] second\n\n");
+    const stored = await store.updateEntityBody(
+      "issue",
+      issue.id,
+      loaded,
+      "- [ ] first\n- [x] second\n\n",
+    );
     expect(stored).toBe("- [ ] first\n- [x] second");
     expect(bodyOf()).toBe("- [ ] first\n- [x] second");
 
     vault.files.get(issue.filePath)!.body = "edited in the note";
-    await expect(store.updateIssueBody(issue.id, stored, "mine")).rejects.toThrow(
+    await expect(store.updateEntityBody("issue", issue.id, stored, "mine")).rejects.toThrow(
       ISSUE_BODY_CONFLICT_MESSAGE,
     );
     expect(bodyOf()).toBe("edited in the note");
 
-    await expect(store.readIssueBody("ISS-404")).rejects.toThrow("Issue no longer exists.");
+    await expect(store.readEntityBody("issue", "ISS-404")).rejects.toThrow(
+      "Issue no longer exists.",
+    );
   });
 });
 

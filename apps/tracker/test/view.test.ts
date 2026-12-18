@@ -950,6 +950,26 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     const projectNavBtn = sidebarContainer.querySelector(
       '.minutiae-tracker-nav-item[data-project-id="PRJ-1"]',
     )!;
+    const projectsSection = sidebarContainer.querySelector(
+      '.minutiae-tracker-nav-section[data-section="projects"]',
+    )!;
+    expect(
+      projectsSection.querySelector('.minutiae-tracker-nav-item[data-initiative-id="INI-1"]'),
+    ).not.toBeNull();
+    expect(
+      projectsSection
+        .querySelector(".minutiae-tracker-nav-children")!
+        .querySelector('.minutiae-tracker-nav-item[data-project-id="PRJ-1"]'),
+    ).toBe(projectNavBtn);
+    const statusDot = projectNavBtn.querySelector(".minutiae-tracker-status-dot")!;
+    expect(statusDot.classList.contains("is-tone-accent")).toBe(true);
+    expect(statusDot.getAttribute("aria-label")).toBe("Progressing");
+    expect(projectNavBtn.querySelector(".minutiae-tracker-nav-item-icon")).toBeNull();
+    expect(
+      projectsSection
+        .querySelector('.minutiae-tracker-nav-item[data-initiative-id="INI-1"]')!
+        .querySelector(".minutiae-tracker-nav-item-icon"),
+    ).toBeNull();
     projectNavBtn.dispatch("click");
     expect(workspace.getScope()).toEqual({ kind: "project", projectId: "PRJ-1" });
     expect(mainContainer.querySelector(".minutiae-tracker-kanban")!.scrollLeft).toBe(0);
@@ -1006,6 +1026,9 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
       );
 
     expect(listedProjectIds()).toEqual(["PRJ-4", "PRJ-3", "PRJ-2", "PRJ-1"]);
+    expect(projectsSection().querySelector(".minutiae-tracker-nav-heading")!.textContent).toBe(
+      "No initiative",
+    );
 
     await store.moveProject("PRJ-3", "progressing", 0);
     expect(listedProjectIds()).toEqual(["PRJ-3", "PRJ-4", "PRJ-2", "PRJ-1"]);
@@ -1538,7 +1561,11 @@ describe("TrackerWorkspace project grouping on the issue Kanban", () => {
     ).toEqual(["Board", "Other"]);
     expect(issueIdsIn(groups[0])).toEqual(["ISS-3", "ISS-1"]);
     expect(issueIdsIn(groups[1])).toEqual(["ISS-2"]);
-    expect(todoBody.querySelectorAll(".minutiae-tracker-entity-ref")).toHaveLength(0);
+    expect(
+      todoBody
+        .querySelectorAll(".minutiae-tracker-card")
+        .filter((card) => card.querySelector(".minutiae-tracker-entity-ref")),
+    ).toHaveLength(0);
 
     const backlogBody = container.querySelector(
       '.minutiae-tracker-column-body[data-status="backlog"]',
@@ -1569,6 +1596,56 @@ describe("TrackerWorkspace project grouping on the issue Kanban", () => {
     ).toBe("false");
   });
 
+  const groupHeader = (container: MockElement, projectId: string) =>
+    container
+      .querySelector('.minutiae-tracker-column-body[data-status="todo"]')!
+      .querySelector(`.minutiae-tracker-project-group[data-project-group="${projectId}"]`)!
+      .querySelector(".minutiae-tracker-project-group-header")!;
+  const headerInitiative = (container: MockElement, projectId: string) =>
+    groupHeader(container, projectId).querySelector(".minutiae-tracker-entity-ref-title")
+      ?.textContent ?? null;
+
+  it("adds an issue to the group's project and column from the header button", () => {
+    const created: { status?: string; projectId?: string | null }[] = [];
+    const { container } = createWorkspaceHarness({
+      onCreateIssue: (defaults) => created.push(defaults),
+    });
+    const addBtn = groupHeader(container, "PRJ-1").querySelector(
+      'button[data-action="create-project-group-issue"]',
+    )!;
+    expect(addBtn.getAttribute("aria-label")).toBe("Add issue to Board");
+
+    addBtn.dispatch("click");
+    expect(created).toEqual([{ status: "todo", projectId: "PRJ-1" }]);
+    expect(groupHeader(container, "PRJ-1").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("shows the project status icon instead of an issue count, with no collapse button", () => {
+    const { container } = createWorkspaceHarness();
+    const header = groupHeader(container, "PRJ-1");
+    const statusIcon = header.querySelector(".minutiae-tracker-project-group-status")!;
+    expect(statusIcon.classList.contains("is-tone-accent")).toBe(true);
+    expect(statusIcon.getAttribute("aria-label")).toBe("Progressing");
+    expect(header.querySelector(".minutiae-tracker-project-group-count")).toBeNull();
+    expect(header.querySelector(".minutiae-tracker-project-group-toggle")).toBeNull();
+    expect(header.children.at(-1)!.dataset.action).toBe("create-project-group-issue");
+  });
+
+  it("shows the project's initiative before its title, and only where a project has one", () => {
+    const { container } = createWorkspaceHarness();
+    expect(headerInitiative(container, "PRJ-1")).toBe("Core");
+    expect(headerInitiative(container, "PRJ-2")).toBeNull();
+  });
+
+  it("leaves the initiative to the lane header when sub-grouping by initiative", () => {
+    const { container } = createWorkspaceHarness();
+    container.querySelector('button[data-control="display"]')!.dispatch("click");
+    container.querySelector('button[data-sub-group="initiative"]')!.dispatch("click");
+
+    expect(container.querySelectorAll(".minutiae-tracker-lane-header").length).toBeGreaterThan(1);
+    expect(headerInitiative(container, "PRJ-1")).toBeNull();
+  });
+
   it("does not group inside a single project's scope", () => {
     const { container, workspace } = createWorkspaceHarness();
     workspace.setScope({ kind: "project", projectId: "PRJ-1" });
@@ -1579,11 +1656,7 @@ describe("TrackerWorkspace project grouping on the issue Kanban", () => {
 
   it("collapses a project group and drops its cards from keyboard navigation", () => {
     const { container, workspace } = createWorkspaceHarness();
-    const prj1Toggle = () =>
-      container
-        .querySelector('.minutiae-tracker-column-body[data-status="todo"]')!
-        .querySelector('.minutiae-tracker-project-group[data-project-group="PRJ-1"]')!
-        .querySelector('button[data-action="toggle-project-group"]')!;
+    const prj1Toggle = () => groupHeader(container, "PRJ-1");
 
     prj1Toggle().dispatch("click");
     const todoBody = container.querySelector('.minutiae-tracker-column-body[data-status="todo"]')!;
@@ -2477,32 +2550,22 @@ describe("TrackerWorkspace and TrackerSidebar entity colors", () => {
       .querySelector(".minutiae-tracker-lane-header")!;
     expect(colorOf(prjLaneHeader)).toBe("#0d9488");
 
-    // 6. Sidebar initiative & project items
+    // 6. Sidebar initiative is colored; its project row does not repeat the inherited color
     expect(
       colorOf(
         sidebarContainer.querySelector('.minutiae-tracker-nav-item[data-initiative-id="INI-1"]'),
       ),
     ).toBe("#0d9488");
-    expect(
-      colorOf(
-        sidebarContainer.querySelector('.minutiae-tracker-nav-item[data-project-id="PRJ-1"]'),
-      ),
-    ).toBe("#0d9488");
+    const sidebarProject = () =>
+      sidebarContainer.querySelector('.minutiae-tracker-nav-item[data-project-id="PRJ-1"]')!;
+    expect(sidebarProject().classList.contains("has-entity-color")).toBe(false);
 
-    // 7. Updating INI-1 propagates to PRJ-1; explicit PRJ-1 color overrides it
+    // 7. Updating INI-1 still leaves the sidebar project neutral; an explicit PRJ-1 color shows
     await store.updateInitiative("INI-1", { color: "indigo" });
-    expect(
-      colorOf(
-        sidebarContainer.querySelector('.minutiae-tracker-nav-item[data-project-id="PRJ-1"]'),
-      ),
-    ).toBe("#4f46e5");
+    expect(sidebarProject().classList.contains("has-entity-color")).toBe(false);
 
     await store.updateProject("PRJ-1", { color: "crimson" });
-    expect(
-      colorOf(
-        sidebarContainer.querySelector('.minutiae-tracker-nav-item[data-project-id="PRJ-1"]'),
-      ),
-    ).toBe("#dc2626");
+    expect(colorOf(sidebarProject())).toBe("#dc2626");
     expect(
       colorOf(
         sidebarContainer.querySelector('.minutiae-tracker-nav-item[data-initiative-id="INI-1"]'),
@@ -2978,5 +3041,65 @@ describe("TrackerTabBar with TrackerWorkspace", () => {
     h.historyButton("Forward").dispatch("click");
     expect(h.boardTitle()).toBe("Projects");
     expect(h.historyButton("Forward").disabled).toBe(true);
+  });
+});
+
+describe("TrackerSidebar initiative reordering", () => {
+  it("drags an initiative with its projects to a new position", () => {
+    const doc = new MockDocument();
+    const container = doc.createElement("div");
+    container.isConnectedRoot = true;
+    const vault = new SimpleVaultAdapter();
+    vault.seed("Tracker/Initiatives/INI-1 Core.md", {
+      type: "initiative",
+      id: "INI-1",
+      title: "Core",
+      status: "active",
+    });
+    vault.seed("Tracker/Initiatives/INI-2 Growth.md", {
+      type: "initiative",
+      id: "INI-2",
+      title: "Growth",
+      status: "active",
+    });
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+    const moves: [string, number][] = [];
+    const sidebar = new TrackerSidebar({
+      container: container as unknown as HTMLElement,
+      store,
+      getScope: () => ({ kind: "all" }),
+      getViews: () => [],
+      doc: doc as unknown as Document,
+      actions: {
+        onSelectScope() {},
+        onCreateView() {},
+        onCreateInitiative() {},
+        onCreateProject() {},
+        onCreateIssue() {},
+        onMoveInitiative: (id, index) => moves.push([id, index]),
+      },
+    });
+    sidebar.mount();
+
+    const list = container
+      .querySelector('.minutiae-tracker-nav-section[data-section="projects"]')!
+      .querySelector(".minutiae-tracker-nav-section-items")!;
+    const growthRow = container.querySelector(
+      '.minutiae-tracker-nav-item[data-initiative-id="INI-2"]',
+    )!;
+    expect(growthRow.draggable).toBe(true);
+
+    list.dispatch("dragover", { clientY: 5 });
+    list.dispatch("drop", { clientY: 5 });
+    expect(moves).toEqual([]);
+
+    growthRow.dispatch("dragstart", {});
+    list.dispatch("dragover", { clientY: 5 });
+    expect(list.children[0].classList.contains("is-drop-before")).toBe(true);
+    list.dispatch("drop", { clientY: 5 });
+    expect(moves).toEqual([["INI-2", 0]]);
+    expect(list.children[0].classList.contains("is-drop-before")).toBe(false);
+    sidebar.destroy();
   });
 });

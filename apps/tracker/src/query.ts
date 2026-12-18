@@ -1,5 +1,6 @@
 import {
   type Area,
+  type EntityType,
   type FilterClause,
   ISSUE_PRIORITY_META,
   ISSUE_STATUSES,
@@ -14,9 +15,22 @@ import {
   type ProjectFilterState,
   type ProjectStatus,
   type BoardView,
+  type TrackerEntity,
   type TrackerSnapshot,
   resolveEntityColorHex,
 } from "./model";
+
+export function getEntitiesOfType(
+  snapshot: TrackerSnapshot,
+  type: EntityType,
+): readonly TrackerEntity[] {
+  return {
+    area: snapshot.areas,
+    initiative: snapshot.initiatives,
+    project: snapshot.projects,
+    issue: snapshot.issues,
+  }[type];
+}
 
 export type TrackerScope =
   | { kind: "all" }

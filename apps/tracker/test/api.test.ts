@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
 
 import { createTrackerApi } from "../src/api";
-import { TrackerStore, type TrackerVaultAdapter, type VaultFileEntry } from "../src/store";
+import { TrackerStore } from "../src/store";
+import { MemoryVaultAdapter } from "./memoryVault";
 
 interface SeedNote {
   path: string;
@@ -9,37 +10,16 @@ interface SeedNote {
   body?: string;
 }
 
-function createReadOnlyVault(notes: SeedNote[]): TrackerVaultAdapter {
-  const byPath = new Map(notes.map((note) => [note.path, note]));
-  const unsupported = async (): Promise<never> => {
-    throw new Error("read-only test vault");
-  };
-  return {
-    listMarkdownFiles: (): VaultFileEntry[] =>
-      notes.map((note) => ({
-        path: note.path,
-        basename: note.path.split("/").pop()!.replace(/\.md$/, ""),
-        mtime: 1,
-        frontmatter: { ...note.frontmatter },
-      })),
-    exists: (path) => byPath.has(path),
-    readBody: async (path) => byPath.get(path)?.body ?? "",
-    ensureFolder: unsupported,
-    createFile: unsupported,
-    updateFrontmatter: unsupported,
-    processBody: unsupported,
-    deleteFile: unsupported,
-    openFile: unsupported,
-  };
+function createVaultAndApi(notes: SeedNote[]) {
+  const vault = new MemoryVaultAdapter();
+  for (const note of notes) vault.seedFile(note.path, note.frontmatter, note.body);
+  const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+  store.refresh();
+  return { vault, api: createTrackerApi(store) };
 }
 
 function createApi(notes: SeedNote[]) {
-  const store = new TrackerStore(createReadOnlyVault(notes), {
-    rootFolder: "Tracker",
-    issuePrefix: "ISS",
-  });
-  store.refresh();
-  return createTrackerApi(store);
+  return createVaultAndApi(notes).api;
 }
 
 const hierarchyNotes: SeedNote[] = [
@@ -88,7 +68,7 @@ describe("createTrackerApi", () => {
       },
     ]);
 
-    const issues = api.listIssues();
+    const issues = api.listEntities("issue");
 
     expect(issues.map((issue) => issue.id)).toEqual(["ISS-1", "ISS-2"]);
     expect(issues[0]).toMatchObject({
@@ -114,7 +94,7 @@ describe("createTrackerApi", () => {
       },
     ]);
 
-    expect(api.listIssues()[0].createdAt).toBeNull();
+    expect(api.listEntities("issue")[0].createdAt).toBeNull();
   });
 
   it("filters by the given status", () => {
@@ -126,16 +106,18 @@ describe("createTrackerApi", () => {
       },
     ]);
 
-    expect(api.listIssues({ status: "todo" }).map((issue) => issue.id)).toEqual(["ISS-1"]);
+    expect(api.listEntities("issue", { status: "todo" }).map((issue) => issue.id)).toEqual([
+      "ISS-1",
+    ]);
   });
 
   it("rejects an unknown status and names the valid ones", () => {
     const api = createApi([]);
 
-    expect(() => api.listIssues({ status: "doing" })).toThrow(
-      'Unknown issue status "doing". Use one of: backlog, todo, paused, progressing, done, canceled.',
+    expect(() => api.listEntities("issue", { status: "doing" })).toThrow(
+      'Unknown issue status "doing". Use one of: backlog, todo, paused, progressing, done, canceled, or "all".',
     );
-    expect(api.issueStatuses).toContain("progressing");
+    expect(api.entitySchemas.issue.status.values).toContain("progressing");
   });
 
   it("returns an issue with its note body, or null for an unknown id", async () => {
@@ -147,10 +129,210 @@ describe("createTrackerApi", () => {
       },
     ]);
 
-    const issue = await api.getIssue("ISS-1");
+    const issue = await api.getEntity("issue", "ISS-1");
 
     expect(issue?.title).toBe("First");
     expect(issue?.body).toContain("Steps to reproduce");
-    expect(await api.getIssue("ISS-404")).toBeNull();
+    expect(await api.getEntity("issue", "ISS-404")).toBeNull();
+  });
+});
+
+describe("createTrackerApi other types", () => {
+  it("lists areas, initiatives and projects with their links, every status by default", () => {
+    const api = createApi([
+      ...hierarchyNotes,
+      {
+        path: "Tracker/Projects/Old.md",
+        frontmatter: { type: "project", id: "PRJ-2", title: "Old", status: "completed" },
+      },
+    ]);
+
+    expect(api.listEntities("area")).toMatchObject([{ id: "AREA-1", title: "Work" }]);
+    expect(api.listEntities("initiative")).toMatchObject([
+      { id: "INI-1", area: { id: "AREA-1", title: "Work" } },
+    ]);
+    expect(api.listEntities("project").map((project) => project.id)).toEqual(["PRJ-1", "PRJ-2"]);
+    expect(api.listEntities("project", { status: "completed" }).map((p) => p.id)).toEqual([
+      "PRJ-2",
+    ]);
+    expect(api.listEntities("project")[0]).toMatchObject({
+      initiative: { id: "INI-1", title: "Q4" },
+      area: { id: "AREA-1", title: "Work" },
+    });
+  });
+
+  it("lists every issue status with status all, and rejects a status on areas", () => {
+    const api = createApi([
+      { path: "Tracker/Issues/A.md", frontmatter: { type: "issue", id: "ISS-1", status: "todo" } },
+      { path: "Tracker/Issues/B.md", frontmatter: { type: "issue", id: "ISS-2", status: "done" } },
+    ]);
+
+    expect(api.listEntities("issue", { status: "all" })).toHaveLength(2);
+    expect(() => api.listEntities("area", { status: "active" })).toThrow("has no status");
+  });
+});
+
+describe("createTrackerApi writes", () => {
+  const issueNote = (extra: Record<string, unknown> = {}, body = "Old body\n"): SeedNote => ({
+    path: "Tracker/Issues/ISS-1 First.md",
+    frontmatter: { type: "issue", id: "ISS-1", title: "First", status: "todo", ...extra },
+    body,
+  });
+
+  it("creates an issue in backlog by default and returns it with its body", async () => {
+    const { vault, api } = createVaultAndApi(hierarchyNotes);
+
+    const created = await api.createEntity("issue", {
+      title: "Write docs",
+      priority: "high",
+      labels: ["docs"],
+      project: "PRJ-1",
+      body: "Details\n",
+    });
+
+    expect(created).toMatchObject({
+      type: "issue",
+      id: "ISS-1",
+      status: "backlog",
+      priority: "high",
+      labels: ["docs"],
+      project: { id: "PRJ-1", title: "Core" },
+    });
+    expect(created.body).toBe("Details");
+    expect(vault.files.get(created.filePath)?.frontmatter.status).toBe("backlog");
+  });
+
+  it("creates an area, an initiative and a project linked to each other", async () => {
+    const { api } = createVaultAndApi([]);
+
+    const area = await api.createEntity("area", { title: "Work", description: "Day job" });
+    const initiative = await api.createEntity("initiative", {
+      title: "Q4",
+      area: area.id,
+      color: "blue",
+    });
+    const project = await api.createEntity("project", {
+      title: "Core",
+      initiative: initiative.id,
+      status: "progressing",
+      body: "Scope",
+    });
+
+    expect(area).toMatchObject({ type: "area", id: "AREA-1", description: "Day job" });
+    expect(initiative).toMatchObject({
+      id: "INI-1",
+      status: "active",
+      color: "blue",
+      area: { id: "AREA-1", title: "Work" },
+    });
+    expect(project).toMatchObject({
+      id: "PRJ-1",
+      status: "progressing",
+      initiative: { id: "INI-1", title: "Q4" },
+      area: { id: "AREA-1", title: "Work" },
+      body: "Scope",
+    });
+  });
+
+  it("reports every problem at once and writes nothing", async () => {
+    const { vault, api } = createVaultAndApi(hierarchyNotes);
+    const before = vault.files.size;
+
+    const error = await api
+      .createEntity("issue", {
+        title: " ",
+        status: "doing",
+        prio: "high",
+        labels: "a",
+        project: "PRJ-9",
+      })
+      .catch((caught: Error) => caught);
+
+    expect(error).toBeInstanceOf(Error);
+    const message = (error as Error).message;
+    expect(message).toContain("nothing was changed");
+    expect(message).toContain('"title" cannot be empty.');
+    expect(message).toContain(
+      '"status" must be one of: backlog, todo, paused, progressing, done, canceled (got "doing").',
+    );
+    expect(message).toContain(
+      'Unknown field "prio". Valid fields for issue: title, status, priority, labels, project, body.',
+    );
+    expect(message).toContain('"labels" must be an array of strings.');
+    expect(message).toContain(
+      '"project" must be the id of an existing project, or null to unlink (got "PRJ-9"). Existing: PRJ-1 (Core).',
+    );
+    expect(vault.files.size).toBe(before);
+  });
+
+  it("requires a title on create and at least one field on update", async () => {
+    const { api } = createVaultAndApi([issueNote()]);
+
+    await expect(api.createEntity("area", {})).rejects.toThrow('"title" is required.');
+    await expect(api.updateEntity("issue", "ISS-1", {})).rejects.toThrow("No fields given.");
+  });
+
+  it("rejects a color that is neither a preset nor hex, and accepts null to remove it", async () => {
+    const { api } = createVaultAndApi(hierarchyNotes);
+
+    await expect(api.updateEntity("project", "PRJ-1", { color: "bluish" })).rejects.toThrow(
+      '"color" must be a color preset id or #rgb/#rrggbb',
+    );
+    await api.updateEntity("project", "PRJ-1", { color: "#fff" });
+    expect((await api.updateEntity("project", "PRJ-1", { color: null }))?.color).toBeNull();
+  });
+
+  it("updates only the given fields, stamps the status change, and replaces the body", async () => {
+    const { api } = createVaultAndApi([issueNote({ priority: "low", labels: ["a"] })]);
+
+    const updated = await api.updateEntity("issue", "ISS-1", {
+      status: "done",
+      body: "New body\n",
+    });
+
+    expect(updated).toMatchObject({
+      title: "First",
+      priority: "low",
+      labels: ["a"],
+      status: "done",
+    });
+    expect(updated?.completedAt).not.toBeNull();
+    expect(updated?.body).toBe("New body");
+  });
+
+  it("updates a project's note body without a frontmatter field", async () => {
+    const { api } = createVaultAndApi([...hierarchyNotes]);
+
+    const updated = await api.updateEntity("project", "PRJ-1", { body: "Plan\n" });
+
+    expect(updated).toMatchObject({ title: "Core", initiative: { id: "INI-1" }, body: "Plan" });
+  });
+
+  it("unlinks with null and keeps the link when the field is omitted", async () => {
+    const { api } = createVaultAndApi([...hierarchyNotes, issueNote({ project: "PRJ-1" })]);
+
+    const renamed = await api.updateEntity("issue", "ISS-1", { title: "Renamed" });
+    const unlinked = await api.updateEntity("issue", "ISS-1", { project: null });
+
+    expect(renamed).toMatchObject({ project: { id: "PRJ-1" } });
+    expect(unlinked).toMatchObject({ project: null });
+  });
+
+  it("changes nothing when an update is invalid, and reports an unknown id as null", async () => {
+    const { api } = createVaultAndApi([issueNote()]);
+
+    await expect(
+      api.updateEntity("issue", "ISS-1", { priority: "asap", body: "Lost\n" }),
+    ).rejects.toThrow('"priority" must be one of: none, urgent, high, medium, low (got "asap").');
+    expect((await api.getEntity("issue", "ISS-1"))?.body).toBe("Old body");
+    expect(await api.updateEntity("issue", "ISS-404", { status: "done" })).toBeNull();
+  });
+
+  it("deletes an entity, and reports an unknown id as false", async () => {
+    const { vault, api } = createVaultAndApi([issueNote()]);
+
+    expect(await api.deleteEntity("issue", "ISS-1")).toBe(true);
+    expect(vault.files.size).toBe(0);
+    expect(await api.deleteEntity("issue", "ISS-1")).toBe(false);
   });
 });

@@ -2804,6 +2804,8 @@ export class TrackerWorkspace {
   ): KanbanCell[] {
     const grouped = groupIssuesByStatus(issues);
     const groupByProject = this.getGroupIssuesByProject() && this.canGroupIssuesByProject();
+    const laneShowsInitiative =
+      laneKey !== undefined && this.getActiveView().subGroup === "initiative";
     const pausedIssues = visibleStatuses.has("paused")
       ? sortIssues(grouped.paused, "priority")
       : [];
@@ -2839,8 +2841,17 @@ export class TrackerWorkspace {
         }
         for (const group of projectGroups) {
           if (group.project) {
+            const initiative = laneShowsInitiative
+              ? null
+              : this.resolveShownInitiative(snapshot, group.project);
             body.appendChild(
-              this.createProjectIssueGroup(snapshot, status, group.project, group.issues),
+              this.createProjectIssueGroup(
+                snapshot,
+                status,
+                group.project,
+                initiative,
+                group.issues,
+              ),
             );
             continue;
           }
@@ -3068,14 +3079,15 @@ export class TrackerWorkspace {
     snapshot: TrackerSnapshot,
     status: IssueStatus,
     project: Project,
+    initiative: Initiative | null,
     issues: readonly Issue[],
   ): HTMLElement {
     const key = projectGroupKey(status, project.id);
     const collapsed = this.collapsedProjectGroups.has(key);
-    const tone = PROJECT_STATUS_META[project.status].tone;
+    const statusMeta = PROJECT_STATUS_META[project.status];
     const group = this.el(
       "div",
-      `minutiae-tracker-project-group is-tone-${tone}${collapsed ? " is-collapsed" : ""}`,
+      `minutiae-tracker-project-group is-tone-${statusMeta.tone}${collapsed ? " is-collapsed" : ""}`,
     );
     group.dataset.projectGroup = project.id;
     applyEntityColor(group, resolveProjectColor(project, snapshot.initiatives));
@@ -3087,7 +3099,8 @@ export class TrackerWorkspace {
     };
 
     const header = this.el("div", "minutiae-tracker-project-group-header");
-    header.title = `${project.title} · ${PROJECT_STATUS_META[project.status].label}`;
+    header.title = [initiative?.title, project.title, statusMeta.label].filter(Boolean).join(" · ");
+    header.setAttribute("aria-expanded", String(!collapsed));
     header.addEventListener("click", toggleCollapsed);
     this.bindContextMenu(
       header,
@@ -3096,6 +3109,7 @@ export class TrackerWorkspace {
         : undefined,
     );
     header.appendChild(this.el("span", "minutiae-tracker-project-glyph"));
+    if (initiative) header.appendChild(this.createInitiativeRef(initiative, { glyph: false }));
 
     const titleBtn = this.el("button", "minutiae-tracker-project-group-title", project.title);
     titleBtn.type = "button";
@@ -3105,20 +3119,29 @@ export class TrackerWorkspace {
       this.drillDown({ kind: "project", projectId: project.id }, event);
     });
     header.appendChild(titleBtn);
-    header.appendChild(
-      this.el("span", "minutiae-tracker-project-group-count", String(issues.length)),
-    );
 
-    const toggleBtn = this.el("button", "minutiae-tracker-project-group-toggle");
-    toggleBtn.type = "button";
-    toggleBtn.dataset.action = "toggle-project-group";
-    toggleBtn.setAttribute("aria-expanded", String(!collapsed));
-    toggleBtn.setAttribute("aria-label", `${collapsed ? "Expand" : "Collapse"} ${project.title}`);
-    toggleBtn.addEventListener("click", (event) => {
+    const statusIcon = this.el(
+      "span",
+      `minutiae-tracker-status-dot minutiae-tracker-project-group-status is-tone-${statusMeta.tone}`,
+    );
+    statusIcon.title = statusMeta.label;
+    statusIcon.setAttribute("aria-label", statusMeta.label);
+    header.appendChild(statusIcon);
+
+    const addBtn = this.el(
+      "button",
+      "minutiae-tracker-icon-btn minutiae-tracker-project-group-add",
+      "+",
+    );
+    addBtn.type = "button";
+    addBtn.dataset.action = "create-project-group-issue";
+    addBtn.title = `Add issue to ${project.title}`;
+    addBtn.setAttribute("aria-label", addBtn.title);
+    addBtn.addEventListener("click", (event) => {
       event.stopPropagation();
-      toggleCollapsed();
+      this.actions.onCreateIssue({ status, projectId: project.id });
     });
-    header.appendChild(toggleBtn);
+    header.appendChild(addBtn);
     group.appendChild(header);
 
     if (!collapsed) {

@@ -731,6 +731,11 @@ export class TrackerSidebarView extends ItemView {
         onCreateInitiative: () => {
           new InitiativeModal(this.app, this.plugin.store, null).open();
         },
+        onMoveInitiative: (initiativeId, targetIndex) => {
+          void this.plugin.store.moveInitiative(initiativeId, targetIndex).catch((error) => {
+            new Notice(error instanceof Error ? error.message : "Failed to move initiative.");
+          });
+        },
         onCreateProject: ({ initiativeId, status }) => {
           new ProjectModal(this.app, this.plugin.store, {
             defaultInitiativeId: initiativeId ?? null,

@@ -69,7 +69,10 @@ function negotiateProtocolVersion(requested: unknown): string {
 
 async function callTool(tools: readonly McpTool[], params: RpcRequest["params"]) {
   const tool = tools.find((candidate) => candidate.name === params?.name);
-  if (!tool) throw new RpcError(-32602, `Unknown tool: ${String(params?.name)}`);
+  if (!tool) {
+    const names = tools.map((candidate) => candidate.name).join(", ");
+    throw new RpcError(-32602, `Unknown tool: ${String(params?.name)}. Available tools: ${names}.`);
+  }
   const args = isRecord(params?.arguments) ? params.arguments : {};
   try {
     return await tool.call(args);

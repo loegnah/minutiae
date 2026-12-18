@@ -52,6 +52,7 @@ const initiatives: Initiative[] = [
     areaRef: "AREA-1",
     description: "",
     color: null,
+    order: null,
     filePath: "Tracker/Initiatives/INI-1 Workspace Foundation.md",
     basename: "INI-1 Workspace Foundation",
     mtime: 100,

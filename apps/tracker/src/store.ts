@@ -10,6 +10,7 @@ import {
   type IssueStatus,
   type Project,
   type ProjectStatus,
+  type TrackerEntity,
   type TrackerSnapshot,
   DEFAULT_NEW_ISSUE_STATUS,
   buildEntityFileName,
@@ -31,6 +32,7 @@ import {
   compareOrderedManual,
   computeKanbanDrop,
   computeOrderedDrop,
+  getEntitiesOfType,
   resolveAreaForInitiative,
   resolveInitiativeForProject,
   resolveProjectForIssue,
@@ -427,7 +429,7 @@ export class TrackerStore {
     }
 
     areas.sort(compareById);
-    initiatives.sort(compareById);
+    initiatives.sort(compareOrderedManual);
     projects.sort(compareById);
     issues.sort(compareIssuesManual);
 
@@ -578,13 +580,14 @@ export class TrackerStore {
       areaRef,
       description,
       color,
+      order: null,
       filePath: created.path,
       basename: created.basename,
       mtime: created.mtime,
     };
     this.snapshot = {
       ...this.snapshot,
-      initiatives: [...this.snapshot.initiatives, initiative].sort(compareById),
+      initiatives: [...this.snapshot.initiatives, initiative].sort(compareOrderedManual),
     };
     this.emit();
     return initiative;
@@ -636,10 +639,44 @@ export class TrackerStore {
       ...this.snapshot,
       initiatives: this.snapshot.initiatives
         .map((item) => (item.id === id ? updated : item))
-        .sort(compareById),
+        .sort(compareOrderedManual),
     };
     this.emit();
     return updated;
+  }
+
+  /** targetIndex counts the other initiatives in their current order. */
+  async moveInitiative(initiativeId: string, targetIndex: number): Promise<Initiative | null> {
+    const initiativeById = new Map(this.snapshot.initiatives.map((item) => [item.id, item]));
+    if (!initiativeById.has(initiativeId)) return null;
+
+    const orderUpdates = computeOrderedDrop(this.snapshot.initiatives, initiativeId, targetIndex);
+    try {
+      for (const update of orderUpdates) {
+        const target = initiativeById.get(update.id);
+        if (!target) continue;
+        await this.adapter.updateFrontmatter(target.filePath, (fm) => {
+          fm.type = "initiative";
+          fm.id = target.id;
+          fm.order = update.order;
+        });
+      }
+    } catch (error) {
+      this.refresh();
+      throw error;
+    }
+
+    const now = Date.now();
+    const orderById = new Map(orderUpdates.map((update) => [update.id, update.order]));
+    const nextInitiatives = this.snapshot.initiatives
+      .map((item) => {
+        const order = orderById.get(item.id);
+        return order === undefined ? item : { ...item, order, mtime: now };
+      })
+      .sort(compareOrderedManual);
+    this.snapshot = { ...this.snapshot, initiatives: nextInitiatives };
+    this.emit();
+    return nextInitiatives.find((item) => item.id === initiativeId) ?? null;
   }
 
   async createProject(input: CreateProjectInput): Promise<Project> {
@@ -1164,20 +1201,25 @@ export class TrackerStore {
     }
   }
 
-  async readIssueBody(id: string): Promise<string> {
-    const issue = this.requireIssue(id);
-    return normalizeNoteBody(await this.adapter.readBody(issue.filePath));
+  async readEntityBody(type: EntityType, id: string): Promise<string> {
+    const entity = this.requireEntity(type, id);
+    return normalizeNoteBody(await this.adapter.readBody(entity.filePath));
   }
 
   /**
    * Writes the body only when the note still holds `expectedBody`, so an edit made in the
    * note meanwhile is not overwritten. Resolves the body as stored.
    */
-  async updateIssueBody(id: string, expectedBody: string, nextBody: string): Promise<string> {
-    const issue = this.requireIssue(id);
+  async updateEntityBody(
+    type: EntityType,
+    id: string,
+    expectedBody: string,
+    nextBody: string,
+  ): Promise<string> {
+    const entity = this.requireEntity(type, id);
     const expected = normalizeNoteBody(expectedBody);
     const next = normalizeNoteBody(nextBody);
-    await this.adapter.processBody(issue.filePath, (current) => {
+    await this.adapter.processBody(entity.filePath, (current) => {
       if (normalizeNoteBody(current) !== expected) {
         throw new Error(ISSUE_BODY_CONFLICT_MESSAGE);
       }
@@ -1186,10 +1228,10 @@ export class TrackerStore {
     return next;
   }
 
-  private requireIssue(id: string): Issue {
-    const issue = this.snapshot.issues.find((item) => item.id === id);
-    if (!issue) throw new Error("Issue no longer exists.");
-    return issue;
+  private requireEntity(type: EntityType, id: string): TrackerEntity {
+    const entity = getEntitiesOfType(this.snapshot, type).find((item) => item.id === id);
+    if (!entity) throw new Error(`${type[0].toUpperCase()}${type.slice(1)} no longer exists.`);
+    return entity;
   }
 
   async openEntityNote(filePath: string, newLeaf = true): Promise<void> {

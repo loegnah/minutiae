@@ -1188,7 +1188,7 @@ export class IssueModal extends Modal {
       bindMarkdownTextarea(bodyInput);
       let bodySaver: AutoSaveController<string> | null = null;
       void this.store
-        .readIssueBody(existing.id)
+        .readEntityBody("issue", existing.id)
         .then((loadedBody) => {
           if (closed || deleted) return;
           let storedBody = loadedBody;
@@ -1196,7 +1196,12 @@ export class IssueModal extends Modal {
             initialValue: loadedBody,
             isEqual: (a, b) => normalizeNoteBody(a) === normalizeNoteBody(b),
             save: async (body) => {
-              storedBody = await this.store.updateIssueBody(existing.id, storedBody, body);
+              storedBody = await this.store.updateEntityBody(
+                "issue",
+                existing.id,
+                storedBody,
+                body,
+              );
             },
             onStatusChange: (status) => {
               bodySaveStatus = status;
