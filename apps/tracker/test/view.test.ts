@@ -2509,3 +2509,89 @@ describe("TrackerWorkspace and TrackerSidebar entity colors", () => {
     expect(colorOf(prjLaneAfterOverride)).toBe("#dc2626");
   });
 });
+
+describe("TrackerWorkspace waiting projects", () => {
+  function seedWaitingProjects(vault: SimpleVaultAdapter, store: TrackerStore) {
+    vault.seed("Tracker/Projects/PRJ-3 Paused.md", {
+      type: "project",
+      id: "PRJ-3",
+      title: "Paused work",
+      initiative: "INI-1",
+      status: "paused",
+      order: 1000,
+    });
+    vault.seed("Tracker/Projects/PRJ-4 Next.md", {
+      type: "project",
+      id: "PRJ-4",
+      title: "Needs next issue",
+      status: "progressing",
+      order: 2000,
+    });
+    vault.seed("Tracker/Projects/PRJ-5 Later.md", {
+      type: "project",
+      id: "PRJ-5",
+      title: "Later",
+      status: "planned",
+      order: 1000,
+    });
+    vault.seed("Tracker/Issues/ISS-5 Finished.md", {
+      type: "issue",
+      id: "ISS-5",
+      title: "Finished",
+      status: "done",
+      project: "PRJ-3",
+    });
+    vault.seed("Tracker/Issues/ISS-6 Someday.md", {
+      type: "issue",
+      id: "ISS-6",
+      title: "Someday",
+      status: "backlog",
+      project: "PRJ-4",
+    });
+    store.refresh();
+  }
+
+  const waitingItems = (container: MockElement) =>
+    container
+      .querySelectorAll(".minutiae-tracker-waiting-item")
+      .map((item) => [
+        item.dataset.projectId,
+        item.querySelector(".minutiae-tracker-waiting-name")!.textContent,
+        item.querySelector(".minutiae-tracker-entity-status")!.textContent,
+      ]);
+
+  it("hides the strip while every active project has a todo or progressing issue", () => {
+    const { container } = createWorkspaceHarness();
+    expect(container.querySelector(".minutiae-tracker-waiting")).toBeNull();
+  });
+
+  it("lists waiting projects with their status and opens a new issue for the clicked one", () => {
+    const created: { status?: string; projectId?: string | null }[] = [];
+    const { container, vault, store } = createWorkspaceHarness({
+      onCreateIssue: (defaults) => created.push(defaults),
+    });
+    seedWaitingProjects(vault, store);
+
+    expect(waitingItems(container)).toEqual([
+      ["PRJ-4", "Needs next issue", "Progressing"],
+      ["PRJ-3", "Paused work", "Paused"],
+    ]);
+
+    container
+      .querySelector('.minutiae-tracker-waiting-item[data-project-id="PRJ-3"]')!
+      .dispatch("click");
+    expect(created).toEqual([{ projectId: "PRJ-3" }]);
+  });
+
+  it("shows the strip in List view and hides it inside a single project", () => {
+    const { container, workspace, vault, store } = createWorkspaceHarness();
+    seedWaitingProjects(vault, store);
+
+    workspace.setViewMode("list");
+    expect(waitingItems(container).map(([id]) => id)).toEqual(["PRJ-4", "PRJ-3"]);
+    expect(container.querySelector(".minutiae-tracker-list")).not.toBeNull();
+
+    workspace.setScope({ kind: "project", projectId: "PRJ-4" });
+    expect(container.querySelector(".minutiae-tracker-waiting")).toBeNull();
+  });
+});

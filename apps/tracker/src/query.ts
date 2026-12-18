@@ -488,6 +488,37 @@ export function getOpenIssuesForProject(snapshot: TrackerSnapshot, projectId: st
   return OPEN_ISSUE_STATUSES.flatMap((status) => grouped[status]);
 }
 
+/** Statuses of a project that should always have its next issue lined up, in display order. */
+export const WAITING_PROJECT_STATUSES = [
+  "progressing",
+  "ongoing",
+  "paused",
+] as const satisfies readonly ProjectStatus[];
+
+/** Issues someone has committed to; a project with none of these waits for its next issue. */
+const COMMITTED_ISSUE_STATUSES: ReadonlySet<IssueStatus> = new Set(["todo", "progressing"]);
+
+/** Only the all-issues and initiative scopes span several projects, so others return none. */
+export function getWaitingProjects(snapshot: TrackerSnapshot, scope: TrackerScope): Project[] {
+  let candidates: readonly Project[];
+  if (scope.kind === "all") candidates = snapshot.projects;
+  else if (scope.kind === "initiative") {
+    candidates = getProjectsForInitiative(snapshot, scope.initiativeId);
+  } else return [];
+
+  const committedProjectIds = new Set<string>();
+  for (const issue of snapshot.issues) {
+    if (!COMMITTED_ISSUE_STATUSES.has(issue.status)) continue;
+    const project = resolveProjectForIssue(issue, snapshot.projects);
+    if (project) committedProjectIds.add(project.id);
+  }
+  return WAITING_PROJECT_STATUSES.flatMap((status) =>
+    candidates
+      .filter((project) => project.status === status && !committedProjectIds.has(project.id))
+      .sort(compareOrderedManual),
+  );
+}
+
 export const KANBAN_DONE_LIMIT = 20;
 
 /** Notes without `completed` fall back to their mtime. */
