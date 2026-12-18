@@ -453,18 +453,19 @@ describe("TrackerTabsController", () => {
     expect(saved).toHaveLength(2);
   });
 
-  it("claims Mod+W on a pinned tab without closing it, even as the last tab", () => {
+  it("keeps the last tab and a pinned tab open on closeActive", () => {
     const controller = new TrackerTabsController(createTabsState());
+    const single = controller.getState();
+    controller.closeActive();
+    expect(controller.getState()).toBe(single);
+
     controller.setPinned(controller.getState().activeTabId, true);
     const pinned = controller.getState();
-    expect(controller.closeActive()).toBe(true);
-    expect(controller.getState()).toBe(pinned);
-
     controller.open({ kind: "projects" });
-    expect(controller.closeActive()).toBe(true);
+    controller.closeActive();
     const back = controller.getState();
     expect(back.tabs).toEqual(pinned.tabs);
-    expect(controller.closeActive()).toBe(true);
+    controller.closeActive();
     expect(controller.getState()).toBe(back);
   });
 });

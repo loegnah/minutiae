@@ -341,15 +341,10 @@ export class TrackerTabsController {
     this.apply(setTabPinned(this.state, tabId, pinned));
   }
 
-  /**
-   * Refuses the last tab so Mod+W falls through and closes the whole view, like a browser.
-   * A pinned tab still claims the key, so Mod+W cannot close the view from it.
-   */
-  closeActive(): boolean {
-    if (getActiveTab(this.state).pinned) return true;
-    if (this.state.tabs.length < 2) return false;
+  /** Keeps a pinned or last tab open; Mod+W never reaches Obsidian, which would unpin the leaf. */
+  closeActive(): void {
+    if (getActiveTab(this.state).pinned || this.state.tabs.length < 2) return;
     this.close(this.state.activeTabId);
-    return true;
   }
 
   cycle(offset: number): void {

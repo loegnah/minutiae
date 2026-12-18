@@ -2877,7 +2877,7 @@ describe("TrackerTabBar with TrackerWorkspace", () => {
     expect(h.tabTitles()).toEqual(["All Issues"]);
   });
 
-  it("closes the active tab on Mod+W, even from the search field, until one tab is left", () => {
+  it("closes the active tab on Mod+W, even from the search field, and keeps the key from Obsidian on the last tab", () => {
     const h = createTabbedHarness();
     h.tabs.open({ kind: "project", projectId: "PRJ-1" });
     h.tabs.open({ kind: "initiatives" });
@@ -2898,7 +2898,7 @@ describe("TrackerTabBar with TrackerWorkspace", () => {
     expect(h.tabTitles()).toEqual(["All Issues"]);
 
     const lastTab = h.tabs.getState();
-    expect(h.doc.dispatch("keydown", cmdW).defaultPrevented).toBe(false);
+    expect(h.doc.dispatch("keydown", cmdW).defaultPrevented).toBe(true);
     expect(h.tabs.getState()).toBe(lastTab);
     expect(h.tabTitles()).toEqual(["All Issues"]);
   });

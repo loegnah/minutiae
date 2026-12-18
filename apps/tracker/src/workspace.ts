@@ -147,8 +147,8 @@ export interface TrackerWorkspaceOptions {
   /** Cmd/Ctrl-click on a drilldown target calls this instead of replacing the scope. */
   onOpenScopeInNewTab?: (scope: TrackerScope) => void;
   onCycleTab?: (offset: number) => void;
-  /** Mod+W calls this; returning false leaves the key to Obsidian, which closes the view. */
-  onCloseActiveTab?: () => boolean;
+  /** Mod+W calls this and always claims the key, so Obsidian never closes the view. */
+  onCloseActiveTab?: () => void;
   onTabHistory?: (direction: TabHistoryDirection) => void;
   /** Picks Cmd (macOS) or Ctrl as the Mod key of tab shortcuts. */
   isMacOS?: boolean;
@@ -289,7 +289,7 @@ export class TrackerWorkspace {
   private readonly externalSubscribeScope?: (listener: () => void) => () => void;
   private readonly openScopeInNewTab?: (scope: TrackerScope) => void;
   private readonly cycleTab?: (offset: number) => void;
-  private readonly closeActiveTab?: () => boolean;
+  private readonly closeActiveTab?: () => void;
   private readonly stepTabHistory?: (direction: TabHistoryDirection) => void;
   private readonly isMacOS: boolean;
   private readonly viewSource: BoardViewSource;
@@ -594,7 +594,11 @@ export class TrackerWorkspace {
   }
 
   private executeTabShortcut(action: TabShortcutAction): boolean {
-    if (action === "close-tab") return this.closeActiveTab?.() ?? false;
+    if (action === "close-tab") {
+      if (!this.closeActiveTab) return false;
+      this.closeActiveTab();
+      return true;
+    }
     if (action === "tab-next" || action === "tab-prev") {
       if (!this.cycleTab) return false;
       this.cycleTab(action === "tab-next" ? 1 : -1);
