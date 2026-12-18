@@ -11,7 +11,15 @@ import {
 export interface TrackerTabBarActions {
   onActivate(tabId: string): void;
   onClose(tabId: string): void;
+  onCloseOthers(tabId: string): void;
+  onSetPinned(tabId: string, pinned: boolean): void;
   onStepHistory(direction: TabHistoryDirection): void;
+}
+
+export interface TrackerTabMenuItem {
+  title: string;
+  icon: string;
+  onClick(): void;
 }
 
 export interface TrackerTabBarOptions {
@@ -22,6 +30,8 @@ export interface TrackerTabBarOptions {
   subscribe: (listener: () => void) => () => void;
   actions: TrackerTabBarActions;
   renderIcon?: (el: HTMLElement, icon: string) => void;
+  /** Shows the tab's right-click menu; Obsidian's Menu in the app. */
+  showContextMenu?: (event: MouseEvent, items: readonly TrackerTabMenuItem[]) => void;
   doc?: Document;
 }
 
@@ -43,6 +53,10 @@ export class TrackerTabBar {
   private readonly subscribe: (listener: () => void) => () => void;
   private readonly actions: TrackerTabBarActions;
   private readonly renderIcon?: (el: HTMLElement, icon: string) => void;
+  private readonly showContextMenu?: (
+    event: MouseEvent,
+    items: readonly TrackerTabMenuItem[],
+  ) => void;
 
   private rootEl!: HTMLElement;
   private navEl!: HTMLElement;
@@ -59,6 +73,7 @@ export class TrackerTabBar {
     this.subscribe = options.subscribe;
     this.actions = options.actions;
     this.renderIcon = options.renderIcon;
+    this.showContextMenu = options.showContextMenu;
   }
 
   mount(): void {
@@ -94,7 +109,9 @@ export class TrackerTabBar {
     for (const tab of state.tabs) {
       const active = tab.id === state.activeTabId;
       const title = resolveScopeTitle(tab.scope, snapshot, views);
-      const tabEl = this.el("div", `minutiae-tracker-tab${active ? " is-active" : ""}`);
+      const tabEl = this.el("div", "minutiae-tracker-tab");
+      tabEl.classList.toggle("is-active", active);
+      tabEl.classList.toggle("is-pinned", Boolean(tab.pinned));
       tabEl.dataset.tabId = tab.id;
       tabEl.addEventListener("mousedown", (event) => {
         if (event.button === MIDDLE_MOUSE_BUTTON) event.preventDefault();
@@ -104,6 +121,12 @@ export class TrackerTabBar {
         event.preventDefault();
         this.actions.onClose(tab.id);
       });
+      if (this.showContextMenu) {
+        tabEl.addEventListener("contextmenu", (event) => {
+          event.preventDefault();
+          this.showContextMenu?.(event, this.createMenuItems(state, tab.id));
+        });
+      }
 
       const labelBtn = this.el("button", "minutiae-tracker-tab-label");
       labelBtn.type = "button";
@@ -118,21 +141,57 @@ export class TrackerTabBar {
       labelBtn.appendChild(this.el("span", "minutiae-tracker-tab-title", title));
       labelBtn.addEventListener("click", () => this.actions.onActivate(tab.id));
       tabEl.appendChild(labelBtn);
-
-      const closeBtn = this.el("button", "minutiae-tracker-tab-close");
-      closeBtn.type = "button";
-      closeBtn.title = `Close ${title}`;
-      closeBtn.setAttribute("aria-label", `Close ${title}`);
-      if (this.renderIcon) this.renderIcon(closeBtn, "x");
-      else closeBtn.textContent = "×";
-      closeBtn.addEventListener("click", (event) => {
-        event.stopPropagation();
-        this.actions.onClose(tab.id);
-      });
-      tabEl.appendChild(closeBtn);
+      tabEl.appendChild(
+        tab.pinned
+          ? this.createTabButton("minutiae-tracker-tab-pin", `Unpin ${title}`, "pin", "•", () =>
+              this.actions.onSetPinned(tab.id, false),
+            )
+          : this.createTabButton("minutiae-tracker-tab-close", `Close ${title}`, "x", "×", () =>
+              this.actions.onClose(tab.id),
+            ),
+      );
 
       this.listEl.appendChild(tabEl);
     }
+  }
+
+  private createTabButton(
+    className: string,
+    label: string,
+    icon: string,
+    fallbackText: string,
+    onClick: () => void,
+  ): HTMLButtonElement {
+    const btn = this.el("button", className);
+    btn.type = "button";
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+    if (this.renderIcon) this.renderIcon(btn, icon);
+    else btn.textContent = fallbackText;
+    btn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      onClick();
+    });
+    return btn;
+  }
+
+  private createMenuItems(state: TrackerTabsState, tabId: string): TrackerTabMenuItem[] {
+    const tab = state.tabs.find((item) => item.id === tabId);
+    if (!tab) return [];
+    const items: TrackerTabMenuItem[] = tab.pinned
+      ? [{ title: "Unpin", icon: "pin-off", onClick: () => this.actions.onSetPinned(tabId, false) }]
+      : [
+          { title: "Pin", icon: "pin", onClick: () => this.actions.onSetPinned(tabId, true) },
+          { title: "Close", icon: "x", onClick: () => this.actions.onClose(tabId) },
+        ];
+    if (state.tabs.some((item) => item.id !== tabId && !item.pinned)) {
+      items.push({
+        title: "Close others",
+        icon: "x",
+        onClick: () => this.actions.onCloseOthers(tabId),
+      });
+    }
+    return items;
   }
 
   private renderHistoryButtons(state: TrackerTabsState): void {
@@ -154,7 +213,7 @@ export class TrackerTabBar {
       btn.title = label;
       btn.setAttribute("aria-label", label);
       btn.dataset.direction = direction;
-      btn.disabled = !steps?.length;
+      btn.disabled = Boolean(active.pinned) || !steps?.length;
       if (this.renderIcon) this.renderIcon(btn, icon);
       else btn.textContent = text;
       btn.addEventListener("click", () => this.actions.onStepHistory(direction));

@@ -7,6 +7,7 @@ import {
   type TrackerTabsState,
   TrackerTabsController,
   activateTab,
+  closeOtherTabs,
   closeTab,
   createTabsState,
   cycleTab,
@@ -18,6 +19,7 @@ import {
   openTab,
   parseTabsState,
   resolveScopeTitle,
+  setTabPinned,
   stepActiveTabHistory,
 } from "../src/tabs";
 
@@ -307,6 +309,109 @@ describe("tracker tab persistence", () => {
   });
 });
 
+describe("pinned tracker tabs", () => {
+  function pinnedFlags(state: TrackerTabsState): boolean[] {
+    return state.tabs.map((tab) => Boolean(tab.pinned));
+  }
+
+  it("moves a pinned tab to the end of the pinned group and an unpinned one to the start of the rest", () => {
+    let state = openTab(threeTabs(), { kind: "projects" });
+    expect(scopeKinds(state)).toEqual(["all", "project", "initiative", "projects"]);
+
+    state = setTabPinned(state, state.tabs[2].id, true);
+    expect(scopeKinds(state)).toEqual(["initiative", "all", "project", "projects"]);
+    state = setTabPinned(state, state.tabs[3].id, true);
+    expect(scopeKinds(state)).toEqual(["initiative", "projects", "all", "project"]);
+    expect(pinnedFlags(state)).toEqual([true, true, false, false]);
+    expect(getActiveTab(state).scope).toEqual({ kind: "projects" });
+    expect(setTabPinned(state, state.tabs[0].id, true)).toBe(state);
+
+    state = setTabPinned(state, state.tabs[0].id, false);
+    expect(scopeKinds(state)).toEqual(["projects", "initiative", "all", "project"]);
+    expect(pinnedFlags(state)).toEqual([true, false, false, false]);
+    expect(state.tabs[1]).not.toHaveProperty("pinned");
+  });
+
+  it("opens new tabs after the pinned group", () => {
+    let state = threeTabs();
+    state = setTabPinned(state, state.tabs[1].id, true);
+    state = setTabPinned(state, state.tabs[2].id, true);
+    expect(scopeKinds(state)).toEqual(["project", "initiative", "all"]);
+    state = openTab(activateTab(state, state.tabs[0].id), { kind: "projects" });
+    expect(scopeKinds(state)).toEqual(["project", "initiative", "projects", "all"]);
+  });
+
+  it("refuses to close a pinned tab and keeps pinned tabs on close others", () => {
+    let state = threeTabs();
+    const pinnedId = state.tabs[1].id;
+    state = setTabPinned(state, pinnedId, true);
+    expect(closeTab(state, pinnedId)).toBe(state);
+
+    const closed = closeOtherTabs(state, state.tabs[2].id);
+    expect(scopeKinds(closed)).toEqual(["project", "initiative"]);
+    expect(getActiveTab(closed).scope).toEqual({ kind: "initiative", initiativeId: "INI-1" });
+    expect(closeOtherTabs(closed, "TAB-404")).toBe(closed);
+  });
+
+  it("opens or focuses another tab instead of navigating a pinned tab, and ignores its history", () => {
+    let state = navigateActiveTab(createTabsState(), { kind: "projects" });
+    state = setTabPinned(state, state.activeTabId, true);
+    const pinnedId = state.activeTabId;
+    expect(stepActiveTabHistory(state, "back")).toBe(state);
+    expect(navigateActiveTab(state, { kind: "projects" })).toBe(state);
+
+    state = navigateActiveTab(state, { kind: "initiatives" });
+    expect(scopeKinds(state)).toEqual(["projects", "initiatives"]);
+    expect(getActiveTab(state).scope).toEqual({ kind: "initiatives" });
+    expect(state.tabs[0]).toEqual({
+      id: pinnedId,
+      scope: { kind: "projects" },
+      back: [{ kind: "all" }],
+      pinned: true,
+    });
+
+    const secondId = state.activeTabId;
+    state = navigateActiveTab(activateTab(state, pinnedId), { kind: "initiatives" });
+    expect(state.tabs).toHaveLength(2);
+    expect(state.activeTabId).toBe(secondId);
+  });
+
+  it("round-trips the pinned flag, reads old data as unpinned, and puts pinned tabs first", () => {
+    let state = threeTabs();
+    state = setTabPinned(state, state.tabs[1].id, true);
+    expect(parseTabsState(JSON.parse(JSON.stringify(state)))).toEqual(state);
+
+    expect(
+      parseTabsState({
+        tabs: [
+          { id: "TAB-1", scope: { kind: "all" } },
+          { id: "TAB-2", scope: { kind: "projects" }, pinned: true },
+          { id: "TAB-3", scope: { kind: "initiatives" }, pinned: "yes" },
+        ],
+        activeTabId: "TAB-1",
+      }).tabs,
+    ).toEqual([
+      { id: "TAB-2", scope: { kind: "projects" }, pinned: true },
+      { id: "TAB-1", scope: { kind: "all" } },
+      { id: "TAB-3", scope: { kind: "initiatives" } },
+    ]);
+  });
+
+  it("still drops a pinned tab whose entity is gone and keeps the flag on pruned survivors", () => {
+    let state = createTabsState();
+    state = navigateActiveTab(state, { kind: "project", projectId: "PRJ-9" });
+    state = navigateActiveTab(state, { kind: "projects" });
+    state = setTabPinned(state, state.activeTabId, true);
+    state = openTab(state, { kind: "project", projectId: "PRJ-9" });
+    state = setTabPinned(state, state.activeTabId, true);
+
+    const pruned = keepScopes(state, (scope) => isScopeAvailable(scope, snapshot, views));
+    expect(pruned.tabs).toEqual([
+      { id: state.tabs[0].id, scope: { kind: "projects" }, back: [{ kind: "all" }], pinned: true },
+    ]);
+  });
+});
+
 describe("resolveScopeTitle", () => {
   it("names tabs after the scope's entity, view, or board", () => {
     expect(resolveScopeTitle({ kind: "all" }, snapshot, views)).toBe("All Issues");
@@ -346,5 +451,20 @@ describe("TrackerTabsController", () => {
     expect(controller.getScope()).toEqual({ kind: "all" });
     expect(notified).toBe(2);
     expect(saved).toHaveLength(2);
+  });
+
+  it("claims Mod+W on a pinned tab without closing it, even as the last tab", () => {
+    const controller = new TrackerTabsController(createTabsState());
+    controller.setPinned(controller.getState().activeTabId, true);
+    const pinned = controller.getState();
+    expect(controller.closeActive()).toBe(true);
+    expect(controller.getState()).toBe(pinned);
+
+    controller.open({ kind: "projects" });
+    expect(controller.closeActive()).toBe(true);
+    const back = controller.getState();
+    expect(back.tabs).toEqual(pinned.tabs);
+    expect(controller.closeActive()).toBe(true);
+    expect(controller.getState()).toBe(back);
   });
 });

@@ -304,6 +304,7 @@
 
 .minutiae-tracker-tabbar .minutiae-tracker-tab-label,
 .minutiae-tracker-tabbar .minutiae-tracker-tab-close,
+.minutiae-tracker-tabbar .minutiae-tracker-tab-pin,
 .minutiae-tracker-tabbar .minutiae-tracker-tab-history {
   appearance: none;
   height: auto;
@@ -341,7 +342,8 @@
   text-overflow: ellipsis;
 }
 
-.minutiae-tracker-tabbar .minutiae-tracker-tab-close {
+.minutiae-tracker-tabbar .minutiae-tracker-tab-close,
+.minutiae-tracker-tabbar .minutiae-tracker-tab-pin {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -355,7 +357,8 @@
   --icon-stroke: 2px;
 }
 
-.minutiae-tracker-tabbar .minutiae-tracker-tab-close:hover {
+.minutiae-tracker-tabbar .minutiae-tracker-tab-close:hover,
+.minutiae-tracker-tabbar .minutiae-tracker-tab-pin:hover {
   background: var(--mt-selected);
   color: var(--mt-text-strong);
 }
@@ -386,6 +389,7 @@
 
 .minutiae-tracker-tabbar .minutiae-tracker-tab-label:focus-visible,
 .minutiae-tracker-tabbar .minutiae-tracker-tab-close:focus-visible,
+.minutiae-tracker-tabbar .minutiae-tracker-tab-pin:focus-visible,
 .minutiae-tracker-tabbar .minutiae-tracker-tab-history:focus-visible {
   outline: none;
   box-shadow: var(--mt-focus-inset);

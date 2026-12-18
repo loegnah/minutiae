@@ -2604,8 +2604,9 @@ describe("TrackerWorkspace waiting projects", () => {
 });
 
 describe("TrackerTabBar with TrackerWorkspace", () => {
-  function createTabbedHarness() {
+  function createTabbedHarness({ renderIcons = false } = {}) {
     const { store } = createWorkspaceHarness();
+    const tabMenus: { title: string; icon: string; onClick(): void }[][] = [];
     const openedNotes: string[] = [];
     store.openEntityNote = async (filePath) => {
       openedNotes.push(filePath);
@@ -2627,9 +2628,17 @@ describe("TrackerTabBar with TrackerWorkspace", () => {
       getViews: () => [],
       subscribe: (listener) => tabs.subscribe(listener),
       doc: doc as unknown as Document,
+      renderIcon: renderIcons
+        ? (el, icon) => {
+            el.dataset.icon = icon;
+          }
+        : undefined,
+      showContextMenu: (_event, items) => tabMenus.push([...items]),
       actions: {
         onActivate: (tabId) => tabs.activate(tabId),
         onClose: (tabId) => tabs.close(tabId),
+        onCloseOthers: (tabId) => tabs.closeOthers(tabId),
+        onSetPinned: (tabId, pinned) => tabs.setPinned(tabId, pinned),
         onStepHistory: (direction) => tabs.step(direction),
       },
     });
@@ -2699,6 +2708,7 @@ describe("TrackerTabBar with TrackerWorkspace", () => {
     return {
       doc,
       tabs,
+      tabMenus,
       openedNotes,
       editedIssues,
       workspaceContainer,
@@ -2887,6 +2897,63 @@ describe("TrackerTabBar with TrackerWorkspace", () => {
     h.doc.dispatch("keydown", cmdShift("{"));
     expect(h.activeTabTitle()).toBe("Board");
     expect(h.tabTitles()).toEqual(["All Issues", "Board", "Initiatives"]);
+  });
+
+  it("pins and unpins tabs from the tab menu and shows a pin icon instead of the close button", () => {
+    const h = createTabbedHarness({ renderIcons: true });
+    h.tabs.open({ kind: "project", projectId: "PRJ-1" });
+    h.tabs.open({ kind: "initiatives" });
+    const menuOf = (title: string) => {
+      h.tabEl(title).dispatch("contextmenu");
+      return h.tabMenus.at(-1)!;
+    };
+    const menuTitles = (title: string) => menuOf(title).map((item) => item.title);
+
+    expect(menuTitles("Board")).toEqual(["Pin", "Close", "Close others"]);
+    menuOf("Initiatives")
+      .find((item) => item.title === "Pin")!
+      .onClick();
+    expect(h.tabTitles()).toEqual(["Initiatives", "All Issues", "Board"]);
+    const pinnedTab = h.tabEl("Initiatives");
+    expect(pinnedTab.classList.contains("is-pinned")).toBe(true);
+    expect(pinnedTab.querySelector(".minutiae-tracker-tab-close")).toBeNull();
+    expect(pinnedTab.querySelector(".minutiae-tracker-tab-pin")!.dataset.icon).toBe("pin");
+    expect(menuOf("Initiatives").map(({ title, icon }) => [title, icon])).toEqual([
+      ["Unpin", "pin-off"],
+      ["Close others", "x"],
+    ]);
+
+    pinnedTab.dispatch("auxclick", { button: 1 });
+    expect(
+      h.doc.dispatch("keydown", { key: "w", code: "KeyW", metaKey: true }).defaultPrevented,
+    ).toBe(true);
+    menuOf("Board")
+      .find((item) => item.title === "Close others")!
+      .onClick();
+    expect(h.tabTitles()).toEqual(["Initiatives", "Board"]);
+    expect(h.activeTabTitle()).toBe("Board");
+
+    h.tabEl("Initiatives").querySelector(".minutiae-tracker-tab-pin")!.dispatch("click");
+    expect(h.tabEl("Initiatives").classList.contains("is-pinned")).toBe(false);
+    expect(h.tabEl("Initiatives").querySelector(".minutiae-tracker-tab-close")).not.toBeNull();
+  });
+
+  it("opens another tab when the sidebar navigates from a pinned tab", () => {
+    const h = createTabbedHarness();
+    h.sidebarContainer.querySelector('[data-scope="projects"]')!.dispatch("click");
+    h.tabs.setPinned(h.tabs.getState().activeTabId, true);
+    expect(h.historyButton("Back").disabled).toBe(true);
+
+    h.sidebarContainer.querySelector('[data-scope="initiatives"]')!.dispatch("click");
+    expect(h.tabTitles()).toEqual(["Projects", "Initiatives"]);
+    expect(h.boardTitle()).toBe("Initiatives");
+
+    h.tabEl("Projects").querySelector(".minutiae-tracker-tab-label")!.dispatch("click");
+    h.doc.dispatch("keydown", { key: "[", code: "BracketLeft", metaKey: true });
+    expect(h.boardTitle()).toBe("Projects");
+    h.doc.dispatch("keydown", { key: "Escape", code: "Escape" });
+    expect(h.tabTitles()).toEqual(["Projects", "All Issues", "Initiatives"]);
+    expect(h.boardTitle()).toBe("All Issues");
   });
 
   it("disables the history buttons on an empty stack and steps the active tab on click", () => {

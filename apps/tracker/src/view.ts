@@ -513,9 +513,18 @@ export class TrackerView extends ItemView {
       getViews: () => this.plugin.getViews(),
       subscribe: (listener) => tabs.subscribe(listener),
       renderIcon: setIcon,
+      showContextMenu: (event, items) => {
+        const menu = new Menu();
+        for (const { title, icon, onClick } of items) {
+          menu.addItem((item) => item.setTitle(title).setIcon(icon).onClick(onClick));
+        }
+        menu.showAtMouseEvent(event);
+      },
       actions: {
         onActivate: (tabId) => tabs.activate(tabId),
         onClose: (tabId) => tabs.close(tabId),
+        onCloseOthers: (tabId) => tabs.closeOthers(tabId),
+        onSetPinned: (tabId, pinned) => tabs.setPinned(tabId, pinned),
         onStepHistory: (direction) => tabs.step(direction),
       },
     });

@@ -8,6 +8,8 @@ export interface TrackerTab {
   back?: TrackerScope[];
   /** Farthest first; Forward returns to the last entry. Omitted while empty. */
   forward?: TrackerScope[];
+  /** Pinned tabs lead the bar, keep their scope, and refuse to close. Omitted while unpinned. */
+  pinned?: true;
 }
 
 export type TabHistoryDirection = "back" | "forward";
@@ -33,11 +35,17 @@ function createTab(
   scope: TrackerScope,
   back: readonly TrackerScope[] = [],
   forward: readonly TrackerScope[] = [],
+  pinned = false,
 ): TrackerTab {
   const tab: TrackerTab = { id, scope };
   if (back.length > 0) tab.back = back.slice(-TAB_HISTORY_LIMIT);
   if (forward.length > 0) tab.forward = forward.slice(-TAB_HISTORY_LIMIT);
+  if (pinned) tab.pinned = true;
   return tab;
+}
+
+function countPinned(tabs: readonly TrackerTab[]): number {
+  return tabs.filter((tab) => tab.pinned).length;
 }
 
 function replaceTab(state: TrackerTabsState, tab: TrackerTab): TrackerTabsState {
@@ -75,14 +83,31 @@ export function openTab(state: TrackerTabsState, scope: TrackerScope): TrackerTa
     scope,
   );
   const tabs = [...state.tabs];
-  tabs.splice(tabs.indexOf(getActiveTab(state)) + 1, 0, tab);
+  const index = Math.max(tabs.indexOf(getActiveTab(state)) + 1, countPinned(tabs));
+  tabs.splice(index, 0, tab);
   return { tabs, activeTabId: tab.id };
 }
 
+/** A pinned tab keeps its scope, so navigating from it opens or focuses another tab. */
 export function navigateActiveTab(state: TrackerTabsState, scope: TrackerScope): TrackerTabsState {
   const active = getActiveTab(state);
   if (trackerScopeKey(active.scope) === trackerScopeKey(scope)) return state;
+  if (active.pinned) return openTab(state, scope);
   return replaceTab(state, createTab(active.id, scope, [...(active.back ?? []), active.scope]));
+}
+
+/** Pinning moves the tab to the end of the pinned group; unpinning, to the start of the rest. */
+export function setTabPinned(
+  state: TrackerTabsState,
+  tabId: string,
+  pinned: boolean,
+): TrackerTabsState {
+  const tab = state.tabs.find((item) => item.id === tabId);
+  if (!tab || Boolean(tab.pinned) === pinned) return state;
+  const others = state.tabs.filter((item) => item.id !== tabId);
+  const tabs = [...others];
+  tabs.splice(countPinned(others), 0, createTab(tab.id, tab.scope, tab.back, tab.forward, pinned));
+  return { tabs, activeTabId: state.activeTabId };
 }
 
 export function stepActiveTabHistory(
@@ -91,7 +116,7 @@ export function stepActiveTabHistory(
 ): TrackerTabsState {
   const active = getActiveTab(state);
   const from = (direction === "back" ? active.back : active.forward) ?? [];
-  if (from.length === 0) return state;
+  if (from.length === 0 || active.pinned) return state;
   const target = from[from.length - 1];
   const rest = from.slice(0, -1);
   const to = [...((direction === "back" ? active.forward : active.back) ?? []), active.scope];
@@ -104,7 +129,15 @@ export function stepActiveTabHistory(
 }
 
 export function closeTab(state: TrackerTabsState, tabId: string): TrackerTabsState {
-  return keepTabs(state, (tab) => tab.id !== tabId);
+  return keepTabs(state, (tab) => tab.id !== tabId || Boolean(tab.pinned));
+}
+
+export function closeOtherTabs(state: TrackerTabsState, tabId: string): TrackerTabsState {
+  if (!state.tabs.some((tab) => tab.id === tabId)) return state;
+  return activateTab(
+    keepTabs(state, (tab) => tab.id === tabId || Boolean(tab.pinned)),
+    tabId,
+  );
 }
 
 /** Removed tabs hand focus to the tab that slides into their place, like a browser. */
@@ -152,7 +185,7 @@ export function keepScopes(
       return tab;
     }
     changed = true;
-    return createTab(tab.id, tab.scope, back, forward);
+    return createTab(tab.id, tab.scope, back, forward, tab.pinned);
   });
   return changed ? { tabs, activeTabId: kept.activeTabId } : state;
 }
@@ -205,9 +238,18 @@ export function parseTabsState(raw: unknown): TrackerTabsState {
     // Navigating a tab can leave two tabs on one scope, so only ids must be unique.
     if (typeof id !== "string" || !id || !scope || seenIds.has(id)) continue;
     seenIds.add(id);
-    tabs.push(createTab(id, scope, parseHistory(record.back), parseHistory(record.forward)));
+    tabs.push(
+      createTab(
+        id,
+        scope,
+        parseHistory(record.back),
+        parseHistory(record.forward),
+        record.pinned === true,
+      ),
+    );
   }
   if (tabs.length === 0) return createTabsState();
+  tabs.sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
   const activeTabId =
     typeof value.activeTabId === "string" && seenIds.has(value.activeTabId)
       ? value.activeTabId
@@ -291,8 +333,20 @@ export class TrackerTabsController {
     this.apply(closeTab(this.state, tabId));
   }
 
-  /** Refuses the last tab so Mod+W falls through and closes the whole view, like a browser. */
+  closeOthers(tabId: string): void {
+    this.apply(closeOtherTabs(this.state, tabId));
+  }
+
+  setPinned(tabId: string, pinned: boolean): void {
+    this.apply(setTabPinned(this.state, tabId, pinned));
+  }
+
+  /**
+   * Refuses the last tab so Mod+W falls through and closes the whole view, like a browser.
+   * A pinned tab still claims the key, so Mod+W cannot close the view from it.
+   */
   closeActive(): boolean {
+    if (getActiveTab(this.state).pinned) return true;
     if (this.state.tabs.length < 2) return false;
     this.close(this.state.activeTabId);
     return true;
