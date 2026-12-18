@@ -46,6 +46,8 @@ import {
   groupProjectsByStatus,
   resolveAreaForInitiative,
   resolveInitiativeForProject,
+  resolveInitiativeColor,
+  resolveProjectColor,
   resolveProjectForIssue,
 } from "./query";
 import {
@@ -57,6 +59,12 @@ import {
 } from "./shortcuts";
 import type { TrackerStore, UpdateIssuePatch } from "./store";
 import type { IssueArchiveRequest } from "./workspace";
+
+function setEntityColor(el: HTMLElement, hex: string | null): void {
+  el.toggleClass("has-entity-color", hex !== null);
+  // An empty value removes the property, so a colorless pick drops the previous color.
+  el.style.setProperty("--mt-entity-color", hex ?? "");
+}
 
 function createField(container: HTMLElement, labelText: string): HTMLElement {
   const field = container.createDiv({ cls: "minutiae-tracker-field" });
@@ -586,13 +594,20 @@ export class ProjectModal extends Modal {
       });
       preserved.selected = true;
     }
+    const initiativeColors = new Map<string, string | null>();
     for (const initiative of snapshot.initiatives) {
       const option = initiativeSelect.createEl("option", {
         value: initiative.id,
-        text: `${initiative.id} · ${initiative.title}`,
+        text: initiative.title,
       });
+      const color = resolveInitiativeColor(initiative);
+      initiativeColors.set(initiative.id, color);
+      setEntityColor(option, color);
       if (initiative.id === selectedInitiativeId) option.selected = true;
     }
+    const paintSelectedInitiative = () =>
+      setEntityColor(initiativeSelect, initiativeColors.get(initiativeSelect.value) ?? null);
+    paintSelectedInitiative();
 
     const resolveEmptyPreview = (initiativeId: string): { label: string; hex: string | null } => {
       const initiative = snapshot.initiatives.find((item) => item.id === initiativeId) ?? null;
@@ -608,6 +623,7 @@ export class ProjectModal extends Modal {
       emptyHex: initialPreview.hex,
     });
     initiativeSelect.addEventListener("change", () => {
+      paintSelectedInitiative();
       const nextPreview = resolveEmptyPreview(initiativeSelect.value);
       colorPicker.setEmptyPreview(nextPreview.label, nextPreview.hex);
     });
@@ -708,30 +724,31 @@ interface ProjectPickerOption {
   /** Text the input shows once the option is picked. */
   label: string;
   project: Project | null;
-  initiative: Initiative | null;
+  color: string | null;
 }
 
 function buildProjectPickerOptions(
   snapshot: Pick<HierarchySnapshot, "initiatives" | "projects">,
   unresolvedProjectRef: string | null,
 ): ProjectPickerOption[] {
-  const options: ProjectPickerOption[] = [{ id: null, label: "", project: null, initiative: null }];
+  const options: ProjectPickerOption[] = [{ id: null, label: "", project: null, color: null }];
   if (unresolvedProjectRef) {
     options.push({
       id: unresolvedProjectRef,
       label: `${unresolvedProjectRef} (unlinked)`,
       project: null,
-      initiative: null,
+      color: null,
     });
   }
   const projectsByStatus = groupProjectsByStatus(snapshot.projects);
   for (const status of PROJECT_PICKER_STATUS_ORDER) {
     for (const project of projectsByStatus[status]) {
+      const initiative = resolveInitiativeForProject(project, snapshot.initiatives);
       options.push({
         id: project.id,
-        label: `${project.id} · ${project.title}`,
+        label: initiative ? `${initiative.title} · ${project.title}` : project.title,
         project,
-        initiative: resolveInitiativeForProject(project, snapshot.initiatives),
+        color: resolveProjectColor(project, snapshot.initiatives),
       });
     }
   }
@@ -746,10 +763,7 @@ function filterProjectPickerOptions(
   if (!needle) return [...options];
   return options.filter((option) => {
     if (option.id === null) return NO_PROJECT_LABEL.toLowerCase().includes(needle);
-    return (
-      option.id.toLowerCase().includes(needle) ||
-      (option.project?.title.toLowerCase().includes(needle) ?? false)
-    );
+    return option.id.toLowerCase().includes(needle) || option.label.toLowerCase().includes(needle);
   });
 }
 
@@ -761,28 +775,19 @@ function renderProjectPickerOption(option: ProjectPickerOption, el: HTMLElement)
     return;
   }
   const { project } = option;
+  setEntityColor(el, option.color);
   if (project) {
     main.createSpan({
       cls: `minutiae-tracker-status-dot is-tone-${PROJECT_STATUS_META[project.status].tone}`,
     });
   }
-  main.createSpan({ cls: "minutiae-tracker-project-option-id", text: option.id });
-  main.createSpan({
-    cls: "minutiae-tracker-project-option-title",
-    text: project ? project.title : "(unlinked)",
-  });
+  main.createSpan({ cls: "minutiae-tracker-project-option-title", text: option.label });
 
   const meta = el.createDiv({ cls: "minutiae-tracker-project-option-meta" });
   meta.createSpan({
     cls: "minutiae-tracker-project-option-status",
     text: project ? PROJECT_STATUS_META[project.status].label : "Not found in tracker",
   });
-  if (option.initiative) {
-    meta.createSpan({
-      cls: "minutiae-tracker-project-option-initiative",
-      text: option.initiative.title,
-    });
-  }
 }
 
 /** Type-ahead project field; the suggest popover owns arrow keys, Enter and Escape while open. */
@@ -791,7 +796,7 @@ class ProjectPickerSuggest extends AbstractInputSuggest<ProjectPickerOption> {
 
   constructor(
     app: App,
-    inputEl: HTMLInputElement,
+    private readonly inputEl: HTMLInputElement,
     private readonly pickerOptions: readonly ProjectPickerOption[],
     selectedProjectId: string,
     private readonly onPick: () => void,
@@ -800,10 +805,15 @@ class ProjectPickerSuggest extends AbstractInputSuggest<ProjectPickerOption> {
     // An id that matches no option falls back to "No project", like a <select> without a match.
     this.pickedOption =
       pickerOptions.find((option) => (option.id ?? "") === selectedProjectId) ?? pickerOptions[0];
-    this.setValue(this.pickedOption.label);
+    this.showPick();
     inputEl.addEventListener("focus", () => inputEl.select());
     // A typed query that was never picked must not look like the selection.
-    inputEl.addEventListener("blur", () => this.setValue(this.pickedOption.label));
+    inputEl.addEventListener("blur", () => this.showPick());
+  }
+
+  private showPick(): void {
+    this.setValue(this.pickedOption.label);
+    setEntityColor(this.inputEl, this.pickedOption.color);
   }
 
   getSelectedProjectId(): string | null {
@@ -827,7 +837,7 @@ class ProjectPickerSuggest extends AbstractInputSuggest<ProjectPickerOption> {
   selectSuggestion(option: ProjectPickerOption): void {
     const changed = option.id !== this.pickedOption.id;
     this.pickedOption = option;
-    this.setValue(option.label);
+    this.showPick();
     this.close();
     if (changed) this.onPick();
   }

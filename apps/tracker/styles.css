@@ -3183,13 +3183,6 @@
   min-width: 0;
 }
 
-.minutiae-tracker-project-option-id {
-  flex-shrink: 0;
-  font-family: var(--mt-font-figure);
-  font-size: var(--font-ui-smaller);
-  color: var(--mt-text-muted);
-}
-
 .minutiae-tracker-project-option-title {
   min-width: 0;
   overflow: hidden;
@@ -3207,15 +3200,16 @@
   color: var(--mt-text-faint);
 }
 
-.minutiae-tracker-project-option-initiative {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.minutiae-tracker-project-option.has-entity-color .minutiae-tracker-project-option-title,
+.minutiae-tracker-modal .minutiae-tracker-input.has-entity-color,
+.minutiae-tracker-modal .minutiae-tracker-select.has-entity-color,
+.minutiae-tracker-modal .minutiae-tracker-select option.has-entity-color {
+  color: var(--mt-entity-ink);
 }
 
-.minutiae-tracker-project-option-initiative::before {
-  content: "·";
-  margin-right: 6px;
+/* A colored select must not tint its uncolored options */
+.minutiae-tracker-modal .minutiae-tracker-select option:not(.has-entity-color) {
+  color: var(--mt-text-strong);
 }
 
 .minutiae-tracker-textarea {

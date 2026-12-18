@@ -16,8 +16,13 @@ type Listener = (event: Record<string, unknown>) => void;
 
 class FakeElement {
   readonly children: FakeElement[] = [];
-  readonly style = { setProperty() {} };
+  readonly styleProps = new Map<string, string>();
+  readonly style = {
+    setProperty: (name: string, value: string) => this.styleProps.set(name, value),
+    removeProperty: (name: string) => this.styleProps.delete(name),
+  };
   readonly listeners = new Map<string, Listener[]>();
+  readonly dataset: Record<string, string> = {};
   readonly classes: string[] = [];
   text = "";
   selected = false;
@@ -66,9 +71,23 @@ class FakeElement {
     this.classes.push(cls);
   }
 
-  toggleClass(): void {}
+  removeClass(cls: string): void {
+    this.toggleClass(cls, false);
+  }
+
+  toggleClass(cls: string, on: boolean): void {
+    const index = this.classes.indexOf(cls);
+    if (on && index === -1) this.classes.push(cls);
+    if (!on && index !== -1) this.classes.splice(index, 1);
+  }
 
   focus(): void {}
+
+  setAttribute(): void {}
+
+  setText(text: string): void {
+    this.text = text;
+  }
 
   addEventListener(type: string, listener: Listener): void {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
@@ -126,7 +145,7 @@ void mock.module("obsidian", () => ({
   setIcon: () => {},
 }));
 
-const { IssueModal } = await import("../src/modal");
+const { IssueModal, ProjectModal } = await import("../src/modal");
 
 async function submitNewIssue(defaultStatus?: IssueStatus): Promise<{
   selectedStatus: string;
@@ -197,7 +216,7 @@ const growthInitiative = {
   status: "active",
   areaRef: null,
   description: "",
-  color: null,
+  color: "#112233",
   filePath: "INI-1.md",
   basename: "INI-1",
   mtime: 0,
@@ -236,6 +255,7 @@ function renderCandidate(picker: ProjectSuggestLike, option: ProjectOptionLike) 
   picker.renderSuggestion(option, el);
   const parts = el.findAll(() => true);
   return {
+    root: el,
     texts: parts.map((part) => part.text).filter(Boolean),
     classes: parts.flatMap((part) => part.classes),
   };
@@ -253,33 +273,51 @@ describe("IssueModal project picker", () => {
     ]);
   });
 
-  it("filters candidates by title or id, ignoring case", () => {
+  it("filters candidates by title, initiative or id, ignoring case", () => {
     const { picker } = openProjectPicker({});
 
     expect(picker.getSuggestions("ALPHA").map((option) => option.id)).toEqual(["PRJ-1", "PRJ-3"]);
     expect(picker.getSuggestions("prj-2").map((option) => option.id)).toEqual(["PRJ-2"]);
+    expect(picker.getSuggestions("growth").map((option) => option.id)).toEqual(["PRJ-1"]);
     expect(picker.getSuggestions("no proj").map((option) => option.id)).toEqual([null]);
     expect(picker.getSuggestions("zzz")).toEqual([]);
   });
 
-  it("shows id, title, status and initiative for each candidate", () => {
+  it("shows initiative and title in the project color, then status, without the id", () => {
     const { picker } = openProjectPicker({});
     const [, alpha, beta] = picker.getSuggestions("");
 
     const alphaView = renderCandidate(picker, alpha);
-    expect(alphaView.texts).toEqual(["PRJ-1", "Alpha site", "Progressing", "Growth"]);
+    expect(alphaView.texts).toEqual(["Growth · Alpha site", "Progressing"]);
     expect(alphaView.classes).toContain("is-tone-accent");
+    expect(alphaView.root.classes).toContain("has-entity-color");
+    expect(alphaView.root.styleProps.get("--mt-entity-color")).toBe("#112233");
 
     const betaView = renderCandidate(picker, beta);
-    expect(betaView.texts).toEqual(["PRJ-2", "Beta launch", "Planned"]);
+    expect(betaView.texts).toEqual(["Beta launch", "Planned"]);
     expect(betaView.classes).toContain("is-tone-muted");
+    expect(betaView.root.classes).not.toContain("has-entity-color");
+  });
+
+  it("paints the input with the picked project's color", () => {
+    const { root, picker } = openProjectPicker({}, { defaultProjectId: "PRJ-1" });
+    const projectInput = root.findAll((el) => el.tag === "input")[1];
+
+    expect(projectInput.value).toBe("Growth · Alpha site");
+    expect(projectInput.classes).toContain("has-entity-color");
+    expect(projectInput.styleProps.get("--mt-entity-color")).toBe("#112233");
+
+    const [beta] = picker.getSuggestions("beta");
+    picker.selectSuggestion(beta);
+    expect(projectInput.value).toBe("Beta launch");
+    expect(projectInput.classes).not.toContain("has-entity-color");
   });
 
   it("lists everything with the current project first while the input still shows it", () => {
     const { root, picker } = openProjectPicker({}, { defaultProjectId: "PRJ-2" });
     const projectInput = root.findAll((el) => el.tag === "input")[1];
 
-    expect(projectInput.value).toBe("PRJ-2 · Beta launch");
+    expect(projectInput.value).toBe("Beta launch");
     expect(picker.getSuggestions(projectInput.value).map((option) => option.id)).toEqual([
       "PRJ-2",
       null,
@@ -373,5 +411,42 @@ describe("IssueModal project picker", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(patches.map((patch) => patch.projectId)).toEqual(["PRJ-1"]);
+  });
+});
+
+describe("ProjectModal initiative field", () => {
+  function openProjectModal(options: ConstructorParameters<typeof ProjectModal>[2] = {}) {
+    const modal = new ProjectModal(
+      {} as never,
+      { getSnapshot: () => pickerSnapshot } as unknown as TrackerStore,
+      options,
+    );
+    modal.onOpen();
+    const root = modal.contentEl as unknown as FakeElement;
+    const initiativeSelect = root
+      .findAll((el) => el.tag === "select")
+      .find((select) => select.children.some((option) => option.text === "No initiative"))!;
+    return { initiativeSelect };
+  }
+
+  it("lists initiatives by name in their own color", () => {
+    const { initiativeSelect } = openProjectModal();
+    const growth = initiativeSelect.children.find((option) => option.value === "INI-1")!;
+
+    expect(initiativeSelect.children.map((option) => option.text)).toEqual([
+      "No initiative",
+      "Growth",
+    ]);
+    expect(growth.classes).toContain("has-entity-color");
+    expect(growth.styleProps.get("--mt-entity-color")).toBe("#112233");
+  });
+
+  it("paints the field with the selected initiative's color", () => {
+    const { initiativeSelect } = openProjectModal({ defaultInitiativeId: "INI-1" });
+    expect(initiativeSelect.classes).toContain("has-entity-color");
+
+    initiativeSelect.value = "";
+    initiativeSelect.dispatch("change");
+    expect(initiativeSelect.classes).not.toContain("has-entity-color");
   });
 });
