@@ -2290,7 +2290,10 @@ export class TrackerWorkspace {
     });
 
     const top = this.el("div", "minutiae-tracker-card-top");
-    top.appendChild(this.el("span", "minutiae-tracker-id", project.id));
+    const topLeft = this.el("div", "minutiae-tracker-card-top-left");
+    topLeft.appendChild(this.el("span", "minutiae-tracker-id", project.id));
+    if (parentInitiative) topLeft.appendChild(this.createInitiativeRef(parentInitiative));
+    top.appendChild(topLeft);
 
     const topRight = this.el("div", "minutiae-tracker-card-top-right");
     if (nestedIssues) topRight.appendChild(this.createAddProjectIssueButton(project));
@@ -2305,13 +2308,6 @@ export class TrackerWorkspace {
     card.appendChild(top);
 
     card.appendChild(this.el("div", "minutiae-tracker-card-title", project.title));
-
-    if (parentInitiative) {
-      const initBtn = this.createInitiativeRef(parentInitiative);
-      const tagWrap = this.el("div", "minutiae-tracker-card-footer");
-      tagWrap.appendChild(initBtn);
-      card.appendChild(tagWrap);
-    }
 
     if (project.description) {
       card.appendChild(

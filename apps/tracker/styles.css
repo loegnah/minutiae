@@ -1396,10 +1396,6 @@
   text-underline-offset: 2px;
 }
 
-.minutiae-tracker-card-footer > .minutiae-tracker-entity-ref:first-child {
-  margin-left: -4px;
-}
-
 .minutiae-tracker-entity-ref-title {
   min-width: 0;
   overflow: hidden;
@@ -2204,6 +2200,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+}
+
+.minutiae-tracker-card-top-left {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
 }
 
 .minutiae-tracker-issue-card-top {
