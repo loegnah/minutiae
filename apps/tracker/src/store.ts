@@ -11,6 +11,7 @@ import {
   type Project,
   type ProjectStatus,
   type TrackerSnapshot,
+  DEFAULT_NEW_ISSUE_STATUS,
   buildEntityFileName,
   formatTimestamp,
   nextEntityId,
@@ -816,7 +817,7 @@ export class TrackerStore {
       this.config.issuePrefix,
       this.snapshot.issues.map((item) => item.id),
     );
-    const status = normalizeIssueStatus(input.status ?? "backlog");
+    const status = normalizeIssueStatus(input.status ?? DEFAULT_NEW_ISSUE_STATUS);
     const priority = normalizeIssuePriority(input.priority ?? "none");
     const labels = normalizeLabels(input.labels ?? []);
     const projectRef = input.projectId?.trim() || null;

@@ -180,6 +180,21 @@ describe("path helpers and YAML serialization", () => {
   });
 });
 
+describe("TrackerStore new issue status", () => {
+  it("stores backlog when no status is given and keeps an explicit one", async () => {
+    const vault = new MemoryVaultAdapter();
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+
+    const plain = await store.createIssue({ title: "No status" });
+    const explicit = await store.createIssue({ title: "Planned", status: "todo" });
+
+    expect(plain.status).toBe("backlog");
+    expect(vault.files.get(plain.filePath)!.frontmatter.status).toBe("backlog");
+    expect(explicit.status).toBe("todo");
+  });
+});
+
 describe("TrackerStore completion time", () => {
   const STORED_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/;
 

@@ -27,6 +27,7 @@ import {
   type ProjectFilterState,
   type ProjectStatus,
   type ViewMode,
+  DEFAULT_NEW_ISSUE_STATUS,
   formatDateInputValue,
   getEntityColorPreset,
   getLabelColor,
@@ -784,7 +785,7 @@ export class IssueModal extends Modal {
     super(app);
     this.store = store;
     this.existing = options.existing ?? null;
-    this.defaultStatus = options.defaultStatus ?? "todo";
+    this.defaultStatus = options.defaultStatus ?? DEFAULT_NEW_ISSUE_STATUS;
     this.defaultProjectId = options.defaultProjectId ?? null;
     this.labelColors = options.labelColors ?? {};
   }

@@ -10,6 +10,7 @@ export const ISSUE_STATUSES = [
   "canceled",
 ] as const;
 export type IssueStatus = (typeof ISSUE_STATUSES)[number];
+export const DEFAULT_NEW_ISSUE_STATUS: IssueStatus = "backlog";
 
 export const ISSUE_PRIORITIES = ["none", "urgent", "high", "medium", "low"] as const;
 export type IssuePriority = (typeof ISSUE_PRIORITIES)[number];
