@@ -123,7 +123,17 @@ describe("tracker tab persistence", () => {
     expect(getActiveTab(restored).scope).toEqual({ kind: "project", projectId: "PRJ-1" });
   });
 
-  it("drops malformed and duplicate tabs and repairs a missing active tab", () => {
+  it("restores two tabs on the same scope with the second one active", () => {
+    let state = openTab(createTabsState(), { kind: "projects" });
+    state = navigateActiveTab(state, { kind: "all" });
+    expect(scopeKinds(state)).toEqual(["all", "all"]);
+
+    const restored = parseTabsState(JSON.parse(JSON.stringify(state)));
+    expect(restored).toEqual(state);
+    expect(getActiveTab(restored).id).toBe(state.tabs[1].id);
+  });
+
+  it("drops malformed tabs and duplicate ids and repairs a missing active tab", () => {
     const restored = parseTabsState({
       tabs: [
         { id: "TAB-1", scope: { kind: "projects" } },
@@ -139,6 +149,7 @@ describe("tracker tab persistence", () => {
     expect(restored).toEqual({
       tabs: [
         { id: "TAB-1", scope: { kind: "projects" } },
+        { id: "TAB-2", scope: { kind: "projects" } },
         { id: "TAB-5", scope: { kind: "view", viewId: "VIEW-1" } },
       ],
       activeTabId: "TAB-1",

@@ -9,6 +9,7 @@ import {
   normalizeVaultPath,
   ISSUE_BODY_CONFLICT_MESSAGE,
   serializeFrontmatterNote,
+  whenMetadataCacheSettled,
 } from "../src/store";
 
 interface MemoryFile {
@@ -658,5 +659,48 @@ describe("TrackerStore initiative and project colors", () => {
     expect(store.getSnapshot().initiatives[0].color).toBeNull();
     expect(fmOf(initiative.filePath).color).toBeUndefined();
     expect(store.refresh().initiatives[0].color).toBeNull();
+  });
+});
+
+describe("whenMetadataCacheSettled", () => {
+  function fakeMetadataCache() {
+    const listeners = new Map<object, () => void>();
+    return {
+      on(_name: "resolved", callback: () => void) {
+        const ref = {};
+        listeners.set(ref, callback);
+        return ref;
+      },
+      offref(ref: object) {
+        listeners.delete(ref);
+      },
+      resolve() {
+        for (const listener of listeners.values()) listener();
+      },
+      listenerCount: () => listeners.size,
+    };
+  }
+
+  it("waits for the metadata cache to resolve and runs only once", () => {
+    const cache = fakeMetadataCache();
+    let runs = 0;
+    whenMetadataCacheSettled(cache as never, () => runs++);
+    expect(runs).toBe(0);
+
+    cache.resolve();
+    cache.resolve();
+    expect(runs).toBe(1);
+    expect(cache.listenerCount()).toBe(0);
+  });
+
+  it("uses Obsidian's clean-cache hook when it exists, so an idle cache runs at once", () => {
+    const cache = {
+      ...fakeMetadataCache(),
+      onCleanCache: (callback: () => void) => callback(),
+    };
+    let runs = 0;
+    whenMetadataCacheSettled(cache as never, () => runs++);
+    expect(runs).toBe(1);
+    expect(cache.listenerCount()).toBe(0);
   });
 });

@@ -116,16 +116,13 @@ export function parseTabsState(raw: unknown): TrackerTabsState {
   const value = raw as Record<string, unknown>;
   const tabs: TrackerTab[] = [];
   const seenIds = new Set<string>();
-  const seenScopes = new Set<string>();
   for (const item of Array.isArray(value.tabs) ? value.tabs : []) {
     if (!item || typeof item !== "object") continue;
     const id = (item as Record<string, unknown>).id;
     const scope = parseScope((item as Record<string, unknown>).scope);
+    // Navigating a tab can leave two tabs on one scope, so only ids must be unique.
     if (typeof id !== "string" || !id || !scope || seenIds.has(id)) continue;
-    const key = trackerScopeKey(scope);
-    if (seenScopes.has(key)) continue;
     seenIds.add(id);
-    seenScopes.add(key);
     tabs.push({ id, scope });
   }
   if (tabs.length === 0) return createTabsState();

@@ -1,4 +1,4 @@
-import type { App, TFile } from "obsidian";
+import type { App, MetadataCache, TFile } from "obsidian";
 
 import {
   type Area,
@@ -264,6 +264,26 @@ function isMarkdownFile(file: unknown): file is TFile {
     "extension" in file &&
     (file as { extension: unknown }).extension === "md"
   );
+}
+
+/** Internal Obsidian API: runs the callback once indexing and link resolution are idle. */
+interface MetadataCacheIdleHook {
+  onCleanCache?(callback: () => void): void;
+}
+
+/** Frontmatter read before the initial index finishes can miss entities that exist. */
+export function whenMetadataCacheSettled(
+  cache: Pick<MetadataCache, "on" | "offref"> & MetadataCacheIdleHook,
+  callback: () => void,
+): void {
+  if (typeof cache.onCleanCache === "function") {
+    cache.onCleanCache(callback);
+    return;
+  }
+  const ref = cache.on("resolved", () => {
+    cache.offref(ref);
+    callback();
+  });
 }
 
 export function createObsidianVaultAdapter(app: App): TrackerVaultAdapter {

@@ -16,7 +16,12 @@ import { type TrackerScope, cloneIssueFilters, cloneProjectFilters } from "./que
 import { DEFAULT_SETTINGS, TrackerSettingTab, type TrackerSettings } from "./settings";
 import { type GlobalCommandId, TRACKER_GLOBAL_COMMANDS } from "./shortcuts";
 import { resolveSidebarSyncAction, revealOutlineInRightSidebar } from "./sidebarSync";
-import { TrackerStore, createObsidianVaultAdapter, isFileInRootFolder } from "./store";
+import {
+  TrackerStore,
+  createObsidianVaultAdapter,
+  isFileInRootFolder,
+  whenMetadataCacheSettled,
+} from "./store";
 import { TrackerTabsController, isScopeAvailable, parseTabsState } from "./tabs";
 import {
   TRACKER_SIDEBAR_VIEW_TYPE,
@@ -119,8 +124,11 @@ export default class MinutiaeTrackerPlugin extends Plugin {
     );
 
     this.app.workspace.onLayoutReady(() => {
-      const snapshot = this.store.refresh();
-      this.tabs.keep((tab) => isScopeAvailable(tab.scope, snapshot, this.settings.views));
+      this.store.refresh();
+      whenMetadataCacheSettled(this.app.metadataCache, () => {
+        const snapshot = this.store.refresh();
+        this.tabs.keep((tab) => isScopeAvailable(tab.scope, snapshot, this.settings.views));
+      });
       const activeLeaf = this.app.workspace.getMostRecentLeaf();
       if (activeLeaf) {
         void this.syncSidebarForLeaf(activeLeaf);
