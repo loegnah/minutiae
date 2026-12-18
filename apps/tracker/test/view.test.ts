@@ -2292,7 +2292,7 @@ describe("TrackerWorkspace initiative board", () => {
 });
 
 describe("TrackerWorkspace project card", () => {
-  it("shows the parent initiative next to the project ID in the top row", () => {
+  it("shows the parent initiative before the project ID in the top row, without a glyph", () => {
     const { container, workspace } = createWorkspaceHarness();
     workspace.setScope({ kind: "projects" });
 
@@ -2302,13 +2302,17 @@ describe("TrackerWorkspace project card", () => {
     expect(
       topLeft.children.map((child) => [child.className, child.textContent || child.title]),
     ).toEqual([
-      ["minutiae-tracker-id", "PRJ-1"],
       ["minutiae-tracker-entity-ref", "Core"],
+      ["minutiae-tracker-id", "PRJ-1"],
+    ]);
+    const initiativeRef = topLeft.children[0]!;
+    expect(initiativeRef.children.map((child) => child.className)).toEqual([
+      "minutiae-tracker-entity-ref-title",
     ]);
     expect(card.querySelector(".minutiae-tracker-card-footer")).toBeNull();
     expect(card.querySelectorAll(".minutiae-tracker-entity-ref")).toHaveLength(1);
 
-    topLeft.children[1]!.dispatch("click");
+    initiativeRef.dispatch("click");
     expect(workspace.getScope()).toEqual({ kind: "initiative", initiativeId: "INI-1" });
     const scopedCard = container.querySelector('.minutiae-tracker-card[data-project-id="PRJ-1"]')!;
     expect(scopedCard.querySelector(".minutiae-tracker-entity-ref")).toBeNull();

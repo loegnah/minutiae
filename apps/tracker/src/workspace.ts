@@ -2372,8 +2372,10 @@ export class TrackerWorkspace {
 
     const top = this.el("div", "minutiae-tracker-card-top");
     const topLeft = this.el("div", "minutiae-tracker-card-top-left");
+    if (parentInitiative) {
+      topLeft.appendChild(this.createInitiativeRef(parentInitiative, { glyph: false }));
+    }
     topLeft.appendChild(this.el("span", "minutiae-tracker-id", project.id));
-    if (parentInitiative) topLeft.appendChild(this.createInitiativeRef(parentInitiative));
     top.appendChild(topLeft);
 
     const topRight = this.el("div", "minutiae-tracker-card-top-right");
@@ -3391,10 +3393,13 @@ export class TrackerWorkspace {
     return btn;
   }
 
-  private createInitiativeRef(initiative: Initiative): HTMLButtonElement {
+  private createInitiativeRef(
+    initiative: Initiative,
+    { glyph = true }: { glyph?: boolean } = {},
+  ): HTMLButtonElement {
     const btn = this.createEntityRef(
       "minutiae-tracker-entity-ref",
-      "minutiae-tracker-initiative-glyph",
+      glyph ? "minutiae-tracker-initiative-glyph" : null,
       initiative.title,
       (event) => this.drillDown({ kind: "initiative", initiativeId: initiative.id }, event),
     );
@@ -3404,14 +3409,14 @@ export class TrackerWorkspace {
 
   private createEntityRef(
     className: string,
-    glyphClassName: string,
+    glyphClassName: string | null,
     title: string,
     onClick: (event: MouseEvent) => void,
   ): HTMLButtonElement {
     const btn = this.el("button", className);
     btn.type = "button";
     btn.title = title;
-    btn.appendChild(this.el("span", glyphClassName));
+    if (glyphClassName) btn.appendChild(this.el("span", glyphClassName));
     btn.appendChild(this.el("span", "minutiae-tracker-entity-ref-title", title));
     btn.addEventListener("click", (event) => {
       event.stopPropagation();

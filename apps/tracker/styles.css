@@ -2431,9 +2431,23 @@
 .minutiae-tracker-card-top-left {
   display: flex;
   flex: 1 1 auto;
-  align-items: center;
-  gap: 2px;
+  align-items: baseline;
+  gap: 0;
   min-width: 0;
+}
+
+/* Initiative and ID read as one meta line, so the ref drops its chip padding and glyph. */
+.minutiae-tracker-root .minutiae-tracker-card-top-left .minutiae-tracker-entity-ref {
+  flex: 0 1 auto;
+  height: auto;
+  padding: 0;
+  line-height: 1.3;
+}
+
+.minutiae-tracker-card-top-left .minutiae-tracker-entity-ref + .minutiae-tracker-id::before {
+  content: "·";
+  margin: 0 5px;
+  color: var(--mt-text-faint);
 }
 
 .minutiae-tracker-issue-card-top {
