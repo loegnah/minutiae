@@ -275,12 +275,17 @@ describe("IssueModal project picker", () => {
     expect(betaView.classes).toContain("is-tone-muted");
   });
 
-  it("lists everything while the input still shows the current project", () => {
+  it("lists everything with the current project first while the input still shows it", () => {
     const { root, picker } = openProjectPicker({}, { defaultProjectId: "PRJ-2" });
     const projectInput = root.findAll((el) => el.tag === "input")[1];
 
     expect(projectInput.value).toBe("PRJ-2 · Beta launch");
-    expect(picker.getSuggestions(projectInput.value)).toHaveLength(4);
+    expect(picker.getSuggestions(projectInput.value).map((option) => option.id)).toEqual([
+      "PRJ-2",
+      null,
+      "PRJ-1",
+      "PRJ-3",
+    ]);
   });
 
   it("creates the issue with the picked project", async () => {

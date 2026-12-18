@@ -811,9 +811,13 @@ class ProjectPickerSuggest extends AbstractInputSuggest<ProjectPickerOption> {
   }
 
   protected getSuggestions(query: string): ProjectPickerOption[] {
-    // The input still shows the current pick on focus; list everything until the user types.
-    const effectiveQuery = query === this.pickedOption.label ? "" : query;
-    return filterProjectPickerOptions(this.pickerOptions, effectiveQuery);
+    if (query !== this.pickedOption.label) {
+      return filterProjectPickerOptions(this.pickerOptions, query);
+    }
+    // The input still shows the current pick on focus, and the popover highlights the first row,
+    // so Enter without typing must keep the pick instead of choosing "No project".
+    const picked = this.pickedOption;
+    return [picked, ...this.pickerOptions.filter((option) => option !== picked)];
   }
 
   renderSuggestion(option: ProjectPickerOption, el: HTMLElement): void {
