@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import {
+  type KeyboardEventLike,
   type SelectedTrackerItem,
   type SelectionLayout,
   TRACKER_GLOBAL_COMMANDS,
@@ -42,6 +43,16 @@ describe("tracker shortcut registry", () => {
       { keys: "3", description: "Go to Initiatives", category: "scope" },
       { keys: "]", description: "Next tab", category: "scope" },
       { keys: "[", description: "Previous tab", category: "scope" },
+      {
+        keys: "Cmd/Ctrl+Shift+]",
+        description: "Next tab, even from a text field",
+        category: "scope",
+      },
+      {
+        keys: "Cmd/Ctrl+Shift+[",
+        description: "Previous tab, even from a text field",
+        category: "scope",
+      },
       { keys: "Cmd/Ctrl+W", description: "Close tab", category: "scope" },
       { keys: "Cmd/Ctrl+[", description: "Back in tab history", category: "scope" },
       { keys: "Cmd/Ctrl+]", description: "Forward in tab history", category: "scope" },
@@ -81,6 +92,30 @@ describe("resolveTabShortcut", () => {
     expect(resolveWorkspaceShortcut({ ...back, metaKey: true })).toBeNull();
     expect(resolveWorkspaceShortcut({ ...forward, ctrlKey: true })).toBeNull();
     expect(resolveWorkspaceShortcut(back)).toBe("prev-tab");
+  });
+
+  it("resolves Mod+Shift+brackets to tab switching by code, with each bracket combo meaning one action", () => {
+    const shiftedBack = { key: "{", code: "BracketLeft", shiftKey: true };
+    const shiftedForward = { key: "}", code: "BracketRight", shiftKey: true };
+    expect(resolveTabShortcut({ ...shiftedBack, metaKey: true }, true)).toBe("tab-prev");
+    expect(resolveTabShortcut({ ...shiftedForward, metaKey: true }, true)).toBe("tab-next");
+    expect(resolveTabShortcut({ ...shiftedForward, ctrlKey: true }, false)).toBe("tab-next");
+    expect(resolveTabShortcut({ ...shiftedForward, key: "]", metaKey: true }, true)).toBe(
+      "tab-next",
+    );
+    expect(resolveTabShortcut({ key: "{", shiftKey: true, metaKey: true }, true)).toBe("tab-prev");
+    expect(resolveTabShortcut({ ...shiftedBack, ctrlKey: true }, true)).toBeNull();
+    expect(resolveTabShortcut({ ...shiftedBack, metaKey: true, altKey: true }, true)).toBeNull();
+
+    const resolveBoth = (event: KeyboardEventLike) =>
+      [resolveTabShortcut(event, true), resolveWorkspaceShortcut(event)].filter(Boolean);
+    expect(resolveBoth({ ...shiftedBack, metaKey: true })).toEqual(["tab-prev"]);
+    expect(resolveBoth({ ...shiftedForward, metaKey: true })).toEqual(["tab-next"]);
+    expect(resolveBoth({ key: "[", code: "BracketLeft", metaKey: true })).toEqual(["tab-back"]);
+    expect(resolveBoth({ key: "]", code: "BracketRight", metaKey: true })).toEqual(["tab-forward"]);
+    expect(resolveBoth({ key: "[", code: "BracketLeft" })).toEqual(["prev-tab"]);
+    expect(resolveBoth({ key: "]", code: "BracketRight" })).toEqual(["next-tab"]);
+    expect(resolveBoth(shiftedBack)).toEqual([]);
   });
 });
 

@@ -595,6 +595,11 @@ export class TrackerWorkspace {
 
   private executeTabShortcut(action: TabShortcutAction): boolean {
     if (action === "close-tab") return this.closeActiveTab?.() ?? false;
+    if (action === "tab-next" || action === "tab-prev") {
+      if (!this.cycleTab) return false;
+      this.cycleTab(action === "tab-next" ? 1 : -1);
+      return true;
+    }
     if (!this.stepTabHistory) return false;
     this.stepTabHistory(action === "tab-back" ? "back" : "forward");
     return true;

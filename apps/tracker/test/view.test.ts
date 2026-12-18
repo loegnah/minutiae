@@ -2861,6 +2861,34 @@ describe("TrackerTabBar with TrackerWorkspace", () => {
     expect(h.boardTitle()).toBe("Other");
   });
 
+  it("switches tabs with Mod+Shift+brackets from the search field and consumes it with one tab", () => {
+    const h = createTabbedHarness();
+    const cmdShift = (key: "{" | "}") => ({
+      key,
+      code: key === "{" ? "BracketLeft" : "BracketRight",
+      metaKey: true,
+      shiftKey: true,
+    });
+    const single = h.tabs.getState();
+    expect(h.doc.dispatch("keydown", cmdShift("}")).defaultPrevented).toBe(true);
+    expect(h.tabs.getState()).toBe(single);
+
+    h.tabs.open({ kind: "project", projectId: "PRJ-1" });
+    h.tabs.open({ kind: "initiatives" });
+    expect(h.activeTabTitle()).toBe("Initiatives");
+
+    expect(h.doc.dispatch("keydown", cmdShift("}")).defaultPrevented).toBe(true);
+    expect(h.boardTitle()).toBe("All Issues");
+    const searchInput = h.workspaceContainer.querySelector(".minutiae-tracker-search")!;
+    expect(
+      h.doc.dispatch("keydown", { ...cmdShift("{"), target: searchInput }).defaultPrevented,
+    ).toBe(true);
+    expect(h.activeTabTitle()).toBe("Initiatives");
+    h.doc.dispatch("keydown", cmdShift("{"));
+    expect(h.activeTabTitle()).toBe("Board");
+    expect(h.tabTitles()).toEqual(["All Issues", "Board", "Initiatives"]);
+  });
+
   it("disables the history buttons on an empty stack and steps the active tab on click", () => {
     const h = createTabbedHarness();
     expect(h.historyButton("Back").disabled).toBe(true);
