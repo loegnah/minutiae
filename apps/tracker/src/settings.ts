@@ -2,11 +2,10 @@ import { App, PluginSettingTab, Setting } from "obsidian";
 
 import { type DefaultBoardViews, createDefaultBoardViews } from "./boardView";
 import type MinutiaeTrackerPlugin from "./main";
-import { type BoardView, normalizePrefix } from "./model";
+import type { BoardView } from "./model";
 import { type TrackerTabsState, createTabsState } from "./tabs";
 
 export interface TrackerSettings {
-  issuePrefix: string;
   labelColors: Record<string, string>;
   defaultViews: DefaultBoardViews;
   views: BoardView[];
@@ -14,7 +13,6 @@ export interface TrackerSettings {
 }
 
 export const DEFAULT_SETTINGS: TrackerSettings = {
-  issuePrefix: "ISS",
   labelColors: {},
   defaultViews: createDefaultBoardViews(),
   views: [],
@@ -53,19 +51,6 @@ export class TrackerSettingTab extends PluginSettingTab {
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
-
-    new Setting(containerEl)
-      .setName("Issue ID prefix")
-      .setDesc("Prefix used when generating new issue IDs (for example ISS -> ISS-1).")
-      .addText((text) =>
-        text
-          .setPlaceholder("ISS")
-          .setValue(this.plugin.settings.issuePrefix)
-          .onChange(async (value) => {
-            this.plugin.settings.issuePrefix = normalizePrefix(value, "ISS");
-            await this.plugin.applySettings();
-          }),
-      );
 
     new Setting(containerEl)
       .setName("Custom label colors")

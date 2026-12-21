@@ -14,7 +14,7 @@ interface SeedNote {
 function createVaultAndApi(notes: SeedNote[]) {
   const vault = new MemoryVaultAdapter();
   for (const note of notes) vault.seedFile(note.path, trackerFrontmatter(note.fields), note.body);
-  const store = new TrackerStore(vault, { issuePrefix: "ISS" });
+  const store = new TrackerStore(vault);
   store.refresh();
   return { vault, api: createTrackerApi(store) };
 }
@@ -24,14 +24,14 @@ function createApi(notes: SeedNote[]) {
 }
 
 const hierarchyNotes: SeedNote[] = [
-  { path: "minutiae/object/area/Work.md", fields: { type: "area", id: "AREA-1", title: "Work" } },
+  { path: "minutiae/object/area/AREA-1 Work.md", fields: { type: "area" } },
   {
-    path: "minutiae/object/initiative/Q4.md",
-    fields: { type: "initiative", id: "INI-1", title: "Q4", area: "AREA-1" },
+    path: "minutiae/object/initiative/INI-1 Q4.md",
+    fields: { type: "initiative", area: "AREA-1" },
   },
   {
-    path: "minutiae/object/project/Core.md",
-    fields: { type: "project", id: "PRJ-1", title: "Core", initiative: "INI-1" },
+    path: "minutiae/object/project/PRJ-1 Core.md",
+    fields: { type: "project", initiative: "INI-1" },
   },
 ];
 
@@ -43,8 +43,6 @@ describe("createTrackerApi", () => {
         path: "minutiae/object/issue/ISS-2 Second.md",
         fields: {
           type: "issue",
-          id: "ISS-2",
-          title: "Second",
           status: "progressing",
           order: 2000,
         },
@@ -53,8 +51,6 @@ describe("createTrackerApi", () => {
         path: "minutiae/object/issue/ISS-1 First.md",
         fields: {
           type: "issue",
-          id: "ISS-1",
-          title: "First",
           status: "progressing",
           priority: "high",
           labels: ["mcp"],
@@ -65,7 +61,7 @@ describe("createTrackerApi", () => {
       },
       {
         path: "minutiae/object/issue/ISS-3 Waiting.md",
-        fields: { type: "issue", id: "ISS-3", title: "Waiting", status: "todo" },
+        fields: { type: "issue", status: "todo" },
       },
     ]);
 
@@ -90,8 +86,8 @@ describe("createTrackerApi", () => {
   it("maps a timestamp outside the Date range to null", () => {
     const api = createApi([
       {
-        path: "minutiae/object/issue/A.md",
-        fields: { type: "issue", id: "ISS-1", status: "progressing", created: 1e17 },
+        path: "minutiae/object/issue/ISS-1 A.md",
+        fields: { type: "issue", status: "progressing", created: 1e17 },
       },
     ]);
 
@@ -101,12 +97,12 @@ describe("createTrackerApi", () => {
   it("filters by the given status", () => {
     const api = createApi([
       {
-        path: "minutiae/object/issue/A.md",
-        fields: { type: "issue", id: "ISS-1", status: "todo" },
+        path: "minutiae/object/issue/ISS-1 A.md",
+        fields: { type: "issue", status: "todo" },
       },
       {
-        path: "minutiae/object/issue/B.md",
-        fields: { type: "issue", id: "ISS-2", status: "progressing" },
+        path: "minutiae/object/issue/ISS-2 B.md",
+        fields: { type: "issue", status: "progressing" },
       },
     ]);
 
@@ -128,7 +124,7 @@ describe("createTrackerApi", () => {
     const api = createApi([
       {
         path: "minutiae/object/issue/ISS-1 First.md",
-        fields: { type: "issue", id: "ISS-1", title: "First", status: "progressing" },
+        fields: { type: "issue", status: "progressing" },
         body: "Steps to reproduce\n",
       },
     ]);
@@ -146,8 +142,8 @@ describe("createTrackerApi other types", () => {
     const api = createApi([
       ...hierarchyNotes,
       {
-        path: "minutiae/object/project/Old.md",
-        fields: { type: "project", id: "PRJ-2", title: "Old", status: "completed" },
+        path: "minutiae/object/project/PRJ-2 Old.md",
+        fields: { type: "project", status: "completed" },
       },
     ]);
 
@@ -168,12 +164,12 @@ describe("createTrackerApi other types", () => {
   it("lists every issue status with status all, and rejects a status on areas", () => {
     const api = createApi([
       {
-        path: "minutiae/object/issue/A.md",
-        fields: { type: "issue", id: "ISS-1", status: "todo" },
+        path: "minutiae/object/issue/ISS-1 A.md",
+        fields: { type: "issue", status: "todo" },
       },
       {
-        path: "minutiae/object/issue/B.md",
-        fields: { type: "issue", id: "ISS-2", status: "done" },
+        path: "minutiae/object/issue/ISS-2 B.md",
+        fields: { type: "issue", status: "done" },
       },
     ]);
 
@@ -185,7 +181,7 @@ describe("createTrackerApi other types", () => {
 describe("createTrackerApi writes", () => {
   const issueNote = (extra: Record<string, unknown> = {}, body = "Old body\n"): SeedNote => ({
     path: "minutiae/object/issue/ISS-1 First.md",
-    fields: { type: "issue", id: "ISS-1", title: "First", status: "todo", ...extra },
+    fields: { type: "issue", status: "todo", ...extra },
     body,
   });
 

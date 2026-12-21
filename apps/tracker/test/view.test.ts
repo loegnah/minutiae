@@ -359,6 +359,17 @@ class SimpleVaultAdapter implements TrackerVaultAdapter {
     this.files.delete(normalizeVaultPath(path));
   }
 
+  async renameFile(path: string, newPath: string): Promise<void> {
+    const entry = this.files.get(normalizeVaultPath(path));
+    if (!entry) throw new Error(`Missing ${path}`);
+    this.files.delete(entry.path);
+    this.seed(newPath, entry.frontmatter ?? {});
+  }
+
+  linktext(targetPath: string): string {
+    return (normalizeVaultPath(targetPath).split("/").pop() ?? targetPath).replace(/\.md$/, "");
+  }
+
   async readTextFile(): Promise<string | null> {
     return null;
   }
@@ -386,8 +397,6 @@ function createWorkspaceHarness(
     "minutiae/object/initiative/INI-1 Core.md",
     trackerFrontmatter({
       type: "initiative",
-      id: "INI-1",
-      title: "Core",
       status: "active",
     }),
   );
@@ -395,8 +404,6 @@ function createWorkspaceHarness(
     "minutiae/object/project/PRJ-1 Board.md",
     trackerFrontmatter({
       type: "project",
-      id: "PRJ-1",
-      title: "Board",
       initiative: "INI-1",
       status: "progressing",
       order: 1000,
@@ -406,18 +413,14 @@ function createWorkspaceHarness(
     "minutiae/object/project/PRJ-2 Other.md",
     trackerFrontmatter({
       type: "project",
-      id: "PRJ-2",
-      title: "Other",
       status: "ongoing",
       order: 1000,
     }),
   );
   vault.seed(
-    "minutiae/object/issue/ISS-1 First.md",
+    "minutiae/object/issue/ISS-1 First task.md",
     trackerFrontmatter({
       type: "issue",
-      id: "ISS-1",
-      title: "First task",
       status: "todo",
       priority: "high",
       labels: ["kanban"],
@@ -426,11 +429,9 @@ function createWorkspaceHarness(
     }),
   );
   vault.seed(
-    "minutiae/object/issue/ISS-2 Other project.md",
+    "minutiae/object/issue/ISS-2 Other task.md",
     trackerFrontmatter({
       type: "issue",
-      id: "ISS-2",
-      title: "Other task",
       status: "todo",
       priority: "low",
       labels: ["docs"],
@@ -439,11 +440,9 @@ function createWorkspaceHarness(
     }),
   );
   vault.seed(
-    "minutiae/object/issue/ISS-3 Third.md",
+    "minutiae/object/issue/ISS-3 Third task.md",
     trackerFrontmatter({
       type: "issue",
-      id: "ISS-3",
-      title: "Third task",
       status: "todo",
       priority: "urgent",
       labels: ["kanban", "ux"],
@@ -455,8 +454,6 @@ function createWorkspaceHarness(
     "minutiae/object/issue/ISS-4 Backlog item.md",
     trackerFrontmatter({
       type: "issue",
-      id: "ISS-4",
-      title: "Backlog item",
       status: "backlog",
       priority: "none",
       labels: [],
@@ -464,7 +461,7 @@ function createWorkspaceHarness(
     }),
   );
 
-  const store = new TrackerStore(vault, { issuePrefix: "ISS" });
+  const store = new TrackerStore(vault);
   store.refresh();
 
   const errors: unknown[] = [];
@@ -827,8 +824,6 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
       "minutiae/object/initiative/INI-1 Core.md",
       trackerFrontmatter({
         type: "initiative",
-        id: "INI-1",
-        title: "Core",
         status: "active",
       }),
     );
@@ -836,8 +831,6 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
       "minutiae/object/project/PRJ-1 Board.md",
       trackerFrontmatter({
         type: "project",
-        id: "PRJ-1",
-        title: "Board",
         initiative: "INI-1",
         status: "progressing",
         order: 1000,
@@ -847,8 +840,6 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
       "minutiae/object/issue/ISS-1 Task.md",
       trackerFrontmatter({
         type: "issue",
-        id: "ISS-1",
-        title: "Task",
         status: "todo",
         priority: "high",
         labels: ["ux"],
@@ -857,7 +848,7 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
       }),
     );
 
-    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
+    const store = new TrackerStore(vault);
     store.refresh();
 
     const savedViews: BoardView[] = [
@@ -1037,10 +1028,10 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     ] as const) {
       vault.seed(
         `minutiae/object/project/${id}.md`,
-        trackerFrontmatter({ type: "project", id, title: id, status, order }),
+        trackerFrontmatter({ type: "project", status, order }),
       );
     }
-    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
+    const store = new TrackerStore(vault);
     store.refresh();
     const sidebar = new TrackerSidebar({
       container: container as unknown as HTMLElement,
@@ -1091,13 +1082,11 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
       "minutiae/object/project/PRJ-1 Board.md",
       trackerFrontmatter({
         type: "project",
-        id: "PRJ-1",
-        title: "Board",
         status: "progressing",
         order: 1000,
       }),
     );
-    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
+    const store = new TrackerStore(vault);
     store.refresh();
 
     const reported: SidebarSectionId[][] = [];
@@ -1422,7 +1411,7 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     expect(workspace.handleKeydown({ key: "p", code: "KeyP" })).toBe(true);
     expect(selectedCard.scrolledIntoView).toBe(beforeScrolls + 2);
     expect(edited).toEqual(["ISS-2", "ISS-2"]);
-    expect(vault.openedFiles).toEqual(["minutiae/object/issue/ISS-2 Other project.md"]);
+    expect(vault.openedFiles).toEqual(["minutiae/object/issue/ISS-2 Other task.md"]);
     expect(quickStatus).toEqual(["ISS-2"]);
     expect(quickPriority).toEqual(["ISS-2"]);
 
@@ -1778,15 +1767,15 @@ describe("TrackerWorkspace project grouping on the issue Kanban", () => {
     const year = new Date().getFullYear();
     const setFrontmatter = (path: string, patch: Record<string, unknown>) =>
       vault.updateFrontmatter(path, (fm) => Object.assign(fm, trackerFrontmatter(patch)));
-    await setFrontmatter("minutiae/object/issue/ISS-1 First.md", {
+    await setFrontmatter("minutiae/object/issue/ISS-1 First task.md", {
       created: `${year}-03-04T10:00:00`,
     });
-    await setFrontmatter("minutiae/object/issue/ISS-3 Third.md", {
+    await setFrontmatter("minutiae/object/issue/ISS-3 Third task.md", {
       status: "progressing",
       created: `${year}-03-01T10:00:00`,
       started: `${year}-05-06T10:00:00`,
     });
-    await setFrontmatter("minutiae/object/issue/ISS-2 Other project.md", {
+    await setFrontmatter("minutiae/object/issue/ISS-2 Other task.md", {
       status: "done",
       started: `${year}-05-06T10:00:00`,
       completed: `${year}-05-08T10:00:00`,
@@ -1871,11 +1860,9 @@ describe("TrackerWorkspace folds paused, done, and canceled issues out of regula
       const id = `ISS-${100 + day}`;
       ids.push(id);
       vault.seed(
-        `minutiae/object/issue/${id} Done.md`,
+        `minutiae/object/issue/${id} Done ${day}.md`,
         trackerFrontmatter({
           type: "issue",
-          id,
-          title: `Done ${day}`,
           status: "done",
           project: "PRJ-1",
           completed: `2026-11-${String(day).padStart(2, "0")}T09:00:00`,
@@ -1966,8 +1953,6 @@ describe("TrackerWorkspace folds paused, done, and canceled issues out of regula
         `minutiae/object/issue/${id}.md`,
         trackerFrontmatter({
           type: "issue",
-          id,
-          title: id,
           status: "done",
           completed: `${year}-${completed}:00`,
         }),
@@ -2076,16 +2061,11 @@ describe("TrackerWorkspace folds paused, done, and canceled issues out of regula
 });
 
 function linkCoreInitiativeToWorkArea(harness: ReturnType<typeof createWorkspaceHarness>): void {
-  harness.vault.seed(
-    "minutiae/object/area/AREA-1 Work.md",
-    trackerFrontmatter({ type: "area", id: "AREA-1", title: "Work" }),
-  );
+  harness.vault.seed("minutiae/object/area/AREA-1 Work.md", trackerFrontmatter({ type: "area" }));
   harness.vault.seed(
     "minutiae/object/initiative/INI-1 Core.md",
     trackerFrontmatter({
       type: "initiative",
-      id: "INI-1",
-      title: "Core",
       status: "active",
       area: "AREA-1",
     }),
@@ -2196,16 +2176,12 @@ describe("TrackerWorkspace sub-group lanes", () => {
       "minutiae/object/area/AREA-2 Health.md",
       trackerFrontmatter({
         type: "area",
-        id: "AREA-2",
-        title: "Health",
       }),
     );
     harness.vault.seed(
       "minutiae/object/initiative/INI-2 Fit.md",
       trackerFrontmatter({
         type: "initiative",
-        id: "INI-2",
-        title: "Fit",
         status: "active",
         area: "AREA-2",
       }),
@@ -2214,8 +2190,6 @@ describe("TrackerWorkspace sub-group lanes", () => {
       "minutiae/object/project/PRJ-3 Run.md",
       trackerFrontmatter({
         type: "project",
-        id: "PRJ-3",
-        title: "Run",
         initiative: "INI-2",
         status: "progressing",
         order: 1000,
@@ -2225,8 +2199,6 @@ describe("TrackerWorkspace sub-group lanes", () => {
       "minutiae/object/issue/ISS-5 Dropped.md",
       trackerFrontmatter({
         type: "issue",
-        id: "ISS-5",
-        title: "Dropped",
         status: "canceled",
         priority: "none",
         labels: [],
@@ -2343,11 +2315,9 @@ describe("TrackerWorkspace initiative board", () => {
     status: string,
   ): void {
     harness.vault.seed(
-      `minutiae/object/issue/${id}.md`,
+      `minutiae/object/issue/${id} ${id} title.md`,
       trackerFrontmatter({
         type: "issue",
-        id,
-        title: `${id} title`,
         status,
         project: "PRJ-1",
         order: 1,
@@ -2512,8 +2482,6 @@ describe("TrackerWorkspace initiatives overview", () => {
       "minutiae/object/area/AREA-2 Health.md",
       trackerFrontmatter({
         type: "area",
-        id: "AREA-2",
-        title: "Health",
       }),
     );
     harness.store.refresh();
@@ -2665,22 +2633,18 @@ describe("TrackerWorkspace and TrackerSidebar entity colors", () => {
 describe("TrackerWorkspace waiting projects", () => {
   function seedWaitingProjects(vault: SimpleVaultAdapter, store: TrackerStore) {
     vault.seed(
-      "minutiae/object/project/PRJ-3 Paused.md",
+      "minutiae/object/project/PRJ-3 Paused work.md",
       trackerFrontmatter({
         type: "project",
-        id: "PRJ-3",
-        title: "Paused work",
         initiative: "INI-1",
         status: "paused",
         order: 1000,
       }),
     );
     vault.seed(
-      "minutiae/object/project/PRJ-4 Next.md",
+      "minutiae/object/project/PRJ-4 Needs next issue.md",
       trackerFrontmatter({
         type: "project",
-        id: "PRJ-4",
-        title: "Needs next issue",
         status: "progressing",
         order: 2000,
       }),
@@ -2689,8 +2653,6 @@ describe("TrackerWorkspace waiting projects", () => {
       "minutiae/object/project/PRJ-5 Later.md",
       trackerFrontmatter({
         type: "project",
-        id: "PRJ-5",
-        title: "Later",
         status: "planned",
         order: 1000,
       }),
@@ -2699,8 +2661,6 @@ describe("TrackerWorkspace waiting projects", () => {
       "minutiae/object/issue/ISS-5 Finished.md",
       trackerFrontmatter({
         type: "issue",
-        id: "ISS-5",
-        title: "Finished",
         status: "done",
         project: "PRJ-3",
       }),
@@ -2709,8 +2669,6 @@ describe("TrackerWorkspace waiting projects", () => {
       "minutiae/object/issue/ISS-6 Someday.md",
       trackerFrontmatter({
         type: "issue",
-        id: "ISS-6",
-        title: "Someday",
         status: "backlog",
         project: "PRJ-4",
       }),
@@ -3151,8 +3109,6 @@ describe("TrackerSidebar initiative reordering", () => {
       "minutiae/object/initiative/INI-1 Core.md",
       trackerFrontmatter({
         type: "initiative",
-        id: "INI-1",
-        title: "Core",
         status: "active",
       }),
     );
@@ -3160,12 +3116,10 @@ describe("TrackerSidebar initiative reordering", () => {
       "minutiae/object/initiative/INI-2 Growth.md",
       trackerFrontmatter({
         type: "initiative",
-        id: "INI-2",
-        title: "Growth",
         status: "active",
       }),
     );
-    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
+    const store = new TrackerStore(vault);
     store.refresh();
     const moves: [string, number][] = [];
     const sidebar = new TrackerSidebar({

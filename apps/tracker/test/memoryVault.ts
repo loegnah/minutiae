@@ -13,6 +13,9 @@ const KEY_BY_FIELD: ReadonlyMap<string, string> = new Map([
 
 /** Fixtures name fields without the `mnt_` prefix, and the object type as "type". */
 export function trackerFrontmatter(fields: Record<string, unknown>): Record<string, unknown> {
+  if ("id" in fields || "title" in fields) {
+    throw new Error("A note's id and title live only in its file name; put them in the path.");
+  }
   return Object.fromEntries(
     Object.entries(fields).map(([field, value]) => [KEY_BY_FIELD.get(field) ?? field, value]),
   );
@@ -103,14 +106,28 @@ export class MemoryVaultAdapter implements TrackerVaultAdapter {
     });
   }
 
-  renameFile(oldPath: string, newPath: string): void {
+  /** Like Obsidian with "always update links": frontmatter `[[old name]]` values follow the file. */
+  async renameFile(oldPath: string, newPath: string): Promise<void> {
     const from = normalizeVaultPath(oldPath);
     const to = normalizeVaultPath(newPath);
     const entry = this.files.get(from);
     if (!entry) throw new Error(`Missing file ${from}`);
+    if (this.files.has(to)) throw new Error(`Destination file already exists: ${to}`);
     this.files.delete(from);
     this.addFolders(to);
     this.files.set(to, { ...entry, path: to, mtime: ++this.clock });
+    const oldLink = `[[${this.basenameOf(from)}]]`;
+    const newLink = `[[${this.basenameOf(to)}]]`;
+    for (const file of this.files.values()) {
+      for (const [key, value] of Object.entries(file.frontmatter)) {
+        if (value === oldLink) file.frontmatter[key] = newLink;
+      }
+    }
+  }
+
+  /** Basenames are unique in fixtures, so the shortest link is the basename. */
+  linktext(targetPath: string, _sourcePath: string): string {
+    return this.basenameOf(normalizeVaultPath(targetPath));
   }
 
   listMarkdownFiles(): VaultFileEntry[] {

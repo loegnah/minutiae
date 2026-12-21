@@ -1,3 +1,5 @@
+import { normalizePrefix } from "./objectIds";
+
 export const MINUTIAE_ROOT_FOLDER = "minutiae";
 export const OBJECT_ROOT_FOLDER = `${MINUTIAE_ROOT_FOLDER}/object`;
 export const OBJECT_MANIFEST_FILE_NAME = "object.json";
@@ -21,10 +23,12 @@ export function isInObjectTypeFolder(path: string, type: string): boolean {
 /** `object.json` lists the plugins that use its type folder; other fields are kept as found. */
 export interface ObjectManifest {
   usedBy: string[];
+  /** Every plugin numbers new notes of the type with this, for example ISS -> ISS-23. */
+  idPrefix?: string;
   [field: string]: unknown;
 }
 
-/** Null when the text is not a JSON object or `usedBy` is not a list of strings; no list means none. */
+/** Null when the text is not a JSON object, `usedBy` is not a list of strings, or `idPrefix` is not a string. */
 export function parseObjectManifest(text: string): ObjectManifest | null {
   let parsed: unknown;
   try {
@@ -36,6 +40,7 @@ export function parseObjectManifest(text: string): ObjectManifest | null {
   const fields = parsed as Record<string, unknown>;
   const usedBy = fields.usedBy ?? [];
   if (!Array.isArray(usedBy) || !usedBy.every((user) => typeof user === "string")) return null;
+  if (fields.idPrefix !== undefined && typeof fields.idPrefix !== "string") return null;
   return { ...fields, usedBy: [...usedBy] };
 }
 
@@ -51,4 +56,19 @@ export function addObjectManifestUser(
   const current = manifest ?? { usedBy: [] };
   if (current.usedBy.includes(plugin)) return null;
   return { ...current, usedBy: [...current.usedBy, plugin] };
+}
+
+/** The manifest with `idPrefix` set to `prefix`, or null when it has a usable one already. */
+export function addObjectManifestIdPrefix(
+  manifest: ObjectManifest | null,
+  prefix: string,
+): ObjectManifest | null {
+  const current = manifest ?? { usedBy: [] };
+  if (normalizePrefix(current.idPrefix ?? "", "")) return null;
+  return { ...current, idPrefix: normalizePrefix(prefix, "") };
+}
+
+/** The manifest's `idPrefix`, or `fallback` when it has none. */
+export function objectIdPrefix(manifest: ObjectManifest | null, fallback: string): string {
+  return normalizePrefix(manifest?.idPrefix ?? "", normalizePrefix(fallback, ""));
 }

@@ -32,7 +32,8 @@
 - **repository를 component와 별도 타입으로 분리** — Rejected: 저장소 하나에 구성 요소가 여러 개일 수 있지만(이 저장소의 `apps/*`) 지금은 component의 저장소 URL로 충분하다. 저장소에 기록할 내용이 늘면 다시 나눈다.
 - **book 타입** — Rejected: 업무와 개발 기록에 쓰지 않는다.
 - **Atlas 전용 기한 있는 project** — Rejected: 기한 있는 일은 트래커와 같이 쓰는 project가 맡는다.
-- **파일 하나가 객체 하나, Atlas가 만드는 노트는 제목이 곧 파일 이름** — Chosen: `[[김철수]]`처럼 링크한다. 트래커가 만드는 노트는 `ISS-12 제목.md` 형식을 유지한다.
+- **파일 하나가 객체 하나, 파일 이름은 트래커와 같은 `<ID> <제목>.md`** — Chosen: 제목이 같은 객체를 ID로 구분한다. 화면에는 ID를 뗀 제목을 보이고 본문 링크는 `[[PER-3 김철수|김철수]]`처럼 별칭을 단다. ID 규칙은 [`261221-tracker-ids`](../261221-tracker-ids/)가 정한다.
+- **Atlas가 만드는 노트는 제목이 곧 파일 이름(ID 없음)** — Rejected: 처음에 골랐다가 바꿨다. 제목이 같은 객체(볼트의 project `유지보수` 두 개)를 구분할 수 없다.
 - **관계는 frontmatter wikilink로 저장하고 역방향은 `metadataCache`로 계산** — Chosen: 파일 이름을 바꾸면 Obsidian이 링크를 고치고 그래프와 백링크에 나온다.
 - **블록 단위 객체, 별도 DB** — Rejected: 객체가 마크다운 파일 하나라는 구조를 잃는다.
 - **객체 페이지는 MarkdownView 확장(위 헤더, 아래 연결된 객체 영역)** — Chosen: 본문은 Obsidian 에디터로 쓴다. 헤더는 접두사를 뗀 속성을 타입 스키마대로 편집한다. 속성 타입이 볼트 전체에 하나라서 Obsidian 속성 패널로는 타입별 선택지를 줄 수 없다. 연결된 객체 영역은 이 객체를 가리키는 객체를 타입별로 묶는다.
@@ -43,8 +44,8 @@
 - **타입 폴더 아래 `secrets/` 하위 폴더** — Chosen: 플러그인은 일반 노트와 똑같이 읽는다. LLM 도구가 읽지 못하게 막는 일은 각 도구 설정이 맡는다.
 - **비밀 값 전용 확장자, 내용 암호화, `app.secretStorage`** — Rejected: 폴더 구분만으로 충분하다고 사용자가 정했다.
 - **`mnt_related`로 트래커 노트와 Atlas 객체 연결** — Chosen: 트래커 노트에서 Atlas 객체를 가리키면 Atlas의 연결된 객체 영역에 나온다. 트래커 쪽은 구현되어 있다.
-- **타입별 필드는 에이전트가 정한다** — Chosen: 사용자가 세부 필드에는 관여하지 않기로 했다. 필드표는 PLAN.md Phase 2에 둔다.
-- **관계 값을 wikilink로 통일(트래커 포함)** — Chosen: Obsidian은 frontmatter 링크를 링크로 추적한다(`CachedMetadata.frontmatterLinks`, 1.4.0, `node_modules/obsidian/obsidian.d.ts:1458`). 백링크, 그래프, 링크 갱신이 모든 관계에 똑같이 적용되고 Atlas에 트래커 전용 처리가 필요 없다.
+- **타입별 필드는 에이전트가 정한다** — Chosen: 사용자가 세부 필드에는 관여하지 않기로 했다. 필드표는 PLAN.md Phase 1에 둔다.
+- **관계 값을 wikilink로 통일(트래커 포함)** — Chosen: Obsidian은 frontmatter 링크를 링크로 추적한다(`CachedMetadata.frontmatterLinks`, 1.4.0, `node_modules/obsidian/obsidian.d.ts:1458`). 백링크, 그래프, 링크 갱신이 모든 관계에 똑같이 적용되고 Atlas에 트래커 전용 처리가 필요 없다. 트래커 쪽 변경은 [`261221-tracker-ids`](../261221-tracker-ids/)가 맡는다.
 - **트래커 id 값을 Atlas가 직접 해석** — Rejected: Atlas의 연결된 객체 영역이 트래커 키를 따로 처리해야 하고 백링크와 그래프에는 여전히 보이지 않는다.
 - **`@`는 기존 객체 링크, 새 객체 생성은 `/`** — Chosen: 사용자가 정했다. 볼트에서 Obsidian 코어 Slash commands가 켜져 있다(`.obsidian/core-plugins.json`의 `slash-command: true`).
 - **새 객체에 Obsidian 코어 Templates 적용** — Rejected: Templates는 켜져 있지만(폴더 `obsidian/template`) 플러그인이 템플릿을 적용하는 공개 API가 없다(`obsidian.d.ts`에 template 관련 선언이 없다). 내부 API를 쓰면 Obsidian 업데이트에 깨진다. 사용자가 문제가 있으면 하지 않기로 했다.
@@ -52,6 +53,6 @@
 
 ## Open questions
 
-- 객체 페이지 헤더를 붙이는 방식(에디터 DOM 위에 삽입, CodeMirror 확장)과 읽기 모드 지원 — PLAN.md Phase 3 첫 단계에서 프로토타입으로 정한다.
+- 객체 페이지 헤더를 붙이는 방식(에디터 DOM 위에 삽입, CodeMirror 확장)과 읽기 모드 지원 — PLAN.md Phase 2 첫 단계에서 프로토타입으로 정한다.
 - 커스텀 타입 스키마를 둘 곳(`object.json`에 필드 정의를 넣을지) — 커스텀 타입 단계에서 정한다.
 - 색상표 공유 — Atlas가 `mnt_color`를 쓰기 시작할 때 `apps/tracker/src/entityColors.ts`를 `packages/shared`로 옮긴다.

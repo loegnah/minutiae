@@ -9,10 +9,8 @@ import {
   ISSUE_PRIORITIES,
   ISSUE_STATUSES,
   PROJECT_STATUSES,
-  buildEntityFileName,
   formatDateInputValue,
   getLabelColor,
-  nextEntityId,
   normalizeEntityRef,
   normalizeIssuePriority,
   normalizeIssueStatus,
@@ -21,7 +19,6 @@ import {
   parseDateInputValue,
   parseEntityFromFrontmatter,
   readEntityType,
-  sanitizeFileName,
 } from "../src/model";
 import { trackerFrontmatter } from "./memoryVault";
 
@@ -107,8 +104,6 @@ describe("FRONTMATTER_KEYS", () => {
   it("names every field mnt_<field>, the type mnt_object, and takes the shared keys from shared", () => {
     expect(Object.values(FRONTMATTER_KEYS)).toEqual([
       "mnt_object",
-      "mnt_id",
-      "mnt_title",
       "mnt_description",
       "mnt_status",
       "mnt_priority",
@@ -142,8 +137,6 @@ describe("parseEntityFromFrontmatter", () => {
       },
       trackerFrontmatter({
         type: "initiative",
-        id: "INI-1",
-        title: "Platform Q1",
         status: "active",
         color: "TEAL",
       }),
@@ -151,7 +144,7 @@ describe("parseEntityFromFrontmatter", () => {
     expect(initiative).toMatchObject({
       type: "initiative",
       id: "INI-1",
-      title: "Platform Q1",
+      title: "Platform",
       status: "active",
       color: "teal",
     });
@@ -160,7 +153,6 @@ describe("parseEntityFromFrontmatter", () => {
       { path: "minutiae/object/project/PRJ-2 Kanban.md", basename: "PRJ-2 Kanban", mtime: 20 },
       trackerFrontmatter({
         type: "project",
-        id: "PRJ-2",
         initiative: "[[INI-1]]",
         status: "paused",
       }),
@@ -195,6 +187,20 @@ describe("parseEntityFromFrontmatter", () => {
       projectRef: "PRJ-2",
       order: 2500,
     });
+  });
+
+  it("takes the id and title only from the file name, ignoring legacy mnt_id and mnt_title", () => {
+    const issue = parseEntityFromFrontmatter(
+      { path: "minutiae/object/issue/ISS-7 Real title.md", basename: "ISS-7 Real title", mtime: 1 },
+      { mnt_object: "issue", mnt_id: "ISS-99", mnt_title: "Stale title" },
+    );
+    expect(issue).toMatchObject({ id: "ISS-7", title: "Real title" });
+
+    const unnumbered = parseEntityFromFrontmatter(
+      { path: "minutiae/object/area/Health.md", basename: "Health", mtime: 1 },
+      { mnt_object: "area" },
+    );
+    expect(unnumbered).toMatchObject({ id: "Health", title: "Health" });
   });
 
   it("reads description, color, created and related from their mnt_ keys", () => {
@@ -298,19 +304,7 @@ describe("recognition by folder and mnt_object", () => {
   });
 });
 
-describe("ID, filename, and label color helpers", () => {
-  it("generates the next sequential ID for a prefix", () => {
-    expect(nextEntityId("iss", ["ISS-1", "ISS-9", "ISS-2", "PRJ-99"])).toBe("ISS-10");
-    expect(nextEntityId("prj", [])).toBe("PRJ-1");
-  });
-
-  it("sanitizes unsafe filename characters", () => {
-    expect(sanitizeFileName('Fix: /bad* "name"?...')).toBe("Fix bad name");
-    expect(buildEntityFileName("ISS-4", "Add Kanban: Drag/Drop")).toBe(
-      "ISS-4 Add Kanban Drag Drop.md",
-    );
-  });
-
+describe("label color helpers", () => {
   it("uses custom label color when present and deterministic palette color otherwise", () => {
     expect(getLabelColor("Bug", { bug: "#ff0000" })).toBe("#ff0000");
     expect(getLabelColor("Frontend")).toBe(getLabelColor("frontend"));

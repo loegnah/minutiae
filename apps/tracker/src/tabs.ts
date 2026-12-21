@@ -1,4 +1,6 @@
-import { type BoardView, type TrackerSnapshot, nextEntityId } from "./model";
+import { nextObjectId } from "@minutiae/shared/objectIds";
+
+import type { BoardView, TrackerSnapshot } from "./model";
 import type { TrackerScope } from "./query";
 
 export interface TrackerTab {
@@ -56,7 +58,7 @@ function replaceTab(state: TrackerTabsState, tab: TrackerTab): TrackerTabsState 
 }
 
 export function createTabsState(scope: TrackerScope = { kind: "all" }): TrackerTabsState {
-  const id = nextEntityId(TAB_ID_PREFIX, []);
+  const id = nextObjectId(TAB_ID_PREFIX, []);
   return { tabs: [{ id, scope }], activeTabId: id };
 }
 
@@ -76,7 +78,7 @@ export function openTab(state: TrackerTabsState, scope: TrackerScope): TrackerTa
   if (existing) return activateTab(state, existing.id);
 
   const tab = createTab(
-    nextEntityId(
+    nextObjectId(
       TAB_ID_PREFIX,
       state.tabs.map((item) => item.id),
     ),

@@ -1,5 +1,6 @@
 import { SHARED_FRONTMATTER_KEYS } from "@minutiae/shared/frontmatterKeys";
 import { isInObjectTypeFolder } from "@minutiae/shared/objectFolders";
+import { SHARED_OBJECT_ID_PREFIXES, parseObjectFileName } from "@minutiae/shared/objectIds";
 
 import { normalizeEntityColor } from "./entityColors";
 import { normalizeNoteLinks } from "./noteLinks";
@@ -7,14 +8,18 @@ import { normalizeNoteLinks } from "./noteLinks";
 export const ENTITY_TYPES = ["area", "initiative", "project", "issue"] as const;
 export type EntityType = (typeof ENTITY_TYPES)[number];
 
+/** Written to a type folder's object.json when it has no `idPrefix` yet; Atlas does not create areas. */
+export const DEFAULT_ENTITY_ID_PREFIXES: Record<EntityType, string> = {
+  area: "AREA",
+  ...SHARED_OBJECT_ID_PREFIXES,
+};
+
 /** The name the tracker adds to `usedBy` in each type folder's object.json. */
 export const TRACKER_OBJECT_USER = "tracker";
 
 /** Every key the tracker reads or writes; the shared ones come from @minutiae/shared. */
 export const FRONTMATTER_KEYS = {
   object: SHARED_FRONTMATTER_KEYS.object,
-  id: "mnt_id",
-  title: "mnt_title",
   description: SHARED_FRONTMATTER_KEYS.description,
   status: "mnt_status",
   priority: "mnt_priority",
@@ -386,23 +391,10 @@ export function normalizeOrder(value: unknown): number | null {
   return null;
 }
 
-const LEADING_ID_PATTERN = /^([A-Za-z][A-Za-z0-9]*-\d+)(?:[\s_-]+(.*))?$/;
-
-function inferIdAndTitle(
-  basename: string,
-  rawId: unknown,
-  rawTitle: unknown,
-): { id: string; title: string } {
-  const explicitId = readNonEmptyString(rawId);
-  const explicitTitle = readNonEmptyString(rawTitle);
-  const match = LEADING_ID_PATTERN.exec(basename.trim());
-
-  const id = explicitId ?? (match ? match[1].toUpperCase() : basename.trim());
-  if (explicitTitle) return { id, title: explicitTitle };
-  if (match && match[2] && match[2].trim().length > 0) {
-    return { id, title: match[2].trim() };
-  }
-  return { id, title: basename.trim() };
+/** A file name without a leading id is the id as a whole. */
+export function entityIdAndTitle(basename: string): { id: string; title: string } {
+  const { id, title } = parseObjectFileName(basename);
+  return { id: id ?? basename.trim(), title };
 }
 
 export function parseEntityFromFrontmatter(
@@ -413,11 +405,7 @@ export function parseEntityFromFrontmatter(
   const type = readEntityType(file.path, frontmatter);
   if (!type) return null;
 
-  const { id, title } = inferIdAndTitle(
-    file.basename,
-    frontmatter[FRONTMATTER_KEYS.id],
-    frontmatter[FRONTMATTER_KEYS.title],
-  );
+  const { id, title } = entityIdAndTitle(file.basename);
   const base: TrackerEntityBase = {
     id,
     title,
@@ -471,45 +459,6 @@ export function parseEntityFromFrontmatter(
     startedAt: normalizeTimestamp(frontmatter[FRONTMATTER_KEYS.started]),
     completedAt: normalizeTimestamp(frontmatter[FRONTMATTER_KEYS.completed]),
   };
-}
-
-export function normalizePrefix(prefix: string, fallback: string): string {
-  const cleaned = prefix
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, "");
-  return cleaned.length > 0 ? cleaned : fallback;
-}
-
-export function nextEntityId(prefix: string, existingIds: readonly string[]): string {
-  const normalizedPrefix = normalizePrefix(prefix, "ISS");
-  const pattern = new RegExp(`^${normalizedPrefix}-(\\d+)$`, "i");
-  let maxNumber = 0;
-  for (const id of existingIds) {
-    const match = pattern.exec(id.trim());
-    if (!match) continue;
-    const value = Number.parseInt(match[1], 10);
-    if (Number.isFinite(value) && value > maxNumber) maxNumber = value;
-  }
-  return `${normalizedPrefix}-${maxNumber + 1}`;
-}
-
-export function sanitizeFileName(input: string): string {
-  return input
-    .replace(/[\\/:*?"<>|]/g, " ")
-    .replace(/\s+/g, " ")
-    .replace(/\.+$/g, "")
-    .trim()
-    .slice(0, 80)
-    .trim();
-}
-
-export function buildEntityFileName(id: string, title: string): string {
-  const safeId = sanitizeFileName(id);
-  const safeTitle = sanitizeFileName(title);
-  if (!safeTitle) return `${safeId || "untitled"}.md`;
-  if (!safeId) return `${safeTitle}.md`;
-  return `${safeId} ${safeTitle}.md`;
 }
 
 export function getLabelColor(label: string, customColors?: Record<string, string>): string {

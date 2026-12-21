@@ -1461,11 +1461,15 @@ export class IssueModal extends Modal {
           }
         })();
       };
+      // A saved title change renames the note, so the path is looked up after saving.
+      const currentFilePath = () =>
+        this.store.getSnapshot().issues.find((issue) => issue.id === existing.id)?.filePath ??
+        existing.filePath;
       openNoteBtn.addEventListener("click", () =>
-        openAfterSaving(() => this.store.openEntityNote(existing.filePath, true)),
+        openAfterSaving(() => this.store.openEntityNote(currentFilePath(), true)),
       );
       openRelatedLink = (linktext) =>
-        openAfterSaving(() => this.app.workspace.openLinkText(linktext, existing.filePath, "tab"));
+        openAfterSaving(() => this.app.workspace.openLinkText(linktext, currentFilePath(), "tab"));
 
       const triggerDelete = async () => {
         if (deleting) return;

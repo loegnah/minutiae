@@ -5,8 +5,10 @@ import {
   OBJECT_MANIFEST_FILE_NAME,
   OBJECT_ROOT_FOLDER,
   SECRETS_FOLDER_NAME,
+  addObjectManifestIdPrefix,
   addObjectManifestUser,
   isInObjectTypeFolder,
+  objectIdPrefix,
   objectManifestPath,
   objectTypeFolder,
   parseObjectManifest,
@@ -49,6 +51,19 @@ describe("object.json", () => {
     expect(parseObjectManifest("null")).toBeNull();
     expect(parseObjectManifest('{"usedBy": "tracker"}')).toBeNull();
     expect(parseObjectManifest('{"usedBy": ["tracker", 3]}')).toBeNull();
+    expect(parseObjectManifest('{"usedBy": [], "idPrefix": 3}')).toBeNull();
+  });
+
+  it("sets idPrefix only when there is no usable one and reads it with a fallback", () => {
+    expect(addObjectManifestIdPrefix(null, "iss")).toEqual({ usedBy: [], idPrefix: "ISS" });
+    expect(addObjectManifestIdPrefix({ usedBy: ["tracker"], idPrefix: " " }, "PRJ")).toEqual({
+      usedBy: ["tracker"],
+      idPrefix: "PRJ",
+    });
+    expect(addObjectManifestIdPrefix({ usedBy: ["atlas"], idPrefix: "BUG" }, "ISS")).toBeNull();
+    expect(objectIdPrefix({ usedBy: [], idPrefix: "bug" }, "ISS")).toBe("BUG");
+    expect(objectIdPrefix({ usedBy: [] }, "ISS")).toBe("ISS");
+    expect(objectIdPrefix(null, "AREA")).toBe("AREA");
   });
 
   it("adds a plugin once and keeps the other entries and fields", () => {

@@ -1,4 +1,5 @@
 import { OBJECT_ROOT_FOLDER } from "@minutiae/shared/objectFolders";
+import { nextObjectId } from "@minutiae/shared/objectIds";
 import type { TrackerApi } from "@minutiae/shared/trackerApi";
 import { Plugin, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
 
@@ -12,7 +13,7 @@ import {
   ProjectModal,
   ShortcutHelpModal,
 } from "./modal";
-import { type BoardView, nextEntityId } from "./model";
+import type { BoardView } from "./model";
 import { type TrackerScope, cloneIssueFilters, cloneProjectFilters } from "./query";
 import { DEFAULT_SETTINGS, TrackerSettingTab, type TrackerSettings } from "./settings";
 import { type GlobalCommandId, TRACKER_GLOBAL_COMMANDS } from "./shortcuts";
@@ -49,9 +50,7 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       void this.saveSettings();
     });
 
-    this.store = new TrackerStore(createObsidianVaultAdapter(this.app), {
-      issuePrefix: this.settings.issuePrefix,
-    });
+    this.store = new TrackerStore(createObsidianVaultAdapter(this.app));
     this.api = createTrackerApi(this.store);
 
     this.registerView(TRACKER_VIEW_TYPE, (leaf) => new TrackerView(leaf, this));
@@ -176,7 +175,7 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       return updated;
     }
 
-    const id = nextEntityId(
+    const id = nextObjectId(
       "VIEW",
       this.settings.views.map((view) => view.id),
     );
@@ -265,8 +264,6 @@ export default class MinutiaeTrackerPlugin extends Plugin {
   async loadSettings(): Promise<void> {
     const raw = ((await this.loadData()) ?? {}) as Record<string, unknown>;
     this.settings = {
-      issuePrefix:
-        typeof raw.issuePrefix === "string" ? raw.issuePrefix : DEFAULT_SETTINGS.issuePrefix,
       labelColors:
         raw.labelColors && typeof raw.labelColors === "object"
           ? { ...(raw.labelColors as Record<string, string>) }
@@ -282,7 +279,6 @@ export default class MinutiaeTrackerPlugin extends Plugin {
 
   async applySettings(): Promise<void> {
     await this.saveSettings();
-    this.store.setConfig({ issuePrefix: this.settings.issuePrefix });
     this.refreshOpenViews();
   }
 
