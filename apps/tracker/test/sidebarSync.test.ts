@@ -420,9 +420,8 @@ describe("pickPreferredTrackerLeaf", () => {
 });
 
 describe("revealAndFocusLeaf", () => {
-  it("loads a deferred background tab, switches to it, focuses its window, and activates it", async () => {
+  it("loads a deferred main-area tab and switches to it without triggering revealLeaf tab flash", async () => {
     const workspace = new FakeWorkspace();
-    workspace.revealSwitchesTab = false;
     let windowFocused = 0;
     const container: SidebarSyncContainer = {
       win: {
@@ -464,12 +463,27 @@ describe("revealAndFocusLeaf", () => {
       focusedLeaves.push(leaf);
     });
 
-    expect(workspace.revealed).toEqual([trackerLeaf]);
+    expect(workspace.revealed).toEqual([]);
     expect(trackerLeaf.deferredLoaded).toBe(1);
     expect(trackerLeaf.isDeferred).toBe(false);
     expect(group.currentTab).toBe(0);
     expect(windowFocused).toBe(1);
     expect(workspace.activeLeafCalls).toEqual([{ leaf: trackerLeaf, focus: true }]);
     expect(focusedLeaves).toEqual([trackerLeaf]);
+  });
+
+  it("reveals a sidebar-docked tracker leaf before focusing it", async () => {
+    const workspace = new FakeWorkspace();
+    const sidebarTracker = new FakeLeaf({
+      viewType: TRACKER_VIEW,
+      root: workspace.rightSplit,
+      doc: workspace.doc,
+    });
+    workspace.addLeaf(sidebarTracker);
+
+    await revealAndFocusLeaf(workspace, sidebarTracker);
+
+    expect(workspace.revealed).toEqual([sidebarTracker]);
+    expect(workspace.activeLeafCalls).toEqual([{ leaf: sidebarTracker, focus: true }]);
   });
 });

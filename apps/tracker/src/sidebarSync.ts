@@ -196,9 +196,16 @@ export async function revealAndFocusLeaf<TLeaf extends SidebarSyncLeaf>(
   leaf: TLeaf,
   onFocused?: (leaf: TLeaf) => void,
 ): Promise<void> {
-  await workspace.revealLeaf(leaf);
-  if (leaf.isDeferred && typeof leaf.loadIfDeferred === "function") {
-    await leaf.loadIfDeferred();
+  const needsSidebarReveal = !isMainAreaLeaf(workspace, leaf);
+  if (needsSidebarReveal) {
+    await workspace.revealLeaf(leaf);
+  }
+  if (leaf.isDeferred) {
+    if (typeof leaf.loadIfDeferred === "function") {
+      await leaf.loadIfDeferred();
+    } else if (!needsSidebarReveal) {
+      await workspace.revealLeaf(leaf);
+    }
   }
 
   const parent = leaf.parent as TabGroupLike | null;

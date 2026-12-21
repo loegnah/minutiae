@@ -13,11 +13,17 @@ export interface AtlasSidebarViewLike {
   containerEl?: AtlasSidebarContainerEl;
 }
 
+export interface AtlasSidebarContainer {
+  win?: { focus?: () => void } | null;
+}
+
 export interface AtlasSidebarLeaf {
   view: AtlasSidebarViewLike;
   parent: object | null;
   isDeferred?: boolean;
+  loadIfDeferred?: () => Promise<void>;
   getRoot(): unknown;
+  getContainer?: () => AtlasSidebarContainer | null | undefined;
   setViewState(viewState: { type: string; active?: boolean }): Promise<void>;
 }
 
@@ -43,6 +49,8 @@ export type AtlasSidebarAction<TLeaf extends AtlasSidebarLeaf = AtlasSidebarLeaf
 interface TabGroupLike {
   children?: unknown[];
   currentTab?: number;
+  selectTab?: (leaf: unknown) => void;
+  selectTabIndex?: (index: number) => void;
 }
 
 function isElementInside(
@@ -175,4 +183,45 @@ export async function revealSidebarLeaf<TLeaf extends AtlasSidebarLeaf>(
     doc?.activeElement ?? null,
   );
   workspace.setActiveLeaf(mainLeaf, { focus: hadFocusInMain || sidebarStoleFocus });
+}
+
+export async function activateAtlasLeaf<
+  TLeaf extends Pick<
+    AtlasSidebarLeaf,
+    "parent" | "isDeferred" | "loadIfDeferred" | "getRoot" | "getContainer"
+  >,
+>(
+  workspace: Pick<AtlasSidebarWorkspace<AtlasSidebarLeaf>, "leftSplit" | "rightSplit"> & {
+    revealLeaf(leaf: TLeaf): Promise<void>;
+    setActiveLeaf(leaf: TLeaf, params?: { focus?: boolean }): void;
+  },
+  leaf: TLeaf,
+): Promise<void> {
+  const root = leaf.getRoot();
+  const inSidebar = root === workspace.leftSplit || root === workspace.rightSplit;
+  if (inSidebar) {
+    await workspace.revealLeaf(leaf);
+  }
+  if (leaf.isDeferred) {
+    if (typeof leaf.loadIfDeferred === "function") {
+      await leaf.loadIfDeferred();
+    } else if (!inSidebar) {
+      await workspace.revealLeaf(leaf);
+    }
+  }
+
+  const parent = leaf.parent as TabGroupLike | null;
+  if (parent && Array.isArray(parent.children)) {
+    const index = parent.children.indexOf(leaf);
+    if (index !== -1 && parent.currentTab !== index) {
+      if (typeof parent.selectTab === "function") {
+        parent.selectTab(leaf);
+      } else if (typeof parent.selectTabIndex === "function") {
+        parent.selectTabIndex(index);
+      }
+    }
+  }
+
+  leaf.getContainer?.()?.win?.focus?.();
+  workspace.setActiveLeaf(leaf, { focus: true });
 }

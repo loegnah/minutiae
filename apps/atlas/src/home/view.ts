@@ -7,6 +7,7 @@ import type { ObjectGraph } from "../objectGraph";
 import type { ObjectIndex } from "../objectIndex";
 import type { PageActions } from "../page/context";
 import type { NoteLines } from "../page/noteLines";
+import { activateAtlasLeaf } from "../sidebarSync";
 import { AtlasScreens } from "./atlasScreens";
 import { type AtlasScreen, HOME_SCREEN, isAtlasScreen } from "./types";
 
@@ -74,6 +75,7 @@ export class AtlasHomeView extends ItemView {
   async onOpen(): Promise<void> {
     const { contentEl } = this;
     contentEl.empty();
+    contentEl.tabIndex = -1;
     contentEl.addClasses(["minutiae-atlas-page", "minutiae-atlas-home-view"]);
     const { objects, graph, noteLines, actions } = this.deps;
     const { vault, workspace } = this.app;
@@ -105,6 +107,10 @@ export class AtlasHomeView extends ItemView {
     this.screens = null;
   }
 
+  focusView(): void {
+    this.contentEl.focus({ preventScroll: true });
+  }
+
   private scheduleRedraw(): void {
     if (this.redrawTimer !== null) return;
     this.redrawTimer = window.setTimeout(() => {
@@ -124,7 +130,7 @@ export async function openAtlas(
   app: App,
   screen?: AtlasScreen,
   options?: OpenAtlasOptions,
-): Promise<void> {
+): Promise<WorkspaceLeaf> {
   const { workspace } = app;
   const target = resolveAtlasTargetLeaf({
     newTab: options?.newTab ?? false,
@@ -143,5 +149,9 @@ export async function openAtlas(
       state: screen ? { screen } : {},
     });
   }
-  await workspace.revealLeaf(leaf);
+  await activateAtlasLeaf(workspace, leaf);
+  if (leaf.view instanceof AtlasHomeView) {
+    leaf.view.focusView();
+  }
+  return leaf;
 }

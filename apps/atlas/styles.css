@@ -164,6 +164,12 @@
   transition: none !important;
 }
 
+.minutiae-atlas-home-view:focus,
+.minutiae-atlas-home-view:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
 .minutiae-atlas-page [tabindex]:focus-visible,
 .minutiae-atlas-page .atlas-btn:focus-visible {
   outline: none;

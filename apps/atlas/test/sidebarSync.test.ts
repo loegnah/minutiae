@@ -2,11 +2,13 @@ import { describe, expect, it } from "bun:test";
 
 import {
   ATLAS_SIDEBAR_VIEW_TYPE,
+  type AtlasSidebarContainer,
   type AtlasSidebarLeaf,
   type AtlasSidebarSplit,
   type AtlasSidebarWorkspace,
   CORE_EXPLORER_VIEW_TYPE,
   MINUTIAE_EXPLORER_VIEW_TYPE,
+  activateAtlasLeaf,
   isLeafShownInLeftSidebar,
   resolveAtlasSidebarAction,
   revealSidebarLeaf,
@@ -19,6 +21,7 @@ interface FakeDoc {
 interface FakeTabGroup {
   children: FakeLeaf[];
   currentTab: number;
+  selectTab?: (leaf: unknown) => void;
 }
 
 class FakeLeaf implements AtlasSidebarLeaf {
@@ -26,7 +29,9 @@ class FakeLeaf implements AtlasSidebarLeaf {
   parent: FakeTabGroup | null;
   isDeferred: boolean;
   shown: boolean;
+  deferredLoaded = 0;
   readonly root: unknown;
+  readonly container?: AtlasSidebarContainer;
   readonly doc: FakeDoc;
   readonly elementToken = {} as Element;
 
@@ -34,6 +39,7 @@ class FakeLeaf implements AtlasSidebarLeaf {
     viewType: string;
     root: unknown;
     parent?: FakeTabGroup | null;
+    container?: AtlasSidebarContainer;
     isDeferred?: boolean;
     shown?: boolean;
     doc?: FakeDoc;
@@ -41,6 +47,7 @@ class FakeLeaf implements AtlasSidebarLeaf {
     this.viewType = options.viewType;
     this.root = options.root;
     this.parent = options.parent ?? null;
+    this.container = options.container;
     this.isDeferred = options.isDeferred ?? false;
     this.shown = options.shown ?? true;
     this.doc = options.doc ?? { activeElement: null };
@@ -59,6 +66,15 @@ class FakeLeaf implements AtlasSidebarLeaf {
 
   getRoot(): unknown {
     return this.root;
+  }
+
+  getContainer(): AtlasSidebarContainer | undefined {
+    return this.container;
+  }
+
+  async loadIfDeferred(): Promise<void> {
+    this.deferredLoaded += 1;
+    this.isDeferred = false;
   }
 
   async setViewState(viewState: { type: string; active?: boolean }): Promise<void> {
@@ -405,5 +421,67 @@ describe("revealSidebarLeaf", () => {
 
     await revealSidebarLeaf(ws.workspace, atlasSidebar, staleMainLeaf, () => false);
     expect(ws.calls).toEqual([`reveal:${ATLAS_SIDEBAR_VIEW_TYPE}`]);
+  });
+});
+
+describe("activateAtlasLeaf", () => {
+  it("loads a deferred main-area leaf, switches its tab, focuses its window, and activates it without revealLeaf flash", async () => {
+    const ws = makeWorkspace();
+    let windowFocused = 0;
+    const container: AtlasSidebarContainer = {
+      win: {
+        focus: () => {
+          windowFocused += 1;
+        },
+      },
+    };
+    const group: FakeTabGroup = {
+      children: [],
+      currentTab: 1,
+      selectTab: (target) => {
+        const idx = group.children.indexOf(target as FakeLeaf);
+        if (idx !== -1) group.currentTab = idx;
+      },
+    };
+    const atlasLeaf = new FakeLeaf({
+      viewType: "minutiae-atlas-home",
+      root: ws.rootSplit,
+      parent: group,
+      container,
+      isDeferred: true,
+      doc: ws.doc,
+    });
+    const noteLeaf = new FakeLeaf({
+      viewType: "markdown",
+      root: ws.rootSplit,
+      parent: group,
+      container,
+      doc: ws.doc,
+    });
+    group.children.push(atlasLeaf, noteLeaf);
+
+    await activateAtlasLeaf(ws.workspace, atlasLeaf);
+
+    expect(atlasLeaf.deferredLoaded).toBe(1);
+    expect(atlasLeaf.isDeferred).toBe(false);
+    expect(group.currentTab).toBe(0);
+    expect(windowFocused).toBe(1);
+    expect(ws.calls).toEqual(["active:minutiae-atlas-home:focus=true"]);
+  });
+
+  it("reveals a sidebar-docked atlas leaf before activating it", async () => {
+    const ws = makeWorkspace();
+    const sidebarAtlas = new FakeLeaf({
+      viewType: "minutiae-atlas-home",
+      root: ws.leftSplit,
+      doc: ws.doc,
+    });
+
+    await activateAtlasLeaf(ws.workspace, sidebarAtlas);
+
+    expect(ws.calls).toEqual([
+      "reveal:minutiae-atlas-home",
+      "active:minutiae-atlas-home:focus=true",
+    ]);
   });
 });

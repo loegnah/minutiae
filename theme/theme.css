@@ -531,3 +531,39 @@ body:not(.native-scrollbars)
   color: color-mix(in srgb, var(--text-accent) 80%, var(--text-muted));
   background-color: color-mix(in srgb, var(--text-accent) 12%, transparent);
 }
+
+/* Tab header focus: avoid clipped outer ring over curved tab corners */
+.workspace-tab-header:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.workspace-tab-header.is-active:focus-visible {
+  box-shadow: 0 0 0 var(--tab-outline-width) var(--tab-outline-color);
+}
+
+.workspace-tab-header:focus-visible .workspace-tab-header-inner {
+  outline: none;
+  box-shadow: none;
+  background-color: color-mix(in srgb, var(--text-accent) 12%, transparent);
+}
+
+/* Tab header reveal flash: replace broken yellow highlight on curved tabs */
+.workspace-tab-header.is-flashing {
+  background-color: transparent !important;
+  animation: none !important;
+}
+
+.workspace-split.mod-root .workspace-tab-header.is-active.is-flashing {
+  background-color: var(--tab-background-active) !important;
+}
+
+.workspace-tab-header.is-flashing .workspace-tab-header-inner,
+.workspace-tab-header-inner.is-flashing {
+  background-color: color-mix(in srgb, var(--text-accent) 14%, transparent) !important;
+  border-radius: var(--radius-s);
+}
+
+.workspace-tab-header .workspace-tab-header-inner {
+  transition: background-color 0.35s ease;
+}

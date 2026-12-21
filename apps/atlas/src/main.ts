@@ -3,7 +3,14 @@ import { MarkdownView, Plugin, TFile, type WorkspaceLeaf } from "obsidian";
 
 import { type AtlasLeafSnapshot, resolveAtlasScreen } from "./atlasNavigation";
 import { registerObjectCommands } from "./commands";
-import { ATLAS_VIEW_TYPE, AtlasHomeView, OPEN_ATLAS_COMMAND, openAtlas } from "./home/view";
+import { type AtlasScreen, HOME_SCREEN, isAtlasScreen } from "./home/types";
+import {
+  ATLAS_VIEW_TYPE,
+  AtlasHomeView,
+  OPEN_ATLAS_COMMAND,
+  type OpenAtlasOptions,
+  openAtlas,
+} from "./home/view";
 import { ObjectLinkSuggest } from "./linkSuggest";
 import { ObjectGraph } from "./objectGraph";
 import { ObjectIndex } from "./objectIndex";
@@ -34,6 +41,10 @@ const OPEN_ATLAS_SIDEBAR_COMMAND = "open-atlas-sidebar";
 function snapshotLeaf(leaf: WorkspaceLeaf | null): AtlasLeafSnapshot | null {
   if (!leaf) return null;
   if (leaf.view instanceof AtlasHomeView) return { kind: "atlas", screen: leaf.view.current() };
+  if (leaf.view.getViewType() === ATLAS_VIEW_TYPE) {
+    const state = leaf.getViewState().state as { screen?: unknown } | undefined;
+    return { kind: "atlas", screen: isAtlasScreen(state?.screen) ? state.screen : HOME_SCREEN };
+  }
   if (leaf.view instanceof MarkdownView) {
     return { kind: "markdown", filePath: leaf.view.file?.path ?? null };
   }
@@ -63,7 +74,7 @@ export default class MinutiaeAtlasPlugin extends Plugin {
     });
     const noteLines = new NoteLines(createNoteSource(this.app));
     const actions = createPageActions(this.app, this.objects, (type) => {
-      void openAtlas(this.app, type, {
+      void this.openAtlasView(type, {
         reuseObjectLeaf: (leaf) => isAtlasObjectLeaf(leaf, this.objects),
       });
     });
@@ -118,18 +129,18 @@ export default class MinutiaeAtlasPlugin extends Plugin {
           currentScreen: () =>
             resolveAtlasScreen(snapshotLeaf(workspace.getMostRecentLeaf()), this.objects),
           openScreen: (screen, options) => {
-            void openAtlas(this.app, screen, {
+            void this.openAtlasView(screen, {
               newTab: options.newTab,
               reuseObjectLeaf: (target) => isAtlasObjectLeaf(target, this.objects),
             });
           },
         }),
     );
-    this.addRibbonIcon("map", "Open Atlas", () => void openAtlas(this.app));
+    this.addRibbonIcon("map", "Open Atlas", () => void this.openAtlasView());
     this.addCommand({
       id: OPEN_ATLAS_COMMAND,
       name: "Open Atlas",
-      callback: () => void openAtlas(this.app),
+      callback: () => void this.openAtlasView(),
     });
     this.addCommand({
       id: OPEN_ATLAS_SIDEBAR_COMMAND,
@@ -228,6 +239,17 @@ export default class MinutiaeAtlasPlugin extends Plugin {
     if (!created) return null;
     await created.setViewState({ type: ATLAS_SIDEBAR_VIEW_TYPE, active: true });
     return created;
+  }
+
+  private async openAtlasView(screen?: AtlasScreen, options?: OpenAtlasOptions): Promise<void> {
+    const leaf = await openAtlas(this.app, screen, options);
+    this.refreshSidebars();
+    if (this.app.workspace.layoutReady) {
+      await this.syncSidebarForLeaf(leaf);
+    }
+    if (leaf.view instanceof AtlasHomeView) {
+      leaf.view.focusView();
+    }
   }
 
   private openAtlasSidebar(): Promise<void> {
