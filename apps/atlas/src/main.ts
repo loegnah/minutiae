@@ -57,9 +57,10 @@ export default class MinutiaeAtlasPlugin extends Plugin {
     this.registerEvent(
       vault.on("rename", (file, oldPath) => {
         if (!(file instanceof TFile) || file.extension !== "md") return;
-        this.objects.rename(oldPath, toIndexedFile(this.app, file));
-        if (this.objects.get(file.path)) this.graph.rename(oldPath, toGraphFile(this.app, file));
-        else this.graph.remove(oldPath);
+        this.objects.rename(oldPath, toIndexedFile(this.app, file, oldPath));
+        if (this.objects.get(file.path)) {
+          this.graph.rename(oldPath, toGraphFile(this.app, file, oldPath));
+        } else this.graph.remove(oldPath);
         bodies.rename(oldPath, file.path);
         noteLines.forget(oldPath);
       }),

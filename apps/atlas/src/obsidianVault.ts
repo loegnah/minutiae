@@ -1,5 +1,5 @@
 import { normalizePath } from "obsidian";
-import type { App, TFile } from "obsidian";
+import type { App, CachedMetadata, TFile } from "obsidian";
 
 import type { ObjectVault } from "./create";
 import type { GraphFile, LinkResolver } from "./objectGraph";
@@ -7,13 +7,18 @@ import type { IndexedFile } from "./objectIndex";
 import type { ManifestStore } from "./objectManifest";
 import type { NoteSource } from "./page/noteLines";
 
-export function toIndexedFile(app: App, file: TFile): IndexedFile {
+/** `oldPath`: during a rename the cache can still sit under the old path, so it is read from there. */
+function cacheOf(app: App, file: TFile, oldPath?: string): CachedMetadata | null {
+  const { metadataCache } = app;
+  return metadataCache.getFileCache(file) ?? (oldPath ? metadataCache.getCache(oldPath) : null);
+}
+
+export function toIndexedFile(app: App, file: TFile, oldPath?: string): IndexedFile {
   return {
     path: file.path,
     basename: file.basename,
     frontmatter:
-      (app.metadataCache.getFileCache(file)?.frontmatter as Record<string, unknown> | undefined) ??
-      null,
+      (cacheOf(app, file, oldPath)?.frontmatter as Record<string, unknown> | undefined) ?? null,
   };
 }
 
@@ -21,10 +26,10 @@ export function listIndexedFiles(app: App): IndexedFile[] {
   return app.vault.getMarkdownFiles().map((file) => toIndexedFile(app, file));
 }
 
-export function toGraphFile(app: App, file: TFile): GraphFile {
-  const cache = app.metadataCache.getFileCache(file);
+export function toGraphFile(app: App, file: TFile, oldPath?: string): GraphFile {
+  const cache = cacheOf(app, file, oldPath);
   return {
-    ...toIndexedFile(app, file),
+    ...toIndexedFile(app, file, oldPath),
     frontmatterLinks: (cache?.frontmatterLinks ?? []).map(({ key, link }) => ({ key, link })),
     links: (cache?.links ?? []).map(({ link }) => ({ link })),
     listItems: (cache?.listItems ?? []).map((item) => ({
