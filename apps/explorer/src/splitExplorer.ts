@@ -1,11 +1,8 @@
 import type { TFile, View } from "obsidian";
 
-import { AtlasPane } from "./atlasPane";
-
 const SPLIT_CONTAINER_CLASS = "minutiae-split-files";
 const RECENT_CONTAINER_CLASS = "minutiae-split-recent";
 const SELECTED_FOLDER_CLASS = "minutiae-selected-folder";
-const ATLAS_MODE_CLASS = "is-atlas-mode";
 const DEFAULT_TOP_RATIO = 36;
 const DEFAULT_BOTTOM_RATIO = 26;
 
@@ -127,15 +124,12 @@ export function attachSplitExplorer(
   let topRatio = DEFAULT_TOP_RATIO;
   let bottomRatio = DEFAULT_BOTTOM_RATIO;
   let isRevealPending = false;
-  let isAtlasMode = false;
 
   const splitEl = document.createElement("div");
   splitEl.className = SPLIT_CONTAINER_CLASS;
   const recentEl = document.createElement("div");
   recentEl.className = `${SPLIT_CONTAINER_CLASS} ${RECENT_CONTAINER_CLASS}`;
-  const atlasPane = new AtlasPane(document, () => schedule());
-  view.register(() => atlasPane.destroy());
-  navFiles.after(atlasPane.el, splitEl, recentEl);
+  navFiles.after(splitEl, recentEl);
 
   const applyRatios = () => {
     containerEl.style.setProperty("--minutiae-top-ratio", `${topRatio}%`);
@@ -328,11 +322,6 @@ export function attachSplitExplorer(
     }
 
     syncSelectionClasses();
-    const wasAtlasMode = isAtlasMode;
-    isAtlasMode = atlasPane.sync(app);
-    containerEl.classList.toggle(ATLAS_MODE_CLASS, isAtlasMode);
-    // The tree drew its virtual rows while hidden, so it measures itself again.
-    if (wasAtlasMode && !isAtlasMode) view.onResize();
 
     const allFiles = app.vault.getFiles();
     const activePath = app.workspace.getActiveFile()?.path ?? "";
@@ -346,7 +335,7 @@ export function attachSplitExplorer(
 
   // Scrolling does nothing in a background tab, so the reveal waits until this view is visible.
   const revealWhenShown = () => {
-    if (!isRevealPending || isAtlasMode || !containerEl.isShown()) return;
+    if (!isRevealPending || !containerEl.isShown()) return;
     isRevealPending = false;
     if (selectedFolderPath !== null) void revealFolderInTree(selectedFolderPath);
     splitEl.querySelector(".nav-file-title.is-active")?.scrollIntoView({ block: "nearest" });
@@ -363,7 +352,7 @@ export function attachSplitExplorer(
   };
 
   const followActiveFile = () => {
-    if (!isFollowEnabled() || atlasPane.isAtlasActive(app)) return;
+    if (!isFollowEnabled()) return;
     const activeFile = app.workspace.getActiveFile();
     if (!activeFile) return;
     selectedFolderPath = resolveFollowedFolder(activeFile.path, selectedFolderPath);
@@ -439,7 +428,7 @@ export function attachSplitExplorer(
     const startY = evt.clientY;
     const leafH = containerEl.clientHeight || 1;
     const startTopH = navFiles.getBoundingClientRect().height;
-    const startMidH = (isAtlasMode ? atlasPane.el : splitEl).getBoundingClientRect().height;
+    const startMidH = splitEl.getBoundingClientRect().height;
     const startBotH = recentEl.getBoundingClientRect().height;
     const minH = 64;
 
@@ -456,9 +445,7 @@ export function attachSplitExplorer(
       } else {
         const maxBot = Math.max(minH, startMidH + startBotH - minH);
         const nextBotH = Math.min(maxBot, Math.max(minH, startBotH - dy));
-        // Atlas mode hides the tree, but the height must still fit beside it in the folder mode.
-        const maxBotRatio = 100 - topRatio - (minH / leafH) * 100;
-        bottomRatio = Number(Math.min((nextBotH / leafH) * 100, maxBotRatio).toFixed(2));
+        bottomRatio = Number(((nextBotH / leafH) * 100).toFixed(2));
       }
       applyRatios();
     };
@@ -498,7 +485,6 @@ export function attachSplitExplorer(
     }),
   );
   view.registerEvent(app.workspace.on("layout-change", schedule));
-  view.registerEvent(app.workspace.on("active-leaf-change", schedule));
   view.registerEvent(app.workspace.on("resize", revealWhenShown));
   view.registerEvent(app.vault.on("create", schedule));
   view.registerEvent(app.vault.on("delete", schedule));
