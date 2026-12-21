@@ -1,6 +1,13 @@
+import type { TrackerObjectType } from "./objectTypes";
+
 export const TRACKER_PLUGIN_ID = "minutiae-tracker";
 
-export const TRACKER_ENTITY_TYPES = ["area", "initiative", "project", "issue"] as const;
+export const TRACKER_ENTITY_TYPES = [
+  "area",
+  "initiative",
+  "project",
+  "issue",
+] as const satisfies readonly TrackerObjectType[];
 export type TrackerEntityType = (typeof TRACKER_ENTITY_TYPES)[number];
 
 export interface TrackerEntityRef {

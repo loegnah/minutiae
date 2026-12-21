@@ -2,11 +2,13 @@ import { normalizeEntityColor } from "@minutiae/shared/entityColors";
 import { SHARED_FRONTMATTER_KEYS } from "@minutiae/shared/frontmatterKeys";
 import { isInObjectTypeFolder } from "@minutiae/shared/objectFolders";
 import { SHARED_OBJECT_ID_PREFIXES, parseObjectFileName } from "@minutiae/shared/objectIds";
+import { isTrackerObjectType } from "@minutiae/shared/objectTypes";
+import { TRACKER_ENTITY_TYPES, type TrackerEntityType } from "@minutiae/shared/trackerApi";
 
 import { normalizeNoteLinks } from "./noteLinks";
 
-export const ENTITY_TYPES = ["area", "initiative", "project", "issue"] as const;
-export type EntityType = (typeof ENTITY_TYPES)[number];
+export const ENTITY_TYPES = TRACKER_ENTITY_TYPES;
+export type EntityType = TrackerEntityType;
 
 /** Written to a type folder's object.json when it has no `idPrefix` yet; Atlas does not create areas. */
 export const DEFAULT_ENTITY_ID_PREFIXES: Record<EntityType, string> = {
@@ -239,7 +241,6 @@ export interface FileMetaLike {
   ctime?: number;
 }
 
-const ENTITY_TYPE_SET = new Set<string>(ENTITY_TYPES);
 const ISSUE_STATUS_SET = new Set<string>(ISSUE_STATUSES);
 const ISSUE_PRIORITY_SET = new Set<string>(ISSUE_PRIORITIES);
 const PROJECT_STATUS_SET = new Set<string>(PROJECT_STATUSES);
@@ -266,8 +267,8 @@ function readNonEmptyString(value: unknown): string | null {
 
 export function normalizeEntityType(value: unknown): EntityType | null {
   const raw = readNonEmptyString(value)?.toLowerCase();
-  if (!raw || !ENTITY_TYPE_SET.has(raw)) return null;
-  return raw as EntityType;
+  if (!raw || !isTrackerObjectType(raw)) return null;
+  return raw;
 }
 
 /** A note is type T only when it is under minutiae/object/T/ (any depth) and its `mnt_object` is T. */

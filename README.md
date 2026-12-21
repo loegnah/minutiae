@@ -11,7 +11,7 @@ Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 �
 - **Minutiae Explorer** (`apps/explorer`, id `minutiae-explorer`)
   - **분할 탐색기 탭**: 왼쪽 사이드바의 별도 탭에서 위에는 폴더만, 가운데에는 선택한 폴더(또는 루트)의 파일만, 아래에는 최근 문서를 보여준다. Obsidian 기본 파일 탐색기는 바꾸지 않는다. 탭은 처음 실행할 때 한 번 추가되고, 닫았다면 명령어 `Minutiae Explorer: Open`으로 다시 연다. 코어 플러그인 `파일`(Files)이 켜져 있어야 한다.
   - **현재 파일 따라가기**: 활성 파일이 바뀌면 분할 탐색기 탭에서 그 파일을 보여준다. `설정 → Minutiae Explorer → Follow active file`에서 켜거나 끌 수 있음(기본 켜짐).
-  - **Atlas 모드**: Atlas 탭을 보고 있으면 위쪽 폴더·파일 칸 대신 Atlas 내비게이션(Home과 타입별 목록, 색상·객체 수)을 보여준다. 최근 문서 칸은 그대로 남는다. Minutiae Atlas가 꺼져 있으면 기존 탐색기로 동작한다.
+  - **Atlas 모드**: Atlas 탭과 Atlas가 지원하는 9개 타입 객체 노트를 보고 있으면 위쪽 폴더·파일 칸 대신 Atlas 내비게이션(Home과 타입별 목록, 색상·객체 수)을 보여준다. 트래커 보드, `area` 노트, 일반 노트로 가면 기존 탐색기로 돌아오고, 최근 문서 칸은 그대로 남는다. Minutiae Atlas가 꺼져 있으면 기존 탐색기로 동작한다.
 - **Minutiae Tracker** (`apps/tracker`, id `minutiae-tracker`)
   - **3계층 작업 관리**: `minutiae/object/<type>/`(area, initiative, project, issue)의 노트로 이니셔티브, 프로젝트, 이슈를 관리한다. 노트는 폴더와 `mnt_object`가 둘 다 맞을 때만 읽는다. 파일 이름 `<ID> <제목>.md`가 ID와 제목을 담고 ID 접두사는 각 타입 폴더 `object.json`의 `idPrefix`다. 관계 키(`mnt_area`, `mnt_initiative`, `mnt_project`)는 wikilink로 저장한다. 프로젝트와 이슈는 상위 미지정 상태도 허용한다.
   - **이슈·프로젝트 칸반·리스트 뷰 & Display**: 이슈(`backlog`, `todo`, `paused`, `progressing`, `done`, `canceled`)와 프로젝트(`planned`, `paused`, `progressing`, `ongoing`, `completed`, `canceled`) 모두 칸반(드래그앤드롭 상태 이동·순서 정렬)과 리스트 뷰를 제공한다. `Display` 팝오버와 컬럼 숨김 버튼으로 상태를 완전히 숨기거나 다시 표시할 수 있다. 이슈 칸반은 기본으로 각 컬럼 안의 이슈를 프로젝트 헤더 아래에 트리 형태로 묶어 보여 주며(그룹별 접기 지원), `Display → Group by project` 스위치로 끌 수 있다.

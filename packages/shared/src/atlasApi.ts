@@ -1,6 +1,7 @@
 import type { WorkspaceLeaf } from "obsidian";
 
 export const ATLAS_PLUGIN_ID = "minutiae-atlas";
+export const ATLAS_VIEW_TYPE = "minutiae-atlas-home";
 
 /** One row of the Atlas nav: home or an object type. */
 export interface AtlasNavItem {
@@ -25,9 +26,9 @@ export interface AtlasApi {
   readonly version: 1;
   /** Home first, then the types by group. */
   nav(): AtlasNavGroup[];
-  /** The screen an Atlas tab shows; null for any other leaf. */
+  /** The screen an Atlas tab or Atlas-supported object note shows; null for any other leaf. */
   screenOf(leaf: WorkspaceLeaf): string | null;
-  /** Shows the screen in the Atlas tab the user saw last, or in a new tab. */
+  /** Shows the screen in the Atlas tab the user saw last, reuses an Atlas object note tab when none is open, or opens a new tab. */
   open(screen: string, options?: { newTab?: boolean }): Promise<void>;
   /** Calls back when `nav` or `screenOf` may give another value; returns the unsubscribe. */
   subscribe(listener: () => void): () => void;

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
+import { ATLAS_VIEW_TYPE } from "@minutiae/shared/atlasApi";
+
 import {
   MARKDOWN_VIEW_TYPE,
   OUTLINE_VIEW_TYPE,
@@ -175,6 +177,42 @@ describe("resolveSidebarSyncAction", () => {
       kind: "reveal-outline",
       trackerSidebarLeaf: leaves[1]!,
     });
+  });
+
+  it("switches to Outline when a main-area Atlas tab is active and Tracker Navigation is shown in the right sidebar", () => {
+    const workspace = new FakeWorkspace();
+    const { leaves } = makeRightGroup(workspace, [OUTLINE_VIEW_TYPE, TRACKER_SIDEBAR_VIEW], 1);
+    const atlasLeaf = workspace.addLeaf(
+      new FakeLeaf({ viewType: ATLAS_VIEW_TYPE, root: workspace.rootSplit, doc: workspace.doc }),
+    );
+
+    expect(
+      resolveSidebarSyncAction(workspace, atlasLeaf, TRACKER_VIEW, TRACKER_SIDEBAR_VIEW),
+    ).toEqual({
+      kind: "reveal-outline",
+      trackerSidebarLeaf: leaves[1]!,
+    });
+  });
+
+  it("does nothing for an Atlas tab when the right sidebar is collapsed or showing another tab", () => {
+    const collapsed = new FakeWorkspace();
+    collapsed.rightSplit.collapsed = true;
+    makeRightGroup(collapsed, [OUTLINE_VIEW_TYPE, TRACKER_SIDEBAR_VIEW], 1);
+    const collapsedAtlasLeaf = collapsed.addLeaf(
+      new FakeLeaf({ viewType: ATLAS_VIEW_TYPE, root: collapsed.rootSplit, doc: collapsed.doc }),
+    );
+    expect(
+      resolveSidebarSyncAction(collapsed, collapsedAtlasLeaf, TRACKER_VIEW, TRACKER_SIDEBAR_VIEW),
+    ).toEqual({ kind: "noop" });
+
+    const otherTab = new FakeWorkspace();
+    makeRightGroup(otherTab, ["backlink", OUTLINE_VIEW_TYPE, TRACKER_SIDEBAR_VIEW], 0);
+    const otherTabAtlasLeaf = otherTab.addLeaf(
+      new FakeLeaf({ viewType: ATLAS_VIEW_TYPE, root: otherTab.rootSplit, doc: otherTab.doc }),
+    );
+    expect(
+      resolveSidebarSyncAction(otherTab, otherTabAtlasLeaf, TRACKER_VIEW, TRACKER_SIDEBAR_VIEW),
+    ).toEqual({ kind: "noop" });
   });
 
   it("does nothing when the right sidebar is collapsed", () => {

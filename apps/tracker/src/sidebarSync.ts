@@ -1,5 +1,9 @@
+import { ATLAS_VIEW_TYPE } from "@minutiae/shared/atlasApi";
+
 export const MARKDOWN_VIEW_TYPE = "markdown";
 export const OUTLINE_VIEW_TYPE = "outline";
+
+const OUTLINE_SYNC_VIEW_TYPES: ReadonlySet<string> = new Set([MARKDOWN_VIEW_TYPE, ATLAS_VIEW_TYPE]);
 
 export interface SidebarSyncContainerEl {
   ownerDocument?: { activeElement: Element | null } | null;
@@ -85,7 +89,7 @@ export function resolveSidebarSyncAction<TLeaf extends SidebarSyncLeaf>(
     return { kind: "reveal-tracker-sidebar" };
   }
 
-  if (viewType !== MARKDOWN_VIEW_TYPE) {
+  if (!OUTLINE_SYNC_VIEW_TYPES.has(viewType)) {
     return { kind: "noop" };
   }
 

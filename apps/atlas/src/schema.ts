@@ -1,24 +1,21 @@
 import { FRONTMATTER_KEY_PREFIX, SHARED_FRONTMATTER_KEYS } from "@minutiae/shared/frontmatterKeys";
 import { SHARED_OBJECT_ID_PREFIXES } from "@minutiae/shared/objectIds";
+import {
+  ATLAS_OBJECT_TYPES,
+  ATLAS_TRACKER_SHARED_TYPES,
+  type AtlasObjectType,
+  type MinutiaeObjectType,
+  isAtlasObjectType,
+} from "@minutiae/shared/objectTypes";
 
-export const OBJECT_TYPES = [
-  "decision",
-  "meeting",
-  "note",
-  "issue",
-  "initiative",
-  "project",
-  "person",
-  "organization",
-  "component",
-] as const;
-export type ObjectType = (typeof OBJECT_TYPES)[number];
+export const OBJECT_TYPES = ATLAS_OBJECT_TYPES;
+export type ObjectType = AtlasObjectType;
 
 /** Documents center on the body; hubs center on the objects linked to them. */
 export type ObjectGroup = "doc" | "hub";
 
-/** The tracker's own type; Atlas links to areas but never creates them. */
-export type LinkTarget = ObjectType | "area";
+/** Includes the tracker-only `area` type; Atlas links to areas but never creates them. */
+export type LinkTarget = MinutiaeObjectType;
 
 export type FieldSpec = { key: string; readOnly?: boolean } & (
   | { kind: "text"; multiple?: boolean }
@@ -36,8 +33,6 @@ export interface TypeSchema {
   idPrefix: string;
   /** Fields of this type on top of COMMON_FIELDS. */
   fields: readonly FieldSpec[];
-  /** The tracker reads this type too, so its folder lists both plugins in object.json. */
-  usedByTracker: boolean;
   /** Text a new object of this type starts with. */
   defaultBody: string;
 }
@@ -64,7 +59,6 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
     type: "decision",
     group: "doc",
     idPrefix: "DEC",
-    usedByTracker: false,
     fields: [
       { key: "mnt_status", kind: "choice", choices: DECISION_STATUSES },
       { key: "mnt_date", kind: "date" },
@@ -78,7 +72,6 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
     type: "meeting",
     group: "doc",
     idPrefix: "MTG",
-    usedByTracker: false,
     fields: [
       { key: "mnt_date", kind: "datetime" },
       { key: "mnt_duration", kind: "number" },
@@ -91,7 +84,6 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
     type: "note",
     group: "doc",
     idPrefix: "NOTE",
-    usedByTracker: false,
     fields: [{ key: "mnt_initiative", kind: "link", target: "initiative" }],
     defaultBody: "",
   },
@@ -99,7 +91,6 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
     type: "issue",
     group: "doc",
     idPrefix: SHARED_OBJECT_ID_PREFIXES.issue,
-    usedByTracker: true,
     fields: [
       { key: "mnt_status", kind: "text", readOnly: true },
       { key: "mnt_priority", kind: "text", readOnly: true },
@@ -112,7 +103,6 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
     type: "initiative",
     group: "hub",
     idPrefix: SHARED_OBJECT_ID_PREFIXES.initiative,
-    usedByTracker: true,
     fields: [
       { key: KEYS.color, kind: "text", readOnly: true },
       { key: "mnt_status", kind: "text", readOnly: true },
@@ -124,7 +114,6 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
     type: "project",
     group: "hub",
     idPrefix: SHARED_OBJECT_ID_PREFIXES.project,
-    usedByTracker: true,
     fields: [
       { key: "mnt_status", kind: "text", readOnly: true },
       { key: "mnt_initiative", kind: "link", target: "initiative", readOnly: true },
@@ -136,7 +125,6 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
     type: "person",
     group: "hub",
     idPrefix: "PER",
-    usedByTracker: false,
     fields: [
       { key: "mnt_organization", kind: "link", target: "organization" },
       { key: "mnt_role", kind: "text" },
@@ -148,7 +136,6 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
     type: "organization",
     group: "hub",
     idPrefix: "ORG",
-    usedByTracker: false,
     fields: [],
     defaultBody: "",
   },
@@ -156,7 +143,6 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
     type: "component",
     group: "hub",
     idPrefix: "CMP",
-    usedByTracker: false,
     fields: [
       { key: "mnt_initiative", kind: "link", target: "initiative" },
       { key: "mnt_repo", kind: "text" },
@@ -168,13 +154,9 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
   },
 };
 
-export const TRACKER_SHARED_TYPES: readonly ObjectType[] = OBJECT_TYPES.filter(
-  (type) => TYPE_SCHEMAS[type].usedByTracker,
-);
+export const TRACKER_SHARED_TYPES: readonly ObjectType[] = ATLAS_TRACKER_SHARED_TYPES;
 
-export function isObjectType(value: unknown): value is ObjectType {
-  return typeof value === "string" && (OBJECT_TYPES as readonly string[]).includes(value);
-}
+export const isObjectType = isAtlasObjectType;
 
 /** Common fields first, then the type's own. */
 export function fieldsOfType(type: ObjectType): readonly FieldSpec[] {

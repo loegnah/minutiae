@@ -17,6 +17,13 @@ export class AtlasPane {
     this.el.className = PANE_CLASS;
   }
 
+  /** True when the main leaf the user saw last belongs to Atlas. */
+  isAtlasActive(app: App): boolean {
+    const api = this.connect(app);
+    const leaf = app.workspace.getMostRecentLeaf();
+    return Boolean(api && leaf && api.screenOf(leaf) !== null);
+  }
+
   /** Draws the nav for the main leaf the user saw last; false when that leaf is not Atlas. */
   sync(app: App): boolean {
     const api = this.connect(app);

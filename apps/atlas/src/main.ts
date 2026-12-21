@@ -1,6 +1,6 @@
 import { Plugin, TFile } from "obsidian";
 
-import { createAtlasApi } from "./api";
+import { createAtlasApi, isAtlasObjectLeaf } from "./api";
 import { registerObjectCommands } from "./commands";
 import { ATLAS_VIEW_TYPE, AtlasHomeView, OPEN_ATLAS_COMMAND, openAtlas } from "./home/view";
 import { ObjectLinkSuggest } from "./linkSuggest";
@@ -33,7 +33,9 @@ export default class MinutiaeAtlasPlugin extends Plugin {
     });
     const noteLines = new NoteLines(createNoteSource(this.app));
     const actions = createPageActions(this.app, this.objects, (type) => {
-      void openAtlas(this.app, type);
+      void openAtlas(this.app, type, {
+        reuseObjectLeaf: (leaf) => isAtlasObjectLeaf(leaf, this.objects),
+      });
     });
     const pages = new PageMounter(this.app, this.objects, this.graph, actions, bodies, noteLines);
 

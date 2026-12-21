@@ -346,7 +346,7 @@ export function attachSplitExplorer(
 
   // Scrolling does nothing in a background tab, so the reveal waits until this view is visible.
   const revealWhenShown = () => {
-    if (!isRevealPending || !containerEl.isShown()) return;
+    if (!isRevealPending || isAtlasMode || !containerEl.isShown()) return;
     isRevealPending = false;
     if (selectedFolderPath !== null) void revealFolderInTree(selectedFolderPath);
     splitEl.querySelector(".nav-file-title.is-active")?.scrollIntoView({ block: "nearest" });
@@ -363,7 +363,7 @@ export function attachSplitExplorer(
   };
 
   const followActiveFile = () => {
-    if (!isFollowEnabled()) return;
+    if (!isFollowEnabled() || atlasPane.isAtlasActive(app)) return;
     const activeFile = app.workspace.getActiveFile();
     if (!activeFile) return;
     selectedFolderPath = resolveFollowedFolder(activeFile.path, selectedFolderPath);

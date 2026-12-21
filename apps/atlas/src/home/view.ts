@@ -1,6 +1,8 @@
+import { ATLAS_VIEW_TYPE } from "@minutiae/shared/atlasApi";
 import { ItemView } from "obsidian";
 import type { App, ViewStateResult, WorkspaceLeaf } from "obsidian";
 
+import { resolveAtlasTargetLeaf } from "../atlasNavigation";
 import type { ObjectGraph } from "../objectGraph";
 import type { ObjectIndex } from "../objectIndex";
 import type { PageActions } from "../page/context";
@@ -8,7 +10,7 @@ import type { NoteLines } from "../page/noteLines";
 import { AtlasScreens } from "./atlasScreens";
 import { type AtlasScreen, HOME_SCREEN, isAtlasScreen } from "./types";
 
-export const ATLAS_VIEW_TYPE = "minutiae-atlas-home";
+export { ATLAS_VIEW_TYPE };
 export const OPEN_ATLAS_COMMAND = "open-atlas";
 
 /** Events come in bursts (a vault scan, a rename); one draw handles them all. */
@@ -112,17 +114,29 @@ export class AtlasHomeView extends ItemView {
   }
 }
 
-/** Opens the Atlas tab the user saw last, or a new one; `screen` picks what it shows. */
-export async function openAtlas(app: App, screen?: AtlasScreen, newTab = false): Promise<void> {
+export interface OpenAtlasOptions {
+  newTab?: boolean;
+  reuseObjectLeaf?: (leaf: WorkspaceLeaf) => boolean;
+}
+
+/** Opens the Atlas tab the user saw last, reuses an unpinned object leaf when requested, or opens a new tab. */
+export async function openAtlas(
+  app: App,
+  screen?: AtlasScreen,
+  options?: OpenAtlasOptions,
+): Promise<void> {
   const { workspace } = app;
-  const recent = workspace.getMostRecentLeaf();
-  const existing = newTab
-    ? null
-    : recent?.view.getViewType() === ATLAS_VIEW_TYPE
-      ? recent
-      : workspace.getLeavesOfType(ATLAS_VIEW_TYPE)[0];
-  const leaf = existing ?? workspace.getLeaf("tab");
-  if (!existing || screen) {
+  const target = resolveAtlasTargetLeaf({
+    newTab: options?.newTab ?? false,
+    recent: workspace.getMostRecentLeaf(),
+    existingAtlasLeaf: workspace.getLeavesOfType(ATLAS_VIEW_TYPE)[0] ?? null,
+    isAtlasLeaf: (leaf) => leaf.view.getViewType() === ATLAS_VIEW_TYPE,
+    isReusableObjectLeaf: options?.reuseObjectLeaf,
+    isPinned: (leaf) => Boolean(leaf.getViewState().pinned),
+  });
+  const leaf = target ?? workspace.getLeaf("tab");
+  const isAlreadyAtlas = leaf.view.getViewType() === ATLAS_VIEW_TYPE;
+  if (!isAlreadyAtlas || screen) {
     await leaf.setViewState({
       type: ATLAS_VIEW_TYPE,
       active: true,

@@ -12,6 +12,7 @@
     "./frontmatterKeys": "./src/frontmatterKeys.ts",
     "./objectFolders": "./src/objectFolders.ts",
     "./objectIds": "./src/objectIds.ts",
+    "./objectTypes": "./src/objectTypes.ts",
     "./trackerApi": "./src/trackerApi.ts"
   }
 }
