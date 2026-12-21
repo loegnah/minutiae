@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
+import { FRONTMATTER_KEYS } from "../src/model";
 import { getIssuesInScope, groupIssuesByStatus, groupProjectsByStatus } from "../src/query";
 import {
   TrackerStore,
@@ -8,7 +9,7 @@ import {
   serializeFrontmatterNote,
   whenMetadataCacheSettled,
 } from "../src/store";
-import { MemoryVaultAdapter } from "./memoryVault";
+import { MemoryVaultAdapter, trackerFrontmatter } from "./memoryVault";
 
 describe("path helpers and YAML serialization", () => {
   it("scopes files strictly under rootFolder and allows whole vault when empty", () => {
@@ -19,18 +20,57 @@ describe("path helpers and YAML serialization", () => {
 
   it("quotes unsafe YAML strings and preserves arrays and body", () => {
     const note = serializeFrontmatterNote(
-      {
+      trackerFrontmatter({
         type: "issue",
         id: "ISS-1",
         title: "Fix: drag & drop",
         labels: ["frontend", "urgent:now"],
         order: 1000,
-      },
+      }),
       "## Details\nBody text",
     );
-    expect(note).toContain('title: "Fix: drag & drop"');
+    expect(note).toContain('mnt_tracker_title: "Fix: drag & drop"');
     expect(note).toContain('  - "urgent:now"');
     expect(note).toContain("## Details\nBody text");
+  });
+});
+
+describe("TrackerStore frontmatter keys", () => {
+  it("writes only mnt_tracker_* keys for every entity type", async () => {
+    const vault = new MemoryVaultAdapter();
+    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    store.refresh();
+
+    const area = await store.createArea({ title: "Work", description: "Day job" });
+    const initiative = await store.createInitiative({
+      title: "Q4",
+      areaId: area.id,
+      color: "teal",
+    });
+    const project = await store.createProject({ title: "Core", initiativeId: initiative.id });
+    const issue = await store.createIssue({ title: "Fix", status: "done", projectId: project.id });
+    await store.updateIssue(issue.id, { priority: "high", labels: ["ui"] });
+
+    for (const entity of [area, initiative, project, issue]) {
+      const stored = vault.files.get(entity.filePath)!;
+      expect(Object.keys(stored.frontmatter).every((key) => key.startsWith("mnt_tracker_"))).toBe(
+        true,
+      );
+      expect(stored.content).toContain(`mnt_tracker_type: ${entity.type}`);
+    }
+    expect(Object.keys(vault.files.get(issue.filePath)!.frontmatter).sort()).toEqual([
+      "mnt_tracker_completed",
+      "mnt_tracker_created",
+      "mnt_tracker_id",
+      "mnt_tracker_labels",
+      "mnt_tracker_order",
+      "mnt_tracker_priority",
+      "mnt_tracker_project",
+      "mnt_tracker_started",
+      "mnt_tracker_status",
+      "mnt_tracker_title",
+      "mnt_tracker_type",
+    ]);
   });
 });
 
@@ -44,7 +84,7 @@ describe("TrackerStore new issue status", () => {
     const explicit = await store.createIssue({ title: "Planned", status: "todo" });
 
     expect(plain.status).toBe("backlog");
-    expect(vault.files.get(plain.filePath)!.frontmatter.status).toBe("backlog");
+    expect(vault.files.get(plain.filePath)!.frontmatter[FRONTMATTER_KEYS.status]).toBe("backlog");
     expect(explicit.status).toBe("todo");
   });
 });
@@ -60,25 +100,25 @@ describe("TrackerStore completion time", () => {
     const issueOf = (id: string) => store.getSnapshot().issues.find((i) => i.id === id)!;
 
     const created = await store.createIssue({ title: "Born done", status: "done" });
-    expect(fmOf(created.filePath).completed).toMatch(STORED_TIME);
+    expect(fmOf(created.filePath)[FRONTMATTER_KEYS.completed]).toMatch(STORED_TIME);
 
     const issue = await store.createIssue({ title: "Work", status: "todo" });
-    expect(fmOf(issue.filePath).completed).toBeUndefined();
+    expect(fmOf(issue.filePath)[FRONTMATTER_KEYS.completed]).toBeUndefined();
 
     await store.moveIssue(issue.id, "done");
-    const stored = fmOf(issue.filePath).completed as string;
+    const stored = fmOf(issue.filePath)[FRONTMATTER_KEYS.completed] as string;
     expect(stored).toMatch(STORED_TIME);
     expect(issueOf(issue.id).completedAt).toBe(Date.parse(stored));
 
     await store.updateIssue(issue.id, { priority: "high" });
-    expect(fmOf(issue.filePath).completed).toBe(stored);
+    expect(fmOf(issue.filePath)[FRONTMATTER_KEYS.completed]).toBe(stored);
 
     await store.updateIssue(issue.id, { status: "todo" });
-    expect(fmOf(issue.filePath).completed).toBeUndefined();
+    expect(fmOf(issue.filePath)[FRONTMATTER_KEYS.completed]).toBeUndefined();
     expect(issueOf(issue.id).completedAt).toBeNull();
 
     await store.updateIssue(issue.id, { status: "done" });
-    expect(fmOf(issue.filePath).completed).toMatch(STORED_TIME);
+    expect(fmOf(issue.filePath)[FRONTMATTER_KEYS.completed]).toMatch(STORED_TIME);
     expect(store.refresh().issues.find((i) => i.id === issue.id)!.completedAt).toBe(
       issueOf(issue.id).completedAt,
     );
@@ -92,42 +132,47 @@ describe("TrackerStore completion time", () => {
     const issueOf = (id: string) => store.getSnapshot().issues.find((i) => i.id === id)!;
 
     const issue = await store.createIssue({ title: "Work", status: "todo" });
-    const created = fmOf(issue.filePath).created as string;
+    const created = fmOf(issue.filePath)[FRONTMATTER_KEYS.created] as string;
     expect(created).toMatch(STORED_TIME);
     expect(issueOf(issue.id).createdAt).toBe(Date.parse(created));
-    expect(fmOf(issue.filePath).started).toBeUndefined();
+    expect(fmOf(issue.filePath)[FRONTMATTER_KEYS.started]).toBeUndefined();
 
     await store.updateIssue(issue.id, { status: "backlog" });
-    expect(fmOf(issue.filePath).started).toBeUndefined();
+    expect(fmOf(issue.filePath)[FRONTMATTER_KEYS.started]).toBeUndefined();
 
     await store.moveIssue(issue.id, "progressing");
-    const started = fmOf(issue.filePath).started as string;
+    const started = fmOf(issue.filePath)[FRONTMATTER_KEYS.started] as string;
     expect(started).toMatch(STORED_TIME);
     expect(issueOf(issue.id).startedAt).toBe(Date.parse(started));
 
-    vault.files.get(issue.filePath)!.frontmatter.started = "2026-01-02T03:04:05";
+    vault.files.get(issue.filePath)!.frontmatter[FRONTMATTER_KEYS.started] = "2026-01-02T03:04:05";
     store.refresh();
     await store.moveIssue(issue.id, "todo");
     await store.updateIssue(issue.id, { status: "done" });
-    expect(fmOf(issue.filePath).started).toBe("2026-01-02T03:04:05");
-    expect(fmOf(issue.filePath).created).toBe(created);
+    expect(fmOf(issue.filePath)[FRONTMATTER_KEYS.started]).toBe("2026-01-02T03:04:05");
+    expect(fmOf(issue.filePath)[FRONTMATTER_KEYS.created]).toBe(created);
     expect(store.refresh().issues.find((i) => i.id === issue.id)!.startedAt).toBe(
       Date.parse("2026-01-02T03:04:05"),
     );
 
-    vault.seedFile("Tracker/Issues/ISS-9 Legacy.md", {
-      type: "issue",
-      id: "ISS-9",
-      title: "Legacy",
-      status: "progressing",
-    });
+    vault.seedFile(
+      "Tracker/Issues/ISS-9 Legacy.md",
+      trackerFrontmatter({
+        type: "issue",
+        id: "ISS-9",
+        title: "Legacy",
+        status: "progressing",
+      }),
+    );
     store.refresh();
     await store.updateIssue("ISS-9", { title: "Legacy renamed" });
     await store.moveIssue("ISS-9", "progressing", 0);
-    expect(vault.files.get("Tracker/Issues/ISS-9 Legacy.md")!.frontmatter.started).toBeUndefined();
+    expect(
+      vault.files.get("Tracker/Issues/ISS-9 Legacy.md")!.frontmatter[FRONTMATTER_KEYS.started],
+    ).toBeUndefined();
 
     const bornDone = await store.createIssue({ title: "Born done", status: "done" });
-    expect(fmOf(bornDone.filePath).started).toMatch(STORED_TIME);
+    expect(fmOf(bornDone.filePath)[FRONTMATTER_KEYS.started]).toMatch(STORED_TIME);
   });
 
   it("applies explicit dates over the automatic ones and ignores completion unless done", async () => {
@@ -142,31 +187,34 @@ describe("TrackerStore completion time", () => {
       createdAt: at("2026-03-01T09:00:00"),
       completedAt: at("2026-03-09T09:00:00"),
     });
-    expect(fmOf(issue.filePath).created).toBe("2026-03-01T09:00:00");
-    expect(fmOf(issue.filePath).completed).toBeUndefined();
+    expect(fmOf(issue.filePath)[FRONTMATTER_KEYS.created]).toBe("2026-03-01T09:00:00");
+    expect(fmOf(issue.filePath)[FRONTMATTER_KEYS.completed]).toBeUndefined();
 
     const done = await store.updateIssue(issue.id, {
       status: "done",
       startedAt: at("2026-03-02T09:00:00"),
       completedAt: at("2026-03-05T09:00:00"),
     });
-    expect(fmOf(issue.filePath).started).toBe("2026-03-02T09:00:00");
-    expect(fmOf(issue.filePath).completed).toBe("2026-03-05T09:00:00");
+    expect(fmOf(issue.filePath)[FRONTMATTER_KEYS.started]).toBe("2026-03-02T09:00:00");
+    expect(fmOf(issue.filePath)[FRONTMATTER_KEYS.completed]).toBe("2026-03-05T09:00:00");
     expect(done!.completedAt).toBe(at("2026-03-05T09:00:00"));
 
     await store.updateIssue(issue.id, { startedAt: null });
-    expect(fmOf(issue.filePath).started).toBeUndefined();
-    expect(fmOf(issue.filePath).completed).toBe("2026-03-05T09:00:00");
+    expect(fmOf(issue.filePath)[FRONTMATTER_KEYS.started]).toBeUndefined();
+    expect(fmOf(issue.filePath)[FRONTMATTER_KEYS.completed]).toBe("2026-03-05T09:00:00");
   });
 
   it("moves into done without renumbering other done notes", async () => {
     const vault = new MemoryVaultAdapter();
-    vault.seedFile("Tracker/Issues/ISS-1 Manual.md", {
-      type: "issue",
-      id: "ISS-1",
-      title: "Hand-made done note without order",
-      status: "done",
-    });
+    vault.seedFile(
+      "Tracker/Issues/ISS-1 Manual.md",
+      trackerFrontmatter({
+        type: "issue",
+        id: "ISS-1",
+        title: "Hand-made done note without order",
+        status: "done",
+      }),
+    );
     const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
     store.refresh();
     const manual = vault.files.get("Tracker/Issues/ISS-1 Manual.md")!;
@@ -176,33 +224,39 @@ describe("TrackerStore completion time", () => {
     await store.moveIssue(issue.id, "done", 0);
 
     expect(manual.mtime).toBe(manualMtime);
-    expect(manual.frontmatter.order).toBeUndefined();
-    expect(vault.files.get(issue.filePath)!.frontmatter.status).toBe("done");
+    expect(manual.frontmatter[FRONTMATTER_KEYS.order]).toBeUndefined();
+    expect(vault.files.get(issue.filePath)!.frontmatter[FRONTMATTER_KEYS.status]).toBe("done");
   });
 
   it("keeps a hand-written `completed` value on edits that keep the status", async () => {
     const vault = new MemoryVaultAdapter();
-    vault.seedFile("Tracker/Issues/ISS-1 Legacy.md", {
-      type: "issue",
-      id: "ISS-1",
-      title: "Legacy",
-      status: "done",
-      completed: "2026-01-02",
-    });
+    vault.seedFile(
+      "Tracker/Issues/ISS-1 Legacy.md",
+      trackerFrontmatter({
+        type: "issue",
+        id: "ISS-1",
+        title: "Legacy",
+        status: "done",
+        completed: "2026-01-02",
+      }),
+    );
     const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
     store.refresh();
 
     await store.updateIssue("ISS-1", { title: "Legacy renamed" });
-    expect(vault.files.get("Tracker/Issues/ISS-1 Legacy.md")!.frontmatter.completed).toBe(
-      "2026-01-02",
-    );
+    expect(
+      vault.files.get("Tracker/Issues/ISS-1 Legacy.md")!.frontmatter[FRONTMATTER_KEYS.completed],
+    ).toBe("2026-01-02");
   });
 });
 
 describe("TrackerStore CRUD and Kanban moves", () => {
   it("creates initiative -> project -> issues, preserves body and custom frontmatter on update, and survives file renames", async () => {
     const vault = new MemoryVaultAdapter();
-    vault.seedFile("Notes/Unrelated.md", { type: "issue", id: "EXT-1", title: "Outside root" });
+    vault.seedFile(
+      "Notes/Unrelated.md",
+      trackerFrontmatter({ type: "issue", id: "EXT-1", title: "Outside root" }),
+    );
 
     const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
     store.refresh();
@@ -234,8 +288,8 @@ describe("TrackerStore CRUD and Kanban moves", () => {
     const stored = vault.files.get(iss1.filePath)!;
     expect(stored.frontmatter.customOwner).toBe("loegnah");
     expect(stored.body).toBe("\nOriginal markdown body\n");
-    expect(stored.frontmatter.priority).toBe("urgent");
-    expect(stored.frontmatter.labels).toEqual(["ui", "kanban", "p0"]);
+    expect(stored.frontmatter[FRONTMATTER_KEYS.priority]).toBe("urgent");
+    expect(stored.frontmatter[FRONTMATTER_KEYS.labels]).toEqual(["ui", "kanban", "p0"]);
 
     // Rename the project file externally; ID-based link must stay intact after refresh.
     vault.renameFile(prj.filePath, "Tracker/Projects/Renamed Project File.md");
@@ -298,15 +352,19 @@ describe("TrackerStore CRUD and Kanban moves", () => {
     const kept = await store.createProject({ title: "Kept" });
     const byId = await store.createIssue({ title: "Linked by id", projectId: doomed.id });
     const byTitle = await store.createIssue({ title: "Linked by wikilink" });
-    vault.files.get(byTitle.filePath)!.frontmatter.project = "[[Doomed]]";
+    vault.files.get(byTitle.filePath)!.frontmatter[FRONTMATTER_KEYS.project] = "[[Doomed]]";
     const other = await store.createIssue({ title: "Other project", projectId: kept.id });
     store.refresh();
 
     expect(await store.deleteEntity("project", doomed.id)).toBe(true);
 
-    expect(vault.files.get(byId.filePath)!.frontmatter).not.toHaveProperty("project");
-    expect(vault.files.get(byTitle.filePath)!.frontmatter).not.toHaveProperty("project");
-    expect(vault.files.get(other.filePath)!.frontmatter.project).toBe(kept.id);
+    expect(vault.files.get(byId.filePath)!.frontmatter).not.toHaveProperty(
+      FRONTMATTER_KEYS.project,
+    );
+    expect(vault.files.get(byTitle.filePath)!.frontmatter).not.toHaveProperty(
+      FRONTMATTER_KEYS.project,
+    );
+    expect(vault.files.get(other.filePath)!.frontmatter[FRONTMATTER_KEYS.project]).toBe(kept.id);
     const projectRefs = (snapshot: ReturnType<typeof store.getSnapshot>) =>
       Object.fromEntries(snapshot.issues.map((i) => [i.id, i.projectRef]));
     const expected = { [byId.id]: null, [byTitle.id]: null, [other.id]: kept.id };
@@ -326,7 +384,9 @@ describe("TrackerStore CRUD and Kanban moves", () => {
 
     await expect(store.deleteEntity("project", prj.id)).rejects.toThrow(vanished.filePath);
 
-    expect(vault.files.get(survivor.filePath)!.frontmatter).not.toHaveProperty("project");
+    expect(vault.files.get(survivor.filePath)!.frontmatter).not.toHaveProperty(
+      FRONTMATTER_KEYS.project,
+    );
     expect(store.getSnapshot().projects).toHaveLength(0);
     expect(store.getSnapshot().issues.map((i) => [i.id, i.projectRef])).toEqual([
       [survivor.id, null],
@@ -343,7 +403,9 @@ describe("TrackerStore CRUD and Kanban moves", () => {
 
     expect(await store.deleteEntity("initiative", ini.id)).toBe(true);
 
-    expect(vault.files.get(linked.filePath)!.frontmatter).not.toHaveProperty("initiative");
+    expect(vault.files.get(linked.filePath)!.frontmatter).not.toHaveProperty(
+      FRONTMATTER_KEYS.initiative,
+    );
     expect(store.getSnapshot().projects[0].initiativeRef).toBeNull();
     expect(store.refresh().projects[0].initiativeRef).toBeNull();
   });
@@ -436,26 +498,28 @@ describe("TrackerStore areas", () => {
     const area = await store.createArea({ title: "Work", description: "Day job" });
     expect(area.id).toBe("AREA-1");
     expect(area.filePath).toBe("Tracker/Areas/AREA-1 Work.md");
-    expect(fmOf(area.filePath)).toMatchObject({ type: "area", id: "AREA-1", title: "Work" });
+    expect(fmOf(area.filePath)).toMatchObject(
+      trackerFrontmatter({ type: "area", id: "AREA-1", title: "Work" }),
+    );
 
     const initiative = await store.createInitiative({ title: "Ship v2", areaId: area.id });
-    expect(fmOf(initiative.filePath).area).toBe("AREA-1");
+    expect(fmOf(initiative.filePath)[FRONTMATTER_KEYS.area]).toBe("AREA-1");
     expect(store.refresh().initiatives[0].areaRef).toBe("AREA-1");
 
     await vault.updateFrontmatter(initiative.filePath, (fm) => {
-      fm.area = "[[AREA-1]]";
+      fm[FRONTMATTER_KEYS.area] = "[[AREA-1]]";
     });
     store.refresh();
     await store.updateInitiative(initiative.id, { status: "planned" });
-    expect(fmOf(initiative.filePath).area).toBe("[[AREA-1]]");
+    expect(fmOf(initiative.filePath)[FRONTMATTER_KEYS.area]).toBe("[[AREA-1]]");
 
     await store.updateInitiative(initiative.id, { areaId: null });
-    expect(fmOf(initiative.filePath).area).toBeUndefined();
+    expect(fmOf(initiative.filePath)[FRONTMATTER_KEYS.area]).toBeUndefined();
     await store.updateInitiative(initiative.id, { areaId: area.id });
 
     expect(await store.deleteEntity("area", area.id)).toBe(true);
     expect(vault.files.has(area.filePath)).toBe(false);
-    expect(fmOf(initiative.filePath).area).toBeUndefined();
+    expect(fmOf(initiative.filePath)[FRONTMATTER_KEYS.area]).toBeUndefined();
     expect(store.getSnapshot().initiatives[0].areaRef).toBeNull();
     expect(store.getSnapshot().areas).toEqual([]);
   });
@@ -502,14 +566,14 @@ describe("TrackerStore initiative and project colors", () => {
 
     const initiative = await store.createInitiative({ title: "Core", color: "indigo" });
     expect(initiative.color).toBe("indigo");
-    expect(fmOf(initiative.filePath).color).toBe("indigo");
+    expect(fmOf(initiative.filePath)[FRONTMATTER_KEYS.color]).toBe("indigo");
 
     const inheritedProject = await store.createProject({
       title: "Inherited",
       initiativeId: initiative.id,
     });
     expect(inheritedProject.color).toBeNull();
-    expect(fmOf(inheritedProject.filePath).color).toBeUndefined();
+    expect(fmOf(inheritedProject.filePath)[FRONTMATTER_KEYS.color]).toBeUndefined();
 
     const customProject = await store.createProject({
       title: "Custom",
@@ -517,25 +581,25 @@ describe("TrackerStore initiative and project colors", () => {
       color: "coral",
     });
     expect(customProject.color).toBe("coral");
-    expect(fmOf(customProject.filePath).color).toBe("coral");
+    expect(fmOf(customProject.filePath)[FRONTMATTER_KEYS.color]).toBe("coral");
 
     await store.updateInitiative(initiative.id, { title: "Core v2" });
     expect(store.getSnapshot().initiatives[0].color).toBe("indigo");
-    expect(fmOf(initiative.filePath).color).toBe("indigo");
+    expect(fmOf(initiative.filePath)[FRONTMATTER_KEYS.color]).toBe("indigo");
 
     await store.updateProject(customProject.id, { status: "progressing" });
     expect(store.getSnapshot().projects.find((p) => p.id === customProject.id)?.color).toBe(
       "coral",
     );
-    expect(fmOf(customProject.filePath).color).toBe("coral");
+    expect(fmOf(customProject.filePath)[FRONTMATTER_KEYS.color]).toBe("coral");
 
     await store.updateProject(customProject.id, { color: null });
     expect(store.getSnapshot().projects.find((p) => p.id === customProject.id)?.color).toBeNull();
-    expect(fmOf(customProject.filePath).color).toBeUndefined();
+    expect(fmOf(customProject.filePath)[FRONTMATTER_KEYS.color]).toBeUndefined();
 
     await store.updateInitiative(initiative.id, { color: null });
     expect(store.getSnapshot().initiatives[0].color).toBeNull();
-    expect(fmOf(initiative.filePath).color).toBeUndefined();
+    expect(fmOf(initiative.filePath)[FRONTMATTER_KEYS.color]).toBeUndefined();
     expect(store.refresh().initiatives[0].color).toBeNull();
   });
 });

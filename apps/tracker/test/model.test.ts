@@ -2,6 +2,8 @@ import { describe, expect, it } from "bun:test";
 
 import {
   ENTITY_COLOR_PRESETS,
+  FRONTMATTER_KEY_PREFIX,
+  FRONTMATTER_KEYS,
   ISSUE_PRIORITIES,
   ISSUE_STATUSES,
   PROJECT_STATUSES,
@@ -21,6 +23,7 @@ import {
   resolveEntityColorHex,
   sanitizeFileName,
 } from "../src/model";
+import { trackerFrontmatter } from "./memoryVault";
 
 describe("date input helpers", () => {
   it("round-trips a local day and keeps the time of day of the previous value", () => {
@@ -100,11 +103,42 @@ describe("normalization helpers", () => {
   });
 });
 
+describe("FRONTMATTER_KEYS", () => {
+  it("stores every tracker field under mnt_tracker_<field>", () => {
+    expect(Object.values(FRONTMATTER_KEYS)).toEqual([
+      "mnt_tracker_type",
+      "mnt_tracker_id",
+      "mnt_tracker_title",
+      "mnt_tracker_description",
+      "mnt_tracker_status",
+      "mnt_tracker_priority",
+      "mnt_tracker_labels",
+      "mnt_tracker_area",
+      "mnt_tracker_initiative",
+      "mnt_tracker_project",
+      "mnt_tracker_color",
+      "mnt_tracker_order",
+      "mnt_tracker_created",
+      "mnt_tracker_started",
+      "mnt_tracker_completed",
+    ]);
+    for (const [field, key] of Object.entries<string>(FRONTMATTER_KEYS)) {
+      expect(key).toBe(`${FRONTMATTER_KEY_PREFIX}${field}`);
+    }
+  });
+});
+
 describe("parseEntityFromFrontmatter", () => {
   it("parses initiative, project, and issue notes", () => {
     const initiative = parseEntityFromFrontmatter(
       { path: "Tracker/Initiatives/INI-1 Platform.md", basename: "INI-1 Platform", mtime: 10 },
-      { type: "initiative", id: "INI-1", title: "Platform Q1", status: "active", color: "TEAL" },
+      trackerFrontmatter({
+        type: "initiative",
+        id: "INI-1",
+        title: "Platform Q1",
+        status: "active",
+        color: "TEAL",
+      }),
     );
     expect(initiative).toMatchObject({
       type: "initiative",
@@ -116,7 +150,12 @@ describe("parseEntityFromFrontmatter", () => {
 
     const project = parseEntityFromFrontmatter(
       { path: "Tracker/Projects/PRJ-2 Kanban.md", basename: "PRJ-2 Kanban", mtime: 20 },
-      { type: "project", id: "PRJ-2", initiative: "[[INI-1]]", status: "paused" },
+      trackerFrontmatter({
+        type: "project",
+        id: "PRJ-2",
+        initiative: "[[INI-1]]",
+        status: "paused",
+      }),
     );
     expect(project).toMatchObject({
       type: "project",
@@ -129,14 +168,14 @@ describe("parseEntityFromFrontmatter", () => {
 
     const issue = parseEntityFromFrontmatter(
       { path: "Tracker/Issues/ISS-5 Drag drop.md", basename: "ISS-5 Drag drop", mtime: 30 },
-      {
+      trackerFrontmatter({
         type: "issue",
         status: "progressing",
         priority: "high",
         labels: ["ui", "kanban"],
         project: "PRJ-2",
         order: "2500",
-      },
+      }),
     );
     expect(issue).toMatchObject({
       type: "issue",
@@ -150,11 +189,20 @@ describe("parseEntityFromFrontmatter", () => {
     });
   });
 
+  it("does not read the legacy keys without the prefix", () => {
+    expect(
+      parseEntityFromFrontmatter(
+        { path: "Tracker/Issues/ISS-1 Old.md", basename: "ISS-1 Old", mtime: 1 },
+        { type: "issue", id: "ISS-1", title: "Old", status: "todo" },
+      ),
+    ).toBeNull();
+  });
+
   it("ignores non-tracker notes", () => {
     expect(
       parseEntityFromFrontmatter(
         { path: "Notes/Daily.md", basename: "Daily", mtime: 1 },
-        { type: "daily" },
+        trackerFrontmatter({ type: "daily" }),
       ),
     ).toBeNull();
     expect(

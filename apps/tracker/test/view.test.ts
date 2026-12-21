@@ -23,7 +23,7 @@ import {
   TrackerWorkspace,
   type TrackerWorkspaceActions,
 } from "../src/workspace";
-
+import { trackerFrontmatter } from "./memoryVault";
 type Listener = (event: Record<string, unknown>) => void;
 
 class MockClassList {
@@ -376,66 +376,87 @@ function createWorkspaceHarness(
   container.isConnectedRoot = true;
   const vault = new SimpleVaultAdapter();
 
-  vault.seed("Tracker/Initiatives/INI-1 Core.md", {
-    type: "initiative",
-    id: "INI-1",
-    title: "Core",
-    status: "active",
-  });
-  vault.seed("Tracker/Projects/PRJ-1 Board.md", {
-    type: "project",
-    id: "PRJ-1",
-    title: "Board",
-    initiative: "INI-1",
-    status: "progressing",
-    order: 1000,
-  });
-  vault.seed("Tracker/Projects/PRJ-2 Other.md", {
-    type: "project",
-    id: "PRJ-2",
-    title: "Other",
-    status: "ongoing",
-    order: 1000,
-  });
-  vault.seed("Tracker/Issues/ISS-1 First.md", {
-    type: "issue",
-    id: "ISS-1",
-    title: "First task",
-    status: "todo",
-    priority: "high",
-    labels: ["kanban"],
-    project: "PRJ-1",
-    order: 1000,
-  });
-  vault.seed("Tracker/Issues/ISS-2 Other project.md", {
-    type: "issue",
-    id: "ISS-2",
-    title: "Other task",
-    status: "todo",
-    priority: "low",
-    labels: ["docs"],
-    project: "PRJ-2",
-    order: 2000,
-  });
-  vault.seed("Tracker/Issues/ISS-3 Third.md", {
-    type: "issue",
-    id: "ISS-3",
-    title: "Third task",
-    status: "todo",
-    priority: "urgent",
-    labels: ["kanban", "ux"],
-    project: "PRJ-1",
-    order: 3000,
-  });
-  vault.seed("Tracker/Issues/ISS-4 Backlog item.md", {
-    type: "issue",
-    id: "ISS-4",
-    title: "Backlog item",
-    status: "backlog",
-    priority: "none",
-    labels: [],
-    order: 1000,
-  });
+  vault.seed(
+    "Tracker/Initiatives/INI-1 Core.md",
+    trackerFrontmatter({
+      type: "initiative",
+      id: "INI-1",
+      title: "Core",
+      status: "active",
+    }),
+  );
+  vault.seed(
+    "Tracker/Projects/PRJ-1 Board.md",
+    trackerFrontmatter({
+      type: "project",
+      id: "PRJ-1",
+      title: "Board",
+      initiative: "INI-1",
+      status: "progressing",
+      order: 1000,
+    }),
+  );
+  vault.seed(
+    "Tracker/Projects/PRJ-2 Other.md",
+    trackerFrontmatter({
+      type: "project",
+      id: "PRJ-2",
+      title: "Other",
+      status: "ongoing",
+      order: 1000,
+    }),
+  );
+  vault.seed(
+    "Tracker/Issues/ISS-1 First.md",
+    trackerFrontmatter({
+      type: "issue",
+      id: "ISS-1",
+      title: "First task",
+      status: "todo",
+      priority: "high",
+      labels: ["kanban"],
+      project: "PRJ-1",
+      order: 1000,
+    }),
+  );
+  vault.seed(
+    "Tracker/Issues/ISS-2 Other project.md",
+    trackerFrontmatter({
+      type: "issue",
+      id: "ISS-2",
+      title: "Other task",
+      status: "todo",
+      priority: "low",
+      labels: ["docs"],
+      project: "PRJ-2",
+      order: 2000,
+    }),
+  );
+  vault.seed(
+    "Tracker/Issues/ISS-3 Third.md",
+    trackerFrontmatter({
+      type: "issue",
+      id: "ISS-3",
+      title: "Third task",
+      status: "todo",
+      priority: "urgent",
+      labels: ["kanban", "ux"],
+      project: "PRJ-1",
+      order: 3000,
+    }),
+  );
+  vault.seed(
+    "Tracker/Issues/ISS-4 Backlog item.md",
+    trackerFrontmatter({
+      type: "issue",
+      id: "ISS-4",
+      title: "Backlog item",
+      status: "backlog",
+      priority: "none",
+      labels: [],
+      order: 1000,
+    }),
+  );
 
   const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
   store.refresh();
@@ -796,30 +817,39 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     sidebarContainer.isConnectedRoot = true;
 
     const vault = new SimpleVaultAdapter();
-    vault.seed("Tracker/Initiatives/INI-1 Core.md", {
-      type: "initiative",
-      id: "INI-1",
-      title: "Core",
-      status: "active",
-    });
-    vault.seed("Tracker/Projects/PRJ-1 Board.md", {
-      type: "project",
-      id: "PRJ-1",
-      title: "Board",
-      initiative: "INI-1",
-      status: "progressing",
-      order: 1000,
-    });
-    vault.seed("Tracker/Issues/ISS-1 Task.md", {
-      type: "issue",
-      id: "ISS-1",
-      title: "Task",
-      status: "todo",
-      priority: "high",
-      labels: ["ux"],
-      project: "PRJ-1",
-      order: 1000,
-    });
+    vault.seed(
+      "Tracker/Initiatives/INI-1 Core.md",
+      trackerFrontmatter({
+        type: "initiative",
+        id: "INI-1",
+        title: "Core",
+        status: "active",
+      }),
+    );
+    vault.seed(
+      "Tracker/Projects/PRJ-1 Board.md",
+      trackerFrontmatter({
+        type: "project",
+        id: "PRJ-1",
+        title: "Board",
+        initiative: "INI-1",
+        status: "progressing",
+        order: 1000,
+      }),
+    );
+    vault.seed(
+      "Tracker/Issues/ISS-1 Task.md",
+      trackerFrontmatter({
+        type: "issue",
+        id: "ISS-1",
+        title: "Task",
+        status: "todo",
+        priority: "high",
+        labels: ["ux"],
+        project: "PRJ-1",
+        order: 1000,
+      }),
+    );
 
     const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
     store.refresh();
@@ -999,7 +1029,10 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
       ["PRJ-6", "completed", 1000],
       ["PRJ-7", "canceled", 1000],
     ] as const) {
-      vault.seed(`Tracker/Projects/${id}.md`, { type: "project", id, title: id, status, order });
+      vault.seed(
+        `Tracker/Projects/${id}.md`,
+        trackerFrontmatter({ type: "project", id, title: id, status, order }),
+      );
     }
     const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
     store.refresh();
@@ -1048,13 +1081,16 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     const container = doc.createElement("div");
     container.isConnectedRoot = true;
     const vault = new SimpleVaultAdapter();
-    vault.seed("Tracker/Projects/PRJ-1 Board.md", {
-      type: "project",
-      id: "PRJ-1",
-      title: "Board",
-      status: "progressing",
-      order: 1000,
-    });
+    vault.seed(
+      "Tracker/Projects/PRJ-1 Board.md",
+      trackerFrontmatter({
+        type: "project",
+        id: "PRJ-1",
+        title: "Board",
+        status: "progressing",
+        order: 1000,
+      }),
+    );
     const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
     store.refresh();
 
@@ -1227,16 +1263,21 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     workspace.destroy();
   });
 
-  it("returns to All Issues on Escape only after the popover, search focus, and selection are dismissed", () => {
+  it("steps back in tab history on Escape only after the popover, search focus, and selection are dismissed", () => {
     const { store } = createWorkspaceHarness();
     const doc = new MockDocument();
     const container = doc.createElement("div");
     container.isConnectedRoot = true;
+    const tabs = new TrackerTabsController(createTabsState());
     const workspace = new TrackerWorkspace({
       container: container as unknown as HTMLElement,
       store,
       bindDocumentKeydown: false,
       getLabelColors: () => ({}),
+      getScope: () => tabs.getScope(),
+      onScopeChange: (scope) => tabs.navigate(scope),
+      subscribeScope: (listener) => tabs.subscribe(listener),
+      onTabHistory: (direction) => tabs.step(direction),
       doc: doc as unknown as Document,
       actions: {
         onCreateInitiative() {},
@@ -1251,19 +1292,20 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     const pressEscape = (extra: { repeat?: boolean; target?: unknown } = {}) =>
       workspace.handleKeydown({ key: "Escape", code: "Escape", ...extra });
 
-    const otherScopes: TrackerScope[] = [
+    const visited: TrackerScope[] = [
+      { kind: "all" },
       { kind: "projects" },
-      { kind: "initiatives" },
       { kind: "project", projectId: "PRJ-1" },
+      { kind: "initiatives" },
       { kind: "initiative", initiativeId: "INI-1" },
     ];
-    for (const scope of otherScopes) {
-      workspace.setScope(scope);
-      expect(workspace.getScope()).toEqual(scope);
+    for (const scope of visited.slice(1)) workspace.setScope(scope);
+    for (const scope of visited.slice(0, -1).reverse()) {
       expect(pressEscape()).toBe(true);
-      expect(workspace.getScope()).toEqual({ kind: "all" });
+      expect(workspace.getScope()).toEqual(scope);
     }
     expect(pressEscape()).toBe(false);
+    expect(workspace.getScope()).toEqual({ kind: "all" });
 
     const project: TrackerScope = { kind: "project", projectId: "PRJ-1" };
     workspace.setScope(project);
@@ -1729,7 +1771,7 @@ describe("TrackerWorkspace project grouping on the issue Kanban", () => {
     const { container, store, vault } = createWorkspaceHarness();
     const year = new Date().getFullYear();
     const setFrontmatter = (path: string, patch: Record<string, unknown>) =>
-      vault.updateFrontmatter(path, (fm) => Object.assign(fm, patch));
+      vault.updateFrontmatter(path, (fm) => Object.assign(fm, trackerFrontmatter(patch)));
     await setFrontmatter("Tracker/Issues/ISS-1 First.md", { created: `${year}-03-04T10:00:00` });
     await setFrontmatter("Tracker/Issues/ISS-3 Third.md", {
       status: "progressing",
@@ -1820,14 +1862,17 @@ describe("TrackerWorkspace folds paused, done, and canceled issues out of regula
     for (let day = 1; day <= count; day += 1) {
       const id = `ISS-${100 + day}`;
       ids.push(id);
-      vault.seed(`Tracker/Issues/${id} Done.md`, {
-        type: "issue",
-        id,
-        title: `Done ${day}`,
-        status: "done",
-        project: "PRJ-1",
-        completed: `2026-11-${String(day).padStart(2, "0")}T09:00:00`,
-      });
+      vault.seed(
+        `Tracker/Issues/${id} Done.md`,
+        trackerFrontmatter({
+          type: "issue",
+          id,
+          title: `Done ${day}`,
+          status: "done",
+          project: "PRJ-1",
+          completed: `2026-11-${String(day).padStart(2, "0")}T09:00:00`,
+        }),
+      );
     }
     // Most recently completed first; the seed clock gives earlier days the newer mtime on purpose.
     return ids.reverse();
@@ -1909,13 +1954,16 @@ describe("TrackerWorkspace folds paused, done, and canceled issues out of regula
     const { container, vault, store } = createWorkspaceHarness();
     const year = new Date().getFullYear();
     const seedDone = (id: string, completed: string) =>
-      vault.seed(`Tracker/Issues/${id}.md`, {
-        type: "issue",
-        id,
-        title: id,
-        status: "done",
-        completed: `${year}-${completed}:00`,
-      });
+      vault.seed(
+        `Tracker/Issues/${id}.md`,
+        trackerFrontmatter({
+          type: "issue",
+          id,
+          title: id,
+          status: "done",
+          completed: `${year}-${completed}:00`,
+        }),
+      );
     seedDone("ISS-A", "12-10T09:00");
     seedDone("ISS-B", "12-10T15:00");
     seedDone("ISS-C", "12-11T08:00");
@@ -2020,14 +2068,20 @@ describe("TrackerWorkspace folds paused, done, and canceled issues out of regula
 });
 
 function linkCoreInitiativeToWorkArea(harness: ReturnType<typeof createWorkspaceHarness>): void {
-  harness.vault.seed("Tracker/Areas/AREA-1 Work.md", { type: "area", id: "AREA-1", title: "Work" });
-  harness.vault.seed("Tracker/Initiatives/INI-1 Core.md", {
-    type: "initiative",
-    id: "INI-1",
-    title: "Core",
-    status: "active",
-    area: "AREA-1",
-  });
+  harness.vault.seed(
+    "Tracker/Areas/AREA-1 Work.md",
+    trackerFrontmatter({ type: "area", id: "AREA-1", title: "Work" }),
+  );
+  harness.vault.seed(
+    "Tracker/Initiatives/INI-1 Core.md",
+    trackerFrontmatter({
+      type: "initiative",
+      id: "INI-1",
+      title: "Core",
+      status: "active",
+      area: "AREA-1",
+    }),
+  );
   harness.store.refresh();
 }
 
@@ -2130,36 +2184,48 @@ describe("TrackerWorkspace sub-group lanes", () => {
   it("builds lanes only from issues the board renders", () => {
     const harness = createWorkspaceHarness();
     linkCoreInitiativeToWorkArea(harness);
-    harness.vault.seed("Tracker/Areas/AREA-2 Health.md", {
-      type: "area",
-      id: "AREA-2",
-      title: "Health",
-    });
-    harness.vault.seed("Tracker/Initiatives/INI-2 Fit.md", {
-      type: "initiative",
-      id: "INI-2",
-      title: "Fit",
-      status: "active",
-      area: "AREA-2",
-    });
-    harness.vault.seed("Tracker/Projects/PRJ-3 Run.md", {
-      type: "project",
-      id: "PRJ-3",
-      title: "Run",
-      initiative: "INI-2",
-      status: "progressing",
-      order: 1000,
-    });
-    harness.vault.seed("Tracker/Issues/ISS-5 Dropped.md", {
-      type: "issue",
-      id: "ISS-5",
-      title: "Dropped",
-      status: "canceled",
-      priority: "none",
-      labels: [],
-      project: "PRJ-3",
-      order: 1000,
-    });
+    harness.vault.seed(
+      "Tracker/Areas/AREA-2 Health.md",
+      trackerFrontmatter({
+        type: "area",
+        id: "AREA-2",
+        title: "Health",
+      }),
+    );
+    harness.vault.seed(
+      "Tracker/Initiatives/INI-2 Fit.md",
+      trackerFrontmatter({
+        type: "initiative",
+        id: "INI-2",
+        title: "Fit",
+        status: "active",
+        area: "AREA-2",
+      }),
+    );
+    harness.vault.seed(
+      "Tracker/Projects/PRJ-3 Run.md",
+      trackerFrontmatter({
+        type: "project",
+        id: "PRJ-3",
+        title: "Run",
+        initiative: "INI-2",
+        status: "progressing",
+        order: 1000,
+      }),
+    );
+    harness.vault.seed(
+      "Tracker/Issues/ISS-5 Dropped.md",
+      trackerFrontmatter({
+        type: "issue",
+        id: "ISS-5",
+        title: "Dropped",
+        status: "canceled",
+        priority: "none",
+        labels: [],
+        project: "PRJ-3",
+        order: 1000,
+      }),
+    );
     harness.store.refresh();
     harness.workspace.setScope({ kind: "all" });
 
@@ -2268,14 +2334,17 @@ describe("TrackerWorkspace initiative board", () => {
     id: string,
     status: string,
   ): void {
-    harness.vault.seed(`Tracker/Issues/${id}.md`, {
-      type: "issue",
-      id,
-      title: `${id} title`,
-      status,
-      project: "PRJ-1",
-      order: 1,
-    });
+    harness.vault.seed(
+      `Tracker/Issues/${id}.md`,
+      trackerFrontmatter({
+        type: "issue",
+        id,
+        title: `${id} title`,
+        status,
+        project: "PRJ-1",
+        order: 1,
+      }),
+    );
   }
 
   function nestedIssues(container: MockElement): (string | undefined)[][] {
@@ -2429,11 +2498,14 @@ describe("TrackerWorkspace initiatives overview", () => {
       onCreateInitiative: (defaults) => created.push(defaults?.areaId),
     });
     linkCoreInitiativeToWorkArea(harness);
-    harness.vault.seed("Tracker/Areas/AREA-2 Health.md", {
-      type: "area",
-      id: "AREA-2",
-      title: "Health",
-    });
+    harness.vault.seed(
+      "Tracker/Areas/AREA-2 Health.md",
+      trackerFrontmatter({
+        type: "area",
+        id: "AREA-2",
+        title: "Health",
+      }),
+    );
     harness.store.refresh();
     harness.workspace.setScope({ kind: "initiatives" });
 
@@ -2582,42 +2654,57 @@ describe("TrackerWorkspace and TrackerSidebar entity colors", () => {
 
 describe("TrackerWorkspace waiting projects", () => {
   function seedWaitingProjects(vault: SimpleVaultAdapter, store: TrackerStore) {
-    vault.seed("Tracker/Projects/PRJ-3 Paused.md", {
-      type: "project",
-      id: "PRJ-3",
-      title: "Paused work",
-      initiative: "INI-1",
-      status: "paused",
-      order: 1000,
-    });
-    vault.seed("Tracker/Projects/PRJ-4 Next.md", {
-      type: "project",
-      id: "PRJ-4",
-      title: "Needs next issue",
-      status: "progressing",
-      order: 2000,
-    });
-    vault.seed("Tracker/Projects/PRJ-5 Later.md", {
-      type: "project",
-      id: "PRJ-5",
-      title: "Later",
-      status: "planned",
-      order: 1000,
-    });
-    vault.seed("Tracker/Issues/ISS-5 Finished.md", {
-      type: "issue",
-      id: "ISS-5",
-      title: "Finished",
-      status: "done",
-      project: "PRJ-3",
-    });
-    vault.seed("Tracker/Issues/ISS-6 Someday.md", {
-      type: "issue",
-      id: "ISS-6",
-      title: "Someday",
-      status: "backlog",
-      project: "PRJ-4",
-    });
+    vault.seed(
+      "Tracker/Projects/PRJ-3 Paused.md",
+      trackerFrontmatter({
+        type: "project",
+        id: "PRJ-3",
+        title: "Paused work",
+        initiative: "INI-1",
+        status: "paused",
+        order: 1000,
+      }),
+    );
+    vault.seed(
+      "Tracker/Projects/PRJ-4 Next.md",
+      trackerFrontmatter({
+        type: "project",
+        id: "PRJ-4",
+        title: "Needs next issue",
+        status: "progressing",
+        order: 2000,
+      }),
+    );
+    vault.seed(
+      "Tracker/Projects/PRJ-5 Later.md",
+      trackerFrontmatter({
+        type: "project",
+        id: "PRJ-5",
+        title: "Later",
+        status: "planned",
+        order: 1000,
+      }),
+    );
+    vault.seed(
+      "Tracker/Issues/ISS-5 Finished.md",
+      trackerFrontmatter({
+        type: "issue",
+        id: "ISS-5",
+        title: "Finished",
+        status: "done",
+        project: "PRJ-3",
+      }),
+    );
+    vault.seed(
+      "Tracker/Issues/ISS-6 Someday.md",
+      trackerFrontmatter({
+        type: "issue",
+        id: "ISS-6",
+        title: "Someday",
+        status: "backlog",
+        project: "PRJ-4",
+      }),
+    );
     store.refresh();
   }
 
@@ -3015,8 +3102,8 @@ describe("TrackerTabBar with TrackerWorkspace", () => {
     h.doc.dispatch("keydown", { key: "[", code: "BracketLeft", metaKey: true });
     expect(h.boardTitle()).toBe("Projects");
     h.doc.dispatch("keydown", { key: "Escape", code: "Escape" });
-    expect(h.tabTitles()).toEqual(["Projects", "All Issues", "Initiatives"]);
-    expect(h.boardTitle()).toBe("All Issues");
+    expect(h.tabTitles()).toEqual(["Projects", "Initiatives"]);
+    expect(h.boardTitle()).toBe("Projects");
   });
 
   it("disables the history buttons on an empty stack and steps the active tab on click", () => {
@@ -3050,18 +3137,24 @@ describe("TrackerSidebar initiative reordering", () => {
     const container = doc.createElement("div");
     container.isConnectedRoot = true;
     const vault = new SimpleVaultAdapter();
-    vault.seed("Tracker/Initiatives/INI-1 Core.md", {
-      type: "initiative",
-      id: "INI-1",
-      title: "Core",
-      status: "active",
-    });
-    vault.seed("Tracker/Initiatives/INI-2 Growth.md", {
-      type: "initiative",
-      id: "INI-2",
-      title: "Growth",
-      status: "active",
-    });
+    vault.seed(
+      "Tracker/Initiatives/INI-1 Core.md",
+      trackerFrontmatter({
+        type: "initiative",
+        id: "INI-1",
+        title: "Core",
+        status: "active",
+      }),
+    );
+    vault.seed(
+      "Tracker/Initiatives/INI-2 Growth.md",
+      trackerFrontmatter({
+        type: "initiative",
+        id: "INI-2",
+        title: "Growth",
+        status: "active",
+      }),
+    );
     const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
     store.refresh();
     const moves: [string, number][] = [];

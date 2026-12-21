@@ -1,18 +1,19 @@
 import { describe, expect, it } from "bun:test";
 
 import { createTrackerApi } from "../src/api";
+import { FRONTMATTER_KEYS } from "../src/model";
 import { TrackerStore } from "../src/store";
-import { MemoryVaultAdapter } from "./memoryVault";
+import { MemoryVaultAdapter, trackerFrontmatter } from "./memoryVault";
 
 interface SeedNote {
   path: string;
-  frontmatter: Record<string, unknown>;
+  fields: Record<string, unknown>;
   body?: string;
 }
 
 function createVaultAndApi(notes: SeedNote[]) {
   const vault = new MemoryVaultAdapter();
-  for (const note of notes) vault.seedFile(note.path, note.frontmatter, note.body);
+  for (const note of notes) vault.seedFile(note.path, trackerFrontmatter(note.fields), note.body);
   const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
   store.refresh();
   return { vault, api: createTrackerApi(store) };
@@ -23,14 +24,14 @@ function createApi(notes: SeedNote[]) {
 }
 
 const hierarchyNotes: SeedNote[] = [
-  { path: "Tracker/Areas/Work.md", frontmatter: { type: "area", id: "AREA-1", title: "Work" } },
+  { path: "Tracker/Areas/Work.md", fields: { type: "area", id: "AREA-1", title: "Work" } },
   {
     path: "Tracker/Initiatives/Q4.md",
-    frontmatter: { type: "initiative", id: "INI-1", title: "Q4", area: "AREA-1" },
+    fields: { type: "initiative", id: "INI-1", title: "Q4", area: "AREA-1" },
   },
   {
     path: "Tracker/Projects/Core.md",
-    frontmatter: { type: "project", id: "PRJ-1", title: "Core", initiative: "INI-1" },
+    fields: { type: "project", id: "PRJ-1", title: "Core", initiative: "INI-1" },
   },
 ];
 
@@ -40,7 +41,7 @@ describe("createTrackerApi", () => {
       ...hierarchyNotes,
       {
         path: "Tracker/Issues/ISS-2 Second.md",
-        frontmatter: {
+        fields: {
           type: "issue",
           id: "ISS-2",
           title: "Second",
@@ -50,7 +51,7 @@ describe("createTrackerApi", () => {
       },
       {
         path: "Tracker/Issues/ISS-1 First.md",
-        frontmatter: {
+        fields: {
           type: "issue",
           id: "ISS-1",
           title: "First",
@@ -64,7 +65,7 @@ describe("createTrackerApi", () => {
       },
       {
         path: "Tracker/Issues/ISS-3 Waiting.md",
-        frontmatter: { type: "issue", id: "ISS-3", title: "Waiting", status: "todo" },
+        fields: { type: "issue", id: "ISS-3", title: "Waiting", status: "todo" },
       },
     ]);
 
@@ -90,7 +91,7 @@ describe("createTrackerApi", () => {
     const api = createApi([
       {
         path: "Tracker/Issues/A.md",
-        frontmatter: { type: "issue", id: "ISS-1", status: "progressing", created: 1e17 },
+        fields: { type: "issue", id: "ISS-1", status: "progressing", created: 1e17 },
       },
     ]);
 
@@ -99,10 +100,10 @@ describe("createTrackerApi", () => {
 
   it("filters by the given status", () => {
     const api = createApi([
-      { path: "Tracker/Issues/A.md", frontmatter: { type: "issue", id: "ISS-1", status: "todo" } },
+      { path: "Tracker/Issues/A.md", fields: { type: "issue", id: "ISS-1", status: "todo" } },
       {
         path: "Tracker/Issues/B.md",
-        frontmatter: { type: "issue", id: "ISS-2", status: "progressing" },
+        fields: { type: "issue", id: "ISS-2", status: "progressing" },
       },
     ]);
 
@@ -124,7 +125,7 @@ describe("createTrackerApi", () => {
     const api = createApi([
       {
         path: "Tracker/Issues/ISS-1 First.md",
-        frontmatter: { type: "issue", id: "ISS-1", title: "First", status: "progressing" },
+        fields: { type: "issue", id: "ISS-1", title: "First", status: "progressing" },
         body: "Steps to reproduce\n",
       },
     ]);
@@ -143,7 +144,7 @@ describe("createTrackerApi other types", () => {
       ...hierarchyNotes,
       {
         path: "Tracker/Projects/Old.md",
-        frontmatter: { type: "project", id: "PRJ-2", title: "Old", status: "completed" },
+        fields: { type: "project", id: "PRJ-2", title: "Old", status: "completed" },
       },
     ]);
 
@@ -163,8 +164,8 @@ describe("createTrackerApi other types", () => {
 
   it("lists every issue status with status all, and rejects a status on areas", () => {
     const api = createApi([
-      { path: "Tracker/Issues/A.md", frontmatter: { type: "issue", id: "ISS-1", status: "todo" } },
-      { path: "Tracker/Issues/B.md", frontmatter: { type: "issue", id: "ISS-2", status: "done" } },
+      { path: "Tracker/Issues/A.md", fields: { type: "issue", id: "ISS-1", status: "todo" } },
+      { path: "Tracker/Issues/B.md", fields: { type: "issue", id: "ISS-2", status: "done" } },
     ]);
 
     expect(api.listEntities("issue", { status: "all" })).toHaveLength(2);
@@ -175,7 +176,7 @@ describe("createTrackerApi other types", () => {
 describe("createTrackerApi writes", () => {
   const issueNote = (extra: Record<string, unknown> = {}, body = "Old body\n"): SeedNote => ({
     path: "Tracker/Issues/ISS-1 First.md",
-    frontmatter: { type: "issue", id: "ISS-1", title: "First", status: "todo", ...extra },
+    fields: { type: "issue", id: "ISS-1", title: "First", status: "todo", ...extra },
     body,
   });
 
@@ -199,7 +200,7 @@ describe("createTrackerApi writes", () => {
       project: { id: "PRJ-1", title: "Core" },
     });
     expect(created.body).toBe("Details");
-    expect(vault.files.get(created.filePath)?.frontmatter.status).toBe("backlog");
+    expect(vault.files.get(created.filePath)?.frontmatter[FRONTMATTER_KEYS.status]).toBe("backlog");
   });
 
   it("creates an area, an initiative and a project linked to each other", async () => {

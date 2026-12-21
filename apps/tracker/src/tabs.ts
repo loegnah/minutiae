@@ -351,8 +351,11 @@ export class TrackerTabsController {
     this.apply(cycleTab(this.state, offset));
   }
 
-  step(direction: TabHistoryDirection): void {
+  /** Returns false when the active tab has nowhere to go in that direction. */
+  step(direction: TabHistoryDirection): boolean {
+    const before = this.state;
     this.apply(stepActiveTabHistory(this.state, direction));
+    return this.state !== before;
   }
 
   keepScopes(keepScope: (scope: TrackerScope) => boolean): void {

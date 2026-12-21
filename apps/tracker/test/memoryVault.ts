@@ -1,9 +1,19 @@
+import { FRONTMATTER_KEYS } from "../src/model";
 import {
   type TrackerVaultAdapter,
   type VaultFileEntry,
   normalizeVaultPath,
   serializeFrontmatterNote,
 } from "../src/store";
+
+const KEY_BY_FIELD: ReadonlyMap<string, string> = new Map(Object.entries(FRONTMATTER_KEYS));
+
+/** Fixtures name tracker fields without the prefix; other keys pass through as written. */
+export function trackerFrontmatter(fields: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(fields).map(([field, value]) => [KEY_BY_FIELD.get(field) ?? field, value]),
+  );
+}
 
 export interface MemoryFile {
   path: string;

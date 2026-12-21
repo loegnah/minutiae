@@ -1,8 +1,9 @@
 import type { TrackerApi } from "@minutiae/shared/trackerApi";
-import { Plugin, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
+import { Notice, Plugin, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
 
 import { createTrackerApi } from "./api";
 import { type BoardViewSource, parseBoardViewState, replaceBoardView } from "./boardView";
+import { describeFrontmatterMigration } from "./frontmatterMigration";
 import {
   AreaModal,
   CustomViewModal,
@@ -101,6 +102,12 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       });
     }
 
+    this.addCommand({
+      id: "migrate-frontmatter-keys",
+      name: "Migrate frontmatter keys to mnt_tracker_*",
+      callback: () => void this.migrateFrontmatterKeys(),
+    });
+
     const onVaultChange = (file: TAbstractFile, oldPath?: string) => {
       if (file instanceof TFile && file.extension !== "md") return;
       const relevant =
@@ -145,6 +152,15 @@ export default class MinutiaeTrackerPlugin extends Plugin {
 
   getScope(): TrackerScope {
     return this.tabs.getScope();
+  }
+
+  private async migrateFrontmatterKeys(): Promise<void> {
+    try {
+      const summary = await this.store.migrateLegacyFrontmatterKeys();
+      new Notice(describeFrontmatterMigration(summary));
+    } catch (error) {
+      new Notice(error instanceof Error ? error.message : "Frontmatter migration failed.");
+    }
   }
 
   setScope(scope: TrackerScope): void {

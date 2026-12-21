@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import { serializeFrontmatterNote } from "../src/store";
 import { toPlainSummary } from "../src/summary";
+import { trackerFrontmatter } from "./memoryVault";
 
 describe("toPlainSummary", () => {
   it("drops Markdown syntax and keeps list items on their own lines", () => {
@@ -20,8 +21,8 @@ describe("toPlainSummary", () => {
 describe("summary frontmatter", () => {
   it("keeps a multi-line Markdown summary intact through YAML", () => {
     const description = '# Goal: "ship"\n\n- one\n\t- nested #tag';
-    const note = serializeFrontmatterNote({ type: "project", description });
+    const note = serializeFrontmatterNote(trackerFrontmatter({ type: "project", description }));
     const yaml = note.split("---\n")[1];
-    expect(Bun.YAML.parse(yaml)).toEqual({ type: "project", description });
+    expect(Bun.YAML.parse(yaml)).toEqual(trackerFrontmatter({ type: "project", description }));
   });
 });

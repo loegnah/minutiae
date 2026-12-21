@@ -149,7 +149,8 @@ export interface TrackerWorkspaceOptions {
   onCycleTab?: (offset: number) => void;
   /** Mod+W calls this and always claims the key, so Obsidian never closes the view. */
   onCloseActiveTab?: () => void;
-  onTabHistory?: (direction: TabHistoryDirection) => void;
+  /** Returns whether the tab moved; Esc passes the key on when it did not. */
+  onTabHistory?: (direction: TabHistoryDirection) => boolean;
   /** Picks Cmd (macOS) or Ctrl as the Mod key of tab shortcuts. */
   isMacOS?: boolean;
   /** Defaults to an in-memory source that forgets view changes on destroy. */
@@ -290,7 +291,7 @@ export class TrackerWorkspace {
   private readonly openScopeInNewTab?: (scope: TrackerScope) => void;
   private readonly cycleTab?: (offset: number) => void;
   private readonly closeActiveTab?: () => void;
-  private readonly stepTabHistory?: (direction: TabHistoryDirection) => void;
+  private readonly stepTabHistory?: (direction: TabHistoryDirection) => boolean;
   private readonly isMacOS: boolean;
   private readonly viewSource: BoardViewSource;
   private readonly renderMarkdown?: MarkdownRenderFn;
@@ -626,9 +627,7 @@ export class TrackerWorkspace {
           this.setSelectedItem(null, false);
           return true;
         }
-        if (this.scope.kind === "all") return false;
-        this.setScope({ kind: "all" });
-        return true;
+        return this.stepTabHistory?.("back") ?? false;
       }
       case "create-issue": {
         this.actions.onCreateIssue({

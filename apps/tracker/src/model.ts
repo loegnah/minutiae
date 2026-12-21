@@ -1,6 +1,29 @@
 export const ENTITY_TYPES = ["area", "initiative", "project", "issue"] as const;
 export type EntityType = (typeof ENTITY_TYPES)[number];
 
+export const FRONTMATTER_KEY_PREFIX = "mnt_tracker_";
+
+/** Every frontmatter key the tracker reads or writes; the prefix keeps them apart from other properties. */
+export const FRONTMATTER_KEYS = {
+  type: "mnt_tracker_type",
+  id: "mnt_tracker_id",
+  title: "mnt_tracker_title",
+  description: "mnt_tracker_description",
+  status: "mnt_tracker_status",
+  priority: "mnt_tracker_priority",
+  labels: "mnt_tracker_labels",
+  area: "mnt_tracker_area",
+  initiative: "mnt_tracker_initiative",
+  project: "mnt_tracker_project",
+  color: "mnt_tracker_color",
+  order: "mnt_tracker_order",
+  created: "mnt_tracker_created",
+  started: "mnt_tracker_started",
+  completed: "mnt_tracker_completed",
+} as const;
+export type FrontmatterField = keyof typeof FRONTMATTER_KEYS;
+export type FrontmatterKey = (typeof FRONTMATTER_KEYS)[FrontmatterField];
+
 export const ISSUE_STATUSES = [
   "backlog",
   "todo",
@@ -175,7 +198,7 @@ export interface Issue extends TrackerEntityBase {
   labels: string[];
   projectRef: string | null;
   order: number | null;
-  /** Epoch ms from `created`; legacy notes fall back to the file creation time. */
+  /** Epoch ms from `mnt_tracker_created`; legacy notes fall back to the file creation time. */
   createdAt: number | null;
   /** Epoch ms of the first move into progressing or done; kept when the issue moves back. */
   startedAt: number | null;
@@ -428,10 +451,14 @@ export function parseEntityFromFrontmatter(
   frontmatter: Record<string, unknown> | null | undefined,
 ): TrackerEntity | null {
   if (!frontmatter) return null;
-  const type = normalizeEntityType(frontmatter.type);
+  const type = normalizeEntityType(frontmatter[FRONTMATTER_KEYS.type]);
   if (!type) return null;
 
-  const { id, title } = inferIdAndTitle(file.basename, frontmatter.id, frontmatter.title);
+  const { id, title } = inferIdAndTitle(
+    file.basename,
+    frontmatter[FRONTMATTER_KEYS.id],
+    frontmatter[FRONTMATTER_KEYS.title],
+  );
   const base: TrackerEntityBase = {
     id,
     title,
@@ -444,7 +471,7 @@ export function parseEntityFromFrontmatter(
     return {
       ...base,
       type: "area",
-      description: readNonEmptyString(frontmatter.description) ?? "",
+      description: readNonEmptyString(frontmatter[FRONTMATTER_KEYS.description]) ?? "",
     };
   }
 
@@ -452,11 +479,11 @@ export function parseEntityFromFrontmatter(
     return {
       ...base,
       type: "initiative",
-      status: normalizeInitiativeStatus(frontmatter.status),
-      areaRef: normalizeEntityRef(frontmatter.area),
-      description: readNonEmptyString(frontmatter.description) ?? "",
-      color: normalizeEntityColor(frontmatter.color),
-      order: normalizeOrder(frontmatter.order),
+      status: normalizeInitiativeStatus(frontmatter[FRONTMATTER_KEYS.status]),
+      areaRef: normalizeEntityRef(frontmatter[FRONTMATTER_KEYS.area]),
+      description: readNonEmptyString(frontmatter[FRONTMATTER_KEYS.description]) ?? "",
+      color: normalizeEntityColor(frontmatter[FRONTMATTER_KEYS.color]),
+      order: normalizeOrder(frontmatter[FRONTMATTER_KEYS.order]),
     };
   }
 
@@ -464,25 +491,25 @@ export function parseEntityFromFrontmatter(
     return {
       ...base,
       type: "project",
-      status: normalizeProjectStatus(frontmatter.status),
-      initiativeRef: normalizeEntityRef(frontmatter.initiative),
-      description: readNonEmptyString(frontmatter.description) ?? "",
-      color: normalizeEntityColor(frontmatter.color),
-      order: normalizeOrder(frontmatter.order),
+      status: normalizeProjectStatus(frontmatter[FRONTMATTER_KEYS.status]),
+      initiativeRef: normalizeEntityRef(frontmatter[FRONTMATTER_KEYS.initiative]),
+      description: readNonEmptyString(frontmatter[FRONTMATTER_KEYS.description]) ?? "",
+      color: normalizeEntityColor(frontmatter[FRONTMATTER_KEYS.color]),
+      order: normalizeOrder(frontmatter[FRONTMATTER_KEYS.order]),
     };
   }
 
   return {
     ...base,
     type: "issue",
-    status: normalizeIssueStatus(frontmatter.status),
-    priority: normalizeIssuePriority(frontmatter.priority),
-    labels: normalizeLabels(frontmatter.labels),
-    projectRef: normalizeEntityRef(frontmatter.project),
-    order: normalizeOrder(frontmatter.order),
-    createdAt: normalizeTimestamp(frontmatter.created) ?? file.ctime ?? null,
-    startedAt: normalizeTimestamp(frontmatter.started),
-    completedAt: normalizeTimestamp(frontmatter.completed),
+    status: normalizeIssueStatus(frontmatter[FRONTMATTER_KEYS.status]),
+    priority: normalizeIssuePriority(frontmatter[FRONTMATTER_KEYS.priority]),
+    labels: normalizeLabels(frontmatter[FRONTMATTER_KEYS.labels]),
+    projectRef: normalizeEntityRef(frontmatter[FRONTMATTER_KEYS.project]),
+    order: normalizeOrder(frontmatter[FRONTMATTER_KEYS.order]),
+    createdAt: normalizeTimestamp(frontmatter[FRONTMATTER_KEYS.created]) ?? file.ctime ?? null,
+    startedAt: normalizeTimestamp(frontmatter[FRONTMATTER_KEYS.started]),
+    completedAt: normalizeTimestamp(frontmatter[FRONTMATTER_KEYS.completed]),
   };
 }
 
