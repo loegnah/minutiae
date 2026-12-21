@@ -1,6 +1,6 @@
 # Obsidian 로컬 MCP 서버 플러그인 추가
 
-- **Problem**: 에이전트(Claude Code 등)가 트래커의 진행 중(`progressing`) 이슈를 작업 맥락으로 읽어 가게 하려 한다. 지금은 사람이 이슈 내용을 복사해 붙여 넣어야 한다. 트래커 데이터는 볼트의 마크다운 노트와 frontmatter에 있고([tracker INTENT](../tracker/INTENT.md)), 실행 중인 `TrackerStore`가 이를 인덱싱해 `getSnapshot()`(`apps/tracker/src/store.ts:376`)으로 내준다.
+- **Problem**: 에이전트(Claude Code 등)가 트래커의 진행 중(`progressing`) 이슈를 작업 맥락으로 읽어 가게 하려 한다. 지금은 사람이 이슈 내용을 복사해 붙여 넣어야 한다. 트래커 데이터는 볼트의 마크다운 노트와 frontmatter에 있고([tracker INTENT](../261211-tracker/INTENT.md)), 실행 중인 `TrackerStore`가 이를 인덱싱해 `getSnapshot()`(`apps/tracker/src/store.ts:376`)으로 내준다.
 - **Direction**: See [PLAN.md](./PLAN.md).
 
 ## 확인한 사실

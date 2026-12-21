@@ -28,4 +28,4 @@
 ## Related Docs
 
 - [`./PLAN.md`](./PLAN.md) — phase-by-phase record
-- [`../tracker/`](../tracker/) — 트래커 플러그인 원래 설계
+- [`../261211-tracker/`](../261211-tracker/) — 트래커 플러그인 원래 설계

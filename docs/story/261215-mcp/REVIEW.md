@@ -32,5 +32,5 @@
 
 - [`./PLAN.md`](./PLAN.md) — phase-by-phase record
 - [`./INTENT.md`](./INTENT.md) — options weighed
-- [`../tracker/`](../tracker/) — 트래커 데이터 모델
+- [`../261211-tracker/`](../261211-tracker/) — 트래커 데이터 모델
 - [`README.md`](../../../README.md) — 플러그인 설명, MCP 클라이언트 등록, 빌드 target 규칙

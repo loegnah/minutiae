@@ -95,10 +95,10 @@ apps/tracker/
 - **Files**:
   - [x] Edit `README.md`
   - [x] Edit `docs/INDEX.md`
-  - [x] Create `docs/story/tracker/REVIEW.md`
+  - [x] Create `docs/story/261211-tracker/REVIEW.md`
 - **Changes**:
   - [x] `README.md`에 `Minutiae Tracker`(`apps/tracker`, id `minutiae-tracker`) 기능과 폴더 구조를 반영한다.
-  - [x] 전체 변경 사항을 읽기 전용으로 리뷰(`action/review`)하고 결과를 반영한 뒤 `docs/story/tracker/REVIEW.md`를 작성하고 `docs/INDEX.md` 상태를 `Done`으로 바꾼다.
+  - [x] 전체 변경 사항을 읽기 전용으로 리뷰(`action/review`)하고 결과를 반영한 뒤 `docs/story/261211-tracker/REVIEW.md`를 작성하고 `docs/INDEX.md` 상태를 `Done`으로 바꾼다.
 - **Verification gate**:
   - [x] Static & unit check: `bun run lint && bun run typecheck && bun test && bun run build`
   - [x] Real-surface check: `bunx oxfmt --check README.md docs` 통과 및 `git status`에 임시 파일이 남지 않는다.
