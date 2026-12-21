@@ -1,3 +1,5 @@
+import { resolveEntityColorHex } from "@minutiae/shared/entityColors";
+
 import { rankObjects } from "../mention";
 import { meetingActionItems } from "../objectGraph";
 import { type AtlasObject, type ObjectRef, refOf } from "../objectIndex";
@@ -172,6 +174,7 @@ export function renderHome(ctx: HomeContext, model: HomeModel, container: HTMLEl
         label: TYPE_PLURALS[type],
         count,
         caption,
+        color: resolveEntityColorHex(TYPE_LOOKS[type].color),
         onOpen: () => ctx.go(type),
       });
     }

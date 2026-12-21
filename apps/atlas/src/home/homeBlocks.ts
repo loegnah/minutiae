@@ -55,12 +55,15 @@ export interface TileOptions {
   label: string;
   count: number;
   caption: string;
+  /** Hex color of the type, for the glyph. */
+  color: string | null;
   onOpen: OpenHandler;
 }
 
 /** A type on the home screen: its glyph, how many objects it has, and where to go. */
 export function tile(parent: HTMLElement, options: TileOptions): HTMLElement {
   const element = parent.createDiv({ cls: "atlas-tile" });
+  if (options.color) element.style.setProperty("--atlas-type-color", options.color);
   const top = element.createDiv({ cls: "atlas-tile-top" });
   top.createSpan({ cls: "atlas-tile-glyph", text: options.glyph });
   top.createSpan({ cls: "atlas-tile-count", text: String(options.count) });
