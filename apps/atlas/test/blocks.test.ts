@@ -14,6 +14,8 @@ import {
   layoutGrid,
   lockTag,
   memoToggleLabel,
+  metaLine,
+  miniTrack,
   objectChip,
   objectList,
   opensInNewLeaf,
@@ -46,6 +48,9 @@ describe("block data", () => {
     expect(badgeTone("todo")).toBe("blue");
     expect(badgeTone("superseded")).toBe("dead");
     expect(badgeTone("something else")).toBe("dead");
+    expect(badgeTone("active")).toBe("ok");
+    expect(badgeTone("completed")).toBe("ok");
+    expect(badgeTone("planned")).toBe("dead");
   });
 
   it("maps issue priorities to badge tones", () => {
@@ -138,6 +143,22 @@ describe("block builders", () => {
     expect(rows[1].hasClass("is-done")).toBe(true);
   });
 
+  it("shows a dimmed snippet inside the title of a list row", () => {
+    const root = fakeRoot();
+    objectList(root, [{ id: "NOTE-1", title: "Alpha", snippet: "first line" }]);
+    expect(root.find("atlas-list-title").text).toBe("Alphafirst line");
+    expect(root.find("atlas-list-snippet").text).toBe("first line");
+  });
+
+  it("builds a short track with its count, and a line of small facts", () => {
+    const root = fakeRoot();
+    const track = miniTrack(root, { done: 1, total: 4 }) as never as ReturnType<typeof fakeRoot>;
+    expect(track.find("atlas-minitrack").children[0].styles.get("--atlas-progress")).toBe("25%");
+    expect(track.find("atlas-minitrack-count").text).toBe("1/4");
+    metaLine(root, ["a", "b"]);
+    expect(root.find("atlas-meta-line").text).toBe("ab");
+  });
+
   it("sets the progress width through a custom property", () => {
     const root = fakeRoot();
     const track = progressTrack(root, 75) as never as ReturnType<typeof fakeRoot>;
@@ -158,6 +179,17 @@ describe("block builders", () => {
     const { body } = card(root, { title: "Atlas", id: "PRJ-13", glyph: "▣" });
     expect(root.find("atlas-card-id").text).toBe("▣ PRJ-13");
     expect(root.find("atlas-card-body")).toBe(body as never);
+  });
+
+  it("puts a swatch before the card title and an aside at the end of the top row", () => {
+    const root = fakeRoot();
+    card(root, { title: "Core", swatch: "#7c3aed", aside: "owner Kim" });
+    expect(root.find("atlas-swatch").styles.get("--atlas-swatch")).toBe("#7c3aed");
+    expect(root.find("atlas-card-title").text).toBe("Core");
+    expect(root.find("atlas-card-aside").text).toBe("owner Kim");
+    const plain = fakeRoot();
+    card(plain, { title: "Plain" });
+    expect(plain.findAll("atlas-swatch")).toHaveLength(0);
   });
 
   it("marks only the latest timeline point as now", () => {

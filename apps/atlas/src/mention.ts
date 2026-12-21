@@ -35,8 +35,13 @@ function rankOf(object: AtlasObject, needle: string): number | null {
   return null;
 }
 
+/** True when the id or the title contains the query; an empty query matches everything. */
+export function matchesQuery(object: AtlasObject, query: string): boolean {
+  return rankOf(object, query.trim().toLowerCase()) !== null;
+}
+
 /** ID prefix first, then title prefix, then contains; ties keep the index order. */
-export function rankMentions(objects: readonly AtlasObject[], query: string): AtlasObject[] {
+export function rankObjects(objects: readonly AtlasObject[], query: string): AtlasObject[] {
   const needle = query.toLowerCase();
   return objects
     .flatMap((object, order) => {
@@ -44,8 +49,11 @@ export function rankMentions(objects: readonly AtlasObject[], query: string): At
       return rank === null ? [] : [{ object, rank, order }];
     })
     .sort((a, b) => a.rank - b.rank || a.order - b.order)
-    .slice(0, MAX_MENTION_RESULTS)
     .map(({ object }) => object);
+}
+
+export function rankMentions(objects: readonly AtlasObject[], query: string): AtlasObject[] {
+  return rankObjects(objects, query).slice(0, MAX_MENTION_RESULTS);
 }
 
 /** What replaces "@query" in the note. */

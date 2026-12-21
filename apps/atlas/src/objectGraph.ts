@@ -175,7 +175,7 @@ export class ObjectGraph {
 type ViaFilter = readonly (string | null)[];
 
 /** Objects of `type` that link to `target`, in index order. */
-function linkedFrom(
+export function linkedFrom(
   graph: ObjectGraph,
   target: string,
   type: ObjectType,
@@ -191,7 +191,12 @@ function linkedFrom(
 }
 
 /** Objects of `type` that `path` links to through `key`, in link order. */
-function linkedTo(graph: ObjectGraph, path: string, key: string, type: ObjectType): AtlasObject[] {
+export function linkedTo(
+  graph: ObjectGraph,
+  path: string,
+  key: string,
+  type: ObjectType,
+): AtlasObject[] {
   const found = new Map<string, AtlasObject>();
   for (const edge of graph.outgoing(path)) {
     if (edge.key !== key) continue;
@@ -233,12 +238,19 @@ const ISSUE_STATUSES = ["backlog", "todo", "paused", "progressing", "done", "can
 const ISSUE_TODO = ["backlog", "todo"];
 const ISSUE_IN_PROGRESS = ["progressing", "paused"];
 const PROJECT_STATUSES = ["planned", "paused", "progressing", "ongoing", "completed", "canceled"];
+const INITIATIVE_STATUSES = ["planned", "active", "completed", "canceled"];
 const ACTIVE_PROJECT_STATUSES = ["progressing", "ongoing", "paused"];
 
 /** Mirrors how the tracker reads a missing or unknown status. */
 export function issueStatusOf(issue: AtlasObject): string {
   const status = stringField(issue, KEYS.status)?.toLowerCase();
   return status && ISSUE_STATUSES.includes(status) ? status : "backlog";
+}
+
+/** Mirrors the tracker: a missing or unknown status is active. */
+export function initiativeStatusOf(initiative: AtlasObject): string {
+  const status = stringField(initiative, KEYS.status)?.toLowerCase();
+  return status && INITIATIVE_STATUSES.includes(status) ? status : "active";
 }
 
 export function projectStatusOf(project: AtlasObject): string {

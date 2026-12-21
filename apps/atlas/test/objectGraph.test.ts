@@ -8,6 +8,7 @@ import {
   decisionChain,
   decisionImpact,
   initiativeOverview,
+  initiativeStatusOf,
   issueStatusOf,
   meetingActionItems,
   meetingAttendees,
@@ -417,6 +418,13 @@ describe("status helpers", () => {
     expect(projectStatusOf(object("project", { mnt_status: "active" }))).toBe("progressing");
     expect(projectStatusOf(object("project", { mnt_status: "paused" }))).toBe("paused");
     expect(projectStatusOf(object("project", {}))).toBe("planned");
+  });
+
+  it("reads initiative statuses as the tracker does", () => {
+    expect(initiativeStatusOf(object("initiative", { mnt_status: "Planned" }))).toBe("planned");
+    expect(initiativeStatusOf(object("initiative", { mnt_status: "completed" }))).toBe("completed");
+    expect(initiativeStatusOf(object("initiative", {}))).toBe("active");
+    expect(initiativeStatusOf(object("initiative", { mnt_status: "weird" }))).toBe("active");
   });
 
   it("counts progress as done over all but canceled", () => {

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "bun:test";
 
-import { MAX_MENTION_RESULTS, detectMention, mentionLink, rankMentions } from "../src/mention";
+import {
+  MAX_MENTION_RESULTS,
+  detectMention,
+  matchesQuery,
+  mentionLink,
+  rankMentions,
+  rankObjects,
+} from "../src/mention";
 import { note, setup } from "./graphFixtures";
 
 describe("detectMention", () => {
@@ -73,6 +80,24 @@ describe("rankMentions", () => {
       Array.from({ length: MAX_MENTION_RESULTS + 5 }, (_, at) => note("note", `NOTE-${at + 1} n`)),
     );
     expect(rankMentions(many.index.list(), "")).toHaveLength(MAX_MENTION_RESULTS);
+  });
+});
+
+describe("rankObjects and matchesQuery", () => {
+  const { index } = setup(
+    Array.from({ length: MAX_MENTION_RESULTS + 5 }, (_, at) => note("note", `NOTE-${at + 1} n`)),
+  );
+
+  it("ranks without a cap, so a screen can list every match", () => {
+    expect(rankObjects(index.list(), "")).toHaveLength(MAX_MENTION_RESULTS + 5);
+    expect(rankObjects(index.list(), "note-1")).toHaveLength(11);
+  });
+
+  it("tells whether one object matches, ignoring case and outer spaces", () => {
+    const [first] = index.list();
+    expect(matchesQuery(first, "")).toBe(true);
+    expect(matchesQuery(first, " note-1 ")).toBe(true);
+    expect(matchesQuery(first, "zzz")).toBe(false);
   });
 });
 

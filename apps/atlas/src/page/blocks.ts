@@ -5,6 +5,8 @@ export type BadgeTone = "ok" | "prog" | "warn" | "dead" | "blue" | "red";
 
 const BADGE_TONES: Readonly<Record<string, BadgeTone>> = {
   accepted: "ok",
+  active: "ok",
+  completed: "ok",
   done: "ok",
   progressing: "prog",
   ongoing: "prog",
@@ -115,6 +117,27 @@ export function progressTrack(parent: HTMLElement, percent: number, large = fals
   return track;
 }
 
+/** A short bar with its count beside it, for rows of a table. */
+export function miniTrack(
+  parent: HTMLElement,
+  options: { done: number; total: number },
+): HTMLElement {
+  const element = parent.createSpan({ cls: "atlas-minitrack-wrap" });
+  const track = element.createSpan({ cls: "atlas-minitrack" });
+  track
+    .createEl("i")
+    .style.setProperty("--atlas-progress", `${progressPercent(options.done, options.total)}%`);
+  element.createSpan({ cls: "atlas-minitrack-count", text: `${options.done}/${options.total}` });
+  return element;
+}
+
+/** Small facts on one line, for example "3 projects" and "9 open". */
+export function metaLine(parent: HTMLElement, parts: readonly string[]): HTMLElement {
+  const line = parent.createDiv({ cls: "atlas-meta-line" });
+  for (const part of parts) line.createSpan({ text: part });
+  return line;
+}
+
 export function statCell(
   parent: HTMLElement,
   options: { value: string | number; label: string },
@@ -192,6 +215,8 @@ export interface ListItem {
   glyph?: string;
   id?: string | null;
   title: string;
+  /** A dimmed line of text after the title, for example the first line of a note. */
+  snippet?: string;
   /** Small text at the end of the row, for example how the item is linked. */
   via?: string;
   /** A status shown as a badge at the end of the row. */
@@ -227,7 +252,8 @@ export function objectList(
     const row = list.createEl("li", { cls: item.done ? "is-done" : undefined });
     if (item.glyph) row.createSpan({ cls: "atlas-list-glyph", text: item.glyph });
     if (item.id !== undefined) row.createSpan({ cls: "atlas-list-id", text: item.id ?? "" });
-    row.createSpan({ cls: "atlas-list-title", text: item.title });
+    const title = row.createSpan({ cls: "atlas-list-title", text: item.title });
+    if (item.snippet) title.createSpan({ cls: "atlas-list-snippet", text: item.snippet });
     if (item.via) row.createSpan({ cls: "atlas-list-via", text: item.via });
     if (item.badge) statusBadge(row, item.badge);
     if (item.onOpen) makeOpenable(row, item.onOpen);
@@ -253,6 +279,10 @@ export function card(
     glyph?: string;
     /** Shown as a badge at the end of the top row. */
     status?: string;
+    /** Small text at the end of the top row. */
+    aside?: string;
+    /** A color shown before the title. */
+    swatch?: string | null;
     onOpen?: OpenHandler;
   },
 ): Card {
@@ -261,7 +291,11 @@ export function card(
   const label = [options.glyph, options.id].filter(Boolean).join(" ");
   if (label) top.createSpan({ cls: "atlas-card-id", text: label });
   if (options.status) statusBadge(top, options.status);
-  element.createDiv({ cls: "atlas-card-title", text: options.title });
+  if (options.aside) top.createSpan({ cls: "atlas-card-aside", text: options.aside });
+  const title = element.createDiv({ cls: "atlas-card-title" });
+  if (options.swatch)
+    title.createSpan({ cls: "atlas-swatch" }).style.setProperty("--atlas-swatch", options.swatch);
+  title.createSpan({ text: options.title });
   if (options.onOpen) makeOpenable(element, options.onOpen);
   return { card: element, body: element.createDiv({ cls: "atlas-card-body" }) };
 }
@@ -317,7 +351,7 @@ export function lockTag(parent: HTMLElement, owner: string): HTMLElement {
   return parent.createSpan({ cls: "atlas-lock", text: `🔒 ${owner}` });
 }
 
-export type GridShape = "two" | "three" | "four" | "side";
+export type GridShape = "two" | "three" | "four" | "five" | "side" | "wide-side";
 
 /** Columns for panels and cards; the page stacks them when its pane is narrow. */
 export function layoutGrid(parent: HTMLElement, shape: GridShape): HTMLElement {

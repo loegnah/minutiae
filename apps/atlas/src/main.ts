@@ -1,6 +1,7 @@
 import { Plugin, TFile } from "obsidian";
 
 import { registerObjectCommands } from "./commands";
+import { ATLAS_VIEW_TYPE, AtlasHomeView, OPEN_ATLAS_COMMAND, openAtlas } from "./home/view";
 import { ObjectLinkSuggest } from "./linkSuggest";
 import { ObjectGraph } from "./objectGraph";
 import { ObjectIndex } from "./objectIndex";
@@ -28,14 +29,10 @@ export default class MinutiaeAtlasPlugin extends Plugin {
       void this.saveData(expandedBodiesData(paths));
     });
     const noteLines = new NoteLines(createNoteSource(this.app));
-    const pages = new PageMounter(
-      this.app,
-      this.objects,
-      this.graph,
-      createPageActions(this.app, this.objects),
-      bodies,
-      noteLines,
-    );
+    const actions = createPageActions(this.app, this.objects, (type) => {
+      void openAtlas(this.app, type);
+    });
+    const pages = new PageMounter(this.app, this.objects, this.graph, actions, bodies, noteLines);
 
     this.registerEvent(
       metadataCache.on("changed", (file) => {
@@ -66,6 +63,17 @@ export default class MinutiaeAtlasPlugin extends Plugin {
     );
 
     registerObjectCommands(this, this.objects);
+    this.registerView(
+      ATLAS_VIEW_TYPE,
+      (leaf) =>
+        new AtlasHomeView(leaf, { objects: this.objects, graph: this.graph, noteLines, actions }),
+    );
+    this.addRibbonIcon("map", "Open Atlas", () => void openAtlas(this.app));
+    this.addCommand({
+      id: OPEN_ATLAS_COMMAND,
+      name: "Open Atlas",
+      callback: () => void openAtlas(this.app),
+    });
     this.registerEditorSuggest(new ObjectLinkSuggest(this.app, this.objects));
 
     const refreshPages = () => pages.scheduleRefresh();

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "bun:test";
 
-import { dateOnly, formatDuration, formatWhen, monthDay, plainTaskText } from "../src/page/format";
+import {
+  clockLabel,
+  dateOnly,
+  formatDuration,
+  formatWhen,
+  monthDay,
+  parseDate,
+  plainTaskText,
+} from "../src/page/format";
 
 describe("formatWhen", () => {
   it("adds the weekday and keeps the time", () => {
@@ -24,6 +32,21 @@ describe("date parts", () => {
     expect(monthDay("2026-12-05")).toBe("12-05");
     expect(monthDay(null)).toBeNull();
     expect(dateOnly("nope")).toBeNull();
+  });
+});
+
+describe("clockLabel and parseDate", () => {
+  it("writes a 24-hour time in the 12-hour way", () => {
+    expect(clockLabel("00:05")).toBe("오전 12:05");
+    expect(clockLabel("09:30")).toBe("오전 9:30");
+    expect(clockLabel("12:00")).toBe("오후 12:00");
+    expect(clockLabel("14:00")).toBe("오후 2:00");
+  });
+
+  it("gives the weekday and the time of a stored value", () => {
+    expect(parseDate("2026-12-21T14:00")).toMatchObject({ weekday: "월", time: "14:00" });
+    expect(parseDate("2026-12-21")?.time).toBeNull();
+    expect(parseDate("nope")).toBeNull();
   });
 });
 

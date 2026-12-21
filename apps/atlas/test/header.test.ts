@@ -26,6 +26,16 @@ describe("objectHeader", () => {
     expect(root.find("atlas-swatch").styles.get("--atlas-swatch")).toBe("#7c3aed");
   });
 
+  it("opens the index of the type from the type name", () => {
+    const root = fakeRoot();
+    const { ctx, typeIndexes } = makeContext(initiative);
+    objectHeader(root, ctx);
+    const name = root.find("atlas-type-name");
+    expect(name.attrs.get("aria-label")).toBe("Atlas에서 Initiative 인덱스 열기");
+    name.dispatch("click", { metaKey: false, ctrlKey: false });
+    expect(typeIndexes).toEqual(["initiative"]);
+  });
+
   it("renames on a title change and restores the title when nothing was renamed", async () => {
     const root = fakeRoot();
     const { ctx, renames } = makeContext(initiative);

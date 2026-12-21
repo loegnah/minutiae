@@ -4,6 +4,7 @@ import type { App } from "obsidian";
 
 import { chooseObjectRef, createFromPlan } from "../objectCreator";
 import type { ObjectIndex } from "../objectIndex";
+import type { ObjectType } from "../schema";
 import type { PageActions } from "./context";
 import { titleRenamePath } from "./fieldEditors";
 import { ObjectPicker } from "./linkPicker";
@@ -16,7 +17,11 @@ interface AppWithCommands {
   commands: { executeCommandById(id: string): boolean };
 }
 
-export function createPageActions(app: App, objects: ObjectIndex): PageActions {
+export function createPageActions(
+  app: App,
+  objects: ObjectIndex,
+  openTypeIndex: (type: ObjectType) => void,
+): PageActions {
   const { vault, workspace, metadataCache, fileManager } = app;
   return {
     openObject(path, newLeaf) {
@@ -48,6 +53,8 @@ export function createPageActions(app: App, objects: ObjectIndex): PageActions {
         else frontmatter[key] = change.value;
       });
     },
+
+    openTypeIndex,
 
     openInTracker() {
       const { commands } = app as unknown as AppWithCommands;

@@ -1,7 +1,7 @@
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 const DATE_TIME_PATTERN = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}:\d{2}))?/;
 
-interface DateParts {
+export interface DateParts {
   date: string;
   month: number;
   day: number;
@@ -9,7 +9,7 @@ interface DateParts {
   time: string | null;
 }
 
-function parseDate(raw: unknown): DateParts | null {
+export function parseDate(raw: unknown): DateParts | null {
   const match = typeof raw === "string" ? DATE_TIME_PATTERN.exec(raw.trim()) : null;
   if (!match) return null;
   const [, year, month, day, time] = match;
@@ -42,6 +42,13 @@ export function monthDay(raw: unknown): string | null {
   const parts = parseDate(raw);
   if (!parts) return null;
   return `${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
+}
+
+/** "14:00" as "오후 2:00"; the stored time is 24-hour. */
+export function clockLabel(time: string): string {
+  const [hour, minute] = time.split(":").map(Number);
+  const period = hour < 12 ? "오전" : "오후";
+  return `${period} ${hour % 12 || 12}:${String(minute).padStart(2, "0")}`;
 }
 
 /** Minutes as "45m"; zero, negative and non-numbers have no text. */

@@ -2,7 +2,7 @@ import type { CreatePlan } from "../src/create";
 import type { AtlasObject, ObjectRef } from "../src/objectIndex";
 import { type LayoutContext, type PageActions, createCleanupRegistry } from "../src/page/context";
 import type { FieldChange } from "../src/page/fieldEditors";
-import { TYPE_SCHEMAS } from "../src/schema";
+import { type ObjectType, TYPE_SCHEMAS } from "../src/schema";
 
 export interface ContextOptions {
   expanded?: boolean;
@@ -18,6 +18,7 @@ export function makeContext(object: AtlasObject, options: ContextOptions = {}) {
   const opened: [string, boolean][] = [];
   const expansions: boolean[] = [];
   const tracker = { opens: 0 };
+  const typeIndexes: ObjectType[] = [];
   const plans: CreatePlan[] = [];
   const pickerChoices: (readonly ObjectRef[])[] = [];
   const actions: PageActions = {
@@ -30,6 +31,7 @@ export function makeContext(object: AtlasObject, options: ContextOptions = {}) {
     writeField: async (_object, key, change) => {
       writes.push([key, change]);
     },
+    openTypeIndex: (type) => typeIndexes.push(type),
     openInTracker: () => {
       tracker.opens += 1;
     },
@@ -65,5 +67,5 @@ export function makeContext(object: AtlasObject, options: ContextOptions = {}) {
       },
     },
   };
-  return { ctx, writes, renames, opened, expansions, tracker, plans, pickerChoices };
+  return { ctx, writes, renames, opened, expansions, tracker, plans, pickerChoices, typeIndexes };
 }

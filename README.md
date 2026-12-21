@@ -21,6 +21,7 @@ Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 �
 - **Minutiae Atlas** (`apps/atlas`, id `minutiae-atlas`)
   - **타입이 있는 객체**: `minutiae/object/<type>/`의 노트를 객체로 다룬다. 문서형은 decision, meeting, note, issue이고 허브형은 initiative, project, person, organization, component다. initiative, project, issue는 트래커와 같은 노트를 쓴다. 파일 이름과 `object.json` 규칙은 트래커와 같다.
   - **타입별 화면**: 객체를 열면 에디터 위아래에 그 타입의 화면이 붙는다. 문서형은 본문이 중심이고(decision 대체 사슬, meeting 액션 아이템과 이전·다음 미팅) 허브형은 연결이 중심이며 본문은 접힌 메모다(initiative의 project 진행률, person의 미팅 이력, component의 의존 관계). 속성 이름은 `mnt_`를 뗀 값으로 보이고 트래커 필드는 읽기 전용이다.
+  - **Atlas 탭(홈과 타입 인덱스)**: 왼쪽 리본 아이콘이나 명령 `Open Atlas`로 연다. 이미 열려 있으면 그 탭으로 가고 마지막으로 본 화면을 기억한다. 왼쪽 메뉴에 Home과 타입 9개(문서형, 허브형, 객체 수)가 있다. Home은 전체 객체 검색(ID, 제목), 빠른 만들기, 타입별 칸, 최근 수정, 검토 대기 decision, 열린 액션 아이템을 보인다. 타입 인덱스는 타입마다 모양이 다르다(decision 기록표, meeting 일정표, note 최근 수정 목록, issue 표와 트래커 입구, initiative·organization·component 카드, project initiative별 표, person 조직별 갤러리). 검색과 필터 칩으로 좁히고 `+ New`로 만든다. 객체 화면 제목 표시줄의 타입 이름을 누르면 그 타입의 인덱스가 열린다.
   - **만들기와 링크**: 명령 `New decision` 등(area 제외)으로 객체를 만들고 편집 중이면 커서 위치에 `[[<ID> <제목>|<제목>]]`을 넣는다. 화면의 버튼으로 관계를 미리 채운 객체(대체 결정, 다음 미팅 등)를 만든다. `@`를 입력하면 객체를 ID나 제목으로 찾아 링크한다. `Set object type`은 노트를 새 ID와 함께 타입 폴더로 옮긴다.
 
 - **Minutiae MCP** (`apps/mcp`, id `minutiae-mcp`, 데스크톱 전용)

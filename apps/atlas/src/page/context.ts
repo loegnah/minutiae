@@ -1,7 +1,7 @@
 import type { CreatePlan, CreatedObject } from "../create";
 import type { ObjectGraph } from "../objectGraph";
 import type { AtlasObject, ObjectRef } from "../objectIndex";
-import type { LinkTarget, TypeSchema } from "../schema";
+import type { LinkTarget, ObjectType, TypeSchema } from "../schema";
 import type { FieldChange } from "./fieldEditors";
 import { renderKey } from "./renderKey";
 
@@ -14,6 +14,8 @@ export interface PageActions {
   renameTitle(object: AtlasObject, title: string): Promise<boolean>;
   /** Touches only `key` in the frontmatter. */
   writeField(object: AtlasObject, key: string, change: FieldChange): Promise<void>;
+  /** Opens the Atlas tab at the index of `type`. */
+  openTypeIndex(type: ObjectType): void;
   /** Opens the tracker board; the tracker has no call that opens a single entity. */
   openInTracker(): void;
   linktextFor(path: string, sourcePath: string): string;

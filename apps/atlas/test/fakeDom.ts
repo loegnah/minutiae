@@ -41,6 +41,11 @@ export class FakeElement {
     return this.createEl("span", info);
   }
 
+  empty(): void {
+    this.children.length = 0;
+    this.ownText = "";
+  }
+
   addClass(...names: string[]): void {
     for (const name of names) if (name) this.classes.add(name);
   }

@@ -90,7 +90,7 @@ apps/atlas/
   - [x] Static & unit check: `bun run lint && bun run typecheck && bun test` (값 종류별 입력 → frontmatter 변경, 제목 → 새 파일 이름 계산을 테스트한다)
   - [ ] Real-surface check: 볼트에 decision 테스트 객체를 만들어 열면 헤더가 보이고 status를 accepted로 바꾸면 파일의 `mnt_status`가 `accepted`가 된다. 제목을 바꾸면 ID는 그대로다. 같은 노트를 다른 타입 폴더로 옮기면 화면이 사라진다. 라이트와 다크 테마에서 캡처한다. 테스트 객체는 확인 뒤 지운다.
 - **You see**: 객체 노트 위쪽에 트래커와 같은 회색 창 테두리와 줄무늬 제목 표시줄의 헤더가 보이고 속성 패널은 보이지 않는다.
-- **Notes**: 화면은 DOM 삽입으로 붙였다(`.cm-sizer`의 inline title 앞과 `.cm-contentContainer` 뒤, 읽기 모드는 `.markdown-preview-sizer`). 볼트에서 decision 테스트 객체의 헤더가 다크 테마로 보이고 속성 패널이 숨겨지는 것을 캡처로 확인했다. 속성 패널은 `!important` 없이는 숨겨지지 않았다. 헤더에서 값을 바꾸는 확인과 라이트 테마 캡처는 아직이다. 파일은 계획보다 많다(`header.ts`, `context.ts`, `objectQuery.ts`, `wikilink.ts`, `typeLook.ts`, `pageClasses.ts`, `pageActions.ts`, `linkPicker.ts`).
+- **Notes**: 화면은 DOM 삽입으로 붙였다(`.cm-sizer`의 inline title 앞과 `.cm-contentContainer` 뒤, 읽기 모드는 `.markdown-preview-sizer`). 볼트에서 decision 테스트 객체의 헤더가 다크 테마로 보이고 속성 패널이 숨겨지는 것을 캡처로 확인했다. 속성 패널은 `!important` 없이는 숨겨지지 않았다. 헤더에서 값을 바꾸는 확인과 라이트 테마 캡처는 아직이다. 파일은 계획보다 많다(`header.ts`, `context.ts`, `objectQuery.ts`, `wikilink.ts`, `typeLook.ts`, `pageClasses.ts`, `pageActions.ts`, `linkPicker.ts`). 사용자 요청으로 헤더와 패널의 좌우 여백(`--file-margins`)을 없애 본문 너비에 맞췄다.
 
 ## Phase 3: 관계 계산
 
@@ -200,6 +200,25 @@ apps/atlas/
   - [ ] Real-surface check: README에 적은 명령 이름과 키가 `apps/atlas/src`의 실제 이름과 같다(`grep`으로 대조).
 - **You see**: README에 Atlas 항목이 있다.
 - **Notes**: None.
+
+## Phase 9: Atlas 홈과 타입 인덱스
+
+- **Depends on**: Phase 6
+- **Files**:
+  - [x] Create `apps/atlas/src/home/view.ts` (ItemView), `apps/atlas/src/home/homePage.ts`, `apps/atlas/src/home/indexes/<type>.ts`
+  - [x] Edit `apps/atlas/src/main.ts`, `apps/atlas/src/page/header.ts`, `apps/atlas/styles.css`
+  - [x] Create `apps/atlas/test/home.test.ts`, `apps/atlas/test/indexes.test.ts`
+- **Changes**:
+  - [x] [mockup-home.html](./mockup-home.html)대로 Atlas 탭 하나(`ItemView`)를 만든다. 왼쪽은 Home과 타입 목록(문서형, 허브형, 객체 수), 오른쪽은 선택한 화면이다. 왼쪽 리본 아이콘과 `Open Atlas` 명령으로 열고 이미 열려 있으면 그 탭으로 간다. 마지막으로 본 화면을 기억한다.
+  - [x] Home: 전체 객체 검색(ID, 제목), 빠른 만들기 버튼, 타입 칸 9개(객체 수), 최근 수정 객체, 검토 대기 decision(`proposed`), 열린 액션 아이템.
+  - [x] 타입 인덱스 공통 틀: 검색, `+ New <type>`, 필터 칩, 정렬. 기본 보기만 만든다(decision 기록표, meeting 일정표, note 최근 수정 목록, issue 트래커 입구와 표, initiative 카드, project initiative별 표, person 조직별 갤러리, organization 카드, component 격자). 다른 보기 버튼은 이번에 넣지 않는다.
+  - [x] 항목을 누르면 객체 노트를 연다. 객체 화면 제목 표시줄의 타입 이름을 누르면 Atlas 탭의 그 타입 인덱스를 연다.
+  - [x] 객체 인덱스와 관계 그래프가 바뀌면 다시 그린다.
+- **Verification gate**:
+  - [x] Static & unit check: `bun run lint && bun run typecheck && bun test`
+  - [ ] Real-surface check: 리본 아이콘으로 Atlas 탭을 열고 Home의 타입별 수가 볼트의 객체 수와 같다. 각 타입 인덱스를 열어 mockup-home.html과 나란히 본다. 항목과 제목 표시줄 링크가 맞는 곳으로 간다.
+- **You see**: 리본 아이콘을 누르면 Atlas Home 탭이 열린다.
+- **Notes**: 계획한 파일 밖에 `home/{types,time,common,homeBlocks,frame,atlasScreens,indexes/index}.ts`와 `test/{atlasScreens.test.ts,homeFixtures.ts}`를 더했다. 화면 그리기와 데이터 만들기는 Obsidian 없이 테스트하도록 `atlasScreens.ts`(화면 전환, 검색, 칩)와 타입별 `indexes/<type>.ts`(모델 + 그리기)에 두고 `view.ts`만 `ItemView`를 맡는다. 검색 상자는 화면을 바꿀 때만 새로 만들어 입력 중 포커스와 한글 조합이 유지된다. 검색 순위는 `mention.ts`의 `rankObjects`(상한 없는 순위)를 `@` 제안, Home 검색, 인덱스 검색이 함께 쓴다. 필터 칩은 같은 묶음 안에서는 OR, 묶음끼리는 AND이고 아무것도 켜지 않으면 모두 보인다. 정렬은 고정이고 툴바에 글자로만 보인다(decision 날짜 ↓와 대체된 결정 맨 아래, meeting 날짜 ↓, note 최근 수정 ↓, issue ID ↓, 허브형 이름, project와 person은 initiative·조직별 묶음). issue 인덱스는 decision, meeting, note가 연결된 issue만 보이고 그런 issue가 하나도 없으면 열린 issue를 모두 보인다. 열린 액션 아이템은 미완료 체크박스가 있는 meeting의 본문을 `NoteLines`로 읽어 모으고 본문을 아직 못 읽은 meeting은 읽힌 뒤에 나타난다. 목업의 보기 전환 버튼, `+ Filter`, `⌘K`, 설명 문구는 넣지 않았다. `Open Atlas`는 이미 열린 탭이 있으면 그 탭으로 가고, 제목 표시줄의 타입 이름은 그 탭의 해당 인덱스를 연다. 탭 제목은 화면과 상관없이 `Atlas`다. 헤드리스 Chrome으로 같은 DOM 코드와 `styles.css`를 그려 Home과 아홉 타입 인덱스를 라이트로, Home을 다크로 확인했다. 실제 볼트 확인은 아직이다.
 
 ## Appendix A. Prototype evidence
 
