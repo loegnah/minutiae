@@ -16,11 +16,17 @@ export interface SidebarSyncView {
   containerEl?: SidebarSyncContainerEl;
 }
 
+export interface SidebarSyncContainer {
+  win?: { focus?: () => void } | null;
+}
+
 export interface SidebarSyncLeaf {
   view: SidebarSyncView;
   parent: object | null;
   isDeferred?: boolean;
+  loadIfDeferred?: () => Promise<void>;
   getRoot(): unknown;
+  getContainer?: () => SidebarSyncContainer | null | undefined;
   setViewState(viewState: { type: string; active?: boolean }): Promise<void>;
   detach(): void;
 }
@@ -30,8 +36,10 @@ export interface SidebarSyncSplit {
 }
 
 export interface SidebarSyncWorkspace<TLeaf extends SidebarSyncLeaf = SidebarSyncLeaf> {
+  rootSplit?: unknown;
   leftSplit: SidebarSyncSplit;
   rightSplit: SidebarSyncSplit;
+  activeTabGroup?: { getContainer?: () => SidebarSyncContainer | null | undefined } | null;
   getLeavesOfType(viewType: string): TLeaf[];
   getRightLeaf(split: boolean): TLeaf | null;
   revealLeaf(leaf: TLeaf): Promise<void>;
@@ -46,6 +54,8 @@ export type SidebarSyncAction<TLeaf extends SidebarSyncLeaf = SidebarSyncLeaf> =
 interface TabGroupLike {
   children?: unknown[];
   currentTab?: number;
+  selectTab?: (leaf: unknown) => void;
+  selectTabIndex?: (index: number) => void;
 }
 
 function isElementInside(
@@ -155,4 +165,55 @@ export async function revealOutlineInRightSidebar<TLeaf extends SidebarSyncLeaf>
   );
   workspace.setActiveLeaf(noteLeaf, { focus: hadFocusInNote || outlineStoleFocus });
   return true;
+}
+
+function isMainAreaLeaf<TLeaf extends SidebarSyncLeaf>(
+  workspace: SidebarSyncWorkspace<TLeaf>,
+  leaf: TLeaf,
+): boolean {
+  const root = leaf.getRoot();
+  return root !== workspace.leftSplit && root !== workspace.rightSplit;
+}
+
+export function pickPreferredTrackerLeaf<TLeaf extends SidebarSyncLeaf>(
+  workspace: SidebarSyncWorkspace<TLeaf>,
+  leaves: readonly TLeaf[],
+): TLeaf | null {
+  if (leaves.length === 0) return null;
+  const activeContainer = workspace.activeTabGroup?.getContainer?.() ?? null;
+  if (activeContainer) {
+    const inActiveWindow = leaves.find(
+      (leaf) => isMainAreaLeaf(workspace, leaf) && leaf.getContainer?.() === activeContainer,
+    );
+    if (inActiveWindow) return inActiveWindow;
+  }
+  const inMainArea = leaves.find((leaf) => isMainAreaLeaf(workspace, leaf));
+  return inMainArea ?? leaves[0] ?? null;
+}
+
+export async function revealAndFocusLeaf<TLeaf extends SidebarSyncLeaf>(
+  workspace: SidebarSyncWorkspace<TLeaf>,
+  leaf: TLeaf,
+  onFocused?: (leaf: TLeaf) => void,
+): Promise<void> {
+  await workspace.revealLeaf(leaf);
+  if (leaf.isDeferred && typeof leaf.loadIfDeferred === "function") {
+    await leaf.loadIfDeferred();
+  }
+
+  const parent = leaf.parent as TabGroupLike | null;
+  if (parent && Array.isArray(parent.children)) {
+    const index = parent.children.indexOf(leaf);
+    if (index !== -1 && parent.currentTab !== index) {
+      if (typeof parent.selectTab === "function") {
+        parent.selectTab(leaf);
+      } else if (typeof parent.selectTabIndex === "function") {
+        parent.selectTabIndex(index);
+      }
+    }
+  }
+
+  leaf.getContainer?.()?.win?.focus?.();
+  workspace.setActiveLeaf(leaf, { focus: true });
+  onFocused?.(leaf);
 }

@@ -1,5 +1,3 @@
-import type { Hotkey } from "obsidian";
-
 export type GlobalCommandId =
   | "open-tracker"
   | "open-tracker-sidebar"
@@ -16,8 +14,6 @@ export interface GlobalCommandSpec {
   id: GlobalCommandId;
   name: string;
   description: string;
-  hotkeys?: Hotkey[];
-  displayKeys?: string;
 }
 
 export const TRACKER_GLOBAL_COMMANDS: readonly GlobalCommandSpec[] = [
@@ -25,29 +21,21 @@ export const TRACKER_GLOBAL_COMMANDS: readonly GlobalCommandSpec[] = [
     id: "open-tracker",
     name: "Open Minutiae Tracker",
     description: "Open or focus the Tracker workspace",
-    hotkeys: [{ modifiers: ["Ctrl", "Shift"], key: "T" }],
-    displayKeys: "Ctrl+Shift+T",
   },
   {
     id: "create-issue",
     name: "Create tracker issue",
     description: "Create a new issue from anywhere",
-    hotkeys: [{ modifiers: ["Ctrl", "Shift"], key: "I" }],
-    displayKeys: "Ctrl+Shift+I",
   },
   {
     id: "create-project",
     name: "Create tracker project",
     description: "Create a new project from anywhere",
-    hotkeys: [{ modifiers: ["Ctrl", "Shift"], key: "P" }],
-    displayKeys: "Ctrl+Shift+P",
   },
   {
     id: "create-initiative",
     name: "Create tracker initiative",
     description: "Create a new initiative from anywhere",
-    hotkeys: [{ modifiers: ["Ctrl", "Shift"], key: "N" }],
-    displayKeys: "Ctrl+Shift+N",
   },
   {
     id: "create-area",
@@ -58,15 +46,11 @@ export const TRACKER_GLOBAL_COMMANDS: readonly GlobalCommandSpec[] = [
     id: "create-view",
     name: "Create tracker view",
     description: "Create a new custom view from anywhere",
-    hotkeys: [{ modifiers: ["Ctrl", "Shift"], key: "V" }],
-    displayKeys: "Ctrl+Shift+V",
   },
   {
     id: "open-tracker-sidebar",
     name: "Open Minutiae Tracker sidebar",
     description: "Reveal the Tracker navigation sidebar",
-    hotkeys: [{ modifiers: ["Ctrl", "Shift"], key: "B" }],
-    displayKeys: "Ctrl+Shift+B",
   },
   {
     id: "open-all-issues",

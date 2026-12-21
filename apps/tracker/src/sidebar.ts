@@ -180,7 +180,7 @@ export class TrackerSidebar {
       id: "views",
       label: "Views",
       add: {
-        title: "New view (Shift+V / Ctrl+Shift+V)",
+        title: "New view (Shift+V)",
         onClick: () => this.actions.onCreateView(),
       },
       emptyText: "No custom views",
@@ -227,7 +227,7 @@ export class TrackerSidebar {
       id: "projects",
       label: "Projects",
       add: {
-        title: "New project (Shift+P / Ctrl+Shift+P)",
+        title: "New project (Shift+P)",
         onClick: () =>
           this.actions.onCreateProject({
             initiativeId: scope.kind === "initiative" ? scope.initiativeId : null,
@@ -279,7 +279,7 @@ export class TrackerSidebar {
 
     const compose = this.el("button", "minutiae-tracker-icon-btn minutiae-tracker-brand-compose");
     compose.type = "button";
-    compose.title = "New issue (C / Ctrl+Shift+I)";
+    compose.title = "New issue (C)";
     compose.setAttribute("aria-label", "New issue");
     this.setIcon(compose, "square-pen", "+");
     compose.addEventListener("click", () =>

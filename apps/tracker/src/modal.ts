@@ -54,7 +54,6 @@ import {
   resolveProjectForIssue,
 } from "./query";
 import {
-  TRACKER_GLOBAL_COMMANDS,
   WORKSPACE_SHORTCUT_HELP,
   type WorkspaceShortcutCategory,
   isDeleteIssueShortcut,
@@ -2062,16 +2061,9 @@ export class ShortcutHelpModal extends Modal {
 
     const globalSection = scrollArea.createDiv({ cls: "minutiae-tracker-shortcut-section" });
     globalSection.createEl("h3", { text: "Global (Anywhere in Obsidian)" });
-    const globalList = globalSection.createDiv({ cls: "minutiae-tracker-shortcut-list" });
-    for (const cmd of TRACKER_GLOBAL_COMMANDS) {
-      if (!cmd.displayKeys) continue;
-      const row = globalList.createDiv({ cls: "minutiae-tracker-shortcut-row" });
-      row.createSpan({ cls: "minutiae-tracker-shortcut-desc", text: cmd.description });
-      row.createEl("kbd", { cls: "minutiae-tracker-kbd", text: cmd.displayKeys });
-    }
     globalSection.createDiv({
       cls: "minutiae-tracker-shortcut-note",
-      text: "Customize all global commands (including scope jumps) in Settings → Hotkeys.",
+      text: "No default global hotkeys are bound. Assign Tracker commands in Settings → Hotkeys.",
     });
 
     for (const category of SHORTCUT_CATEGORY_LABELS) {

@@ -5,10 +5,13 @@ import { ATLAS_VIEW_TYPE } from "@minutiae/shared/atlasApi";
 import {
   MARKDOWN_VIEW_TYPE,
   OUTLINE_VIEW_TYPE,
+  type SidebarSyncContainer,
   type SidebarSyncLeaf,
   type SidebarSyncSplit,
   type SidebarSyncWorkspace,
+  pickPreferredTrackerLeaf,
   resolveSidebarSyncAction,
+  revealAndFocusLeaf,
   revealOutlineInRightSidebar,
 } from "../src/sidebarSync";
 
@@ -22,6 +25,9 @@ interface FakeDoc {
 interface FakeTabGroup {
   children: FakeLeaf[];
   currentTab: number;
+  container?: SidebarSyncContainer;
+  selectTab?: (leaf: unknown) => void;
+  getContainer?: () => SidebarSyncContainer | undefined;
 }
 
 class FakeLeaf implements SidebarSyncLeaf {
@@ -30,7 +36,9 @@ class FakeLeaf implements SidebarSyncLeaf {
   isDeferred: boolean;
   shown: boolean;
   detached = false;
+  deferredLoaded = 0;
   readonly root: unknown;
+  readonly container?: SidebarSyncContainer;
   readonly doc: FakeDoc;
   readonly elementToken = {} as Element;
   private readonly outlinePluginEnabled: boolean;
@@ -39,6 +47,7 @@ class FakeLeaf implements SidebarSyncLeaf {
     viewType: string;
     root: unknown;
     parent?: FakeTabGroup | null;
+    container?: SidebarSyncContainer;
     isDeferred?: boolean;
     shown?: boolean;
     doc?: FakeDoc;
@@ -47,6 +56,7 @@ class FakeLeaf implements SidebarSyncLeaf {
     this.viewType = options.viewType;
     this.root = options.root;
     this.parent = options.parent ?? null;
+    this.container = options.container;
     this.isDeferred = options.isDeferred ?? false;
     this.shown = options.shown ?? true;
     this.doc = options.doc ?? { activeElement: null };
@@ -68,6 +78,15 @@ class FakeLeaf implements SidebarSyncLeaf {
     return this.root;
   }
 
+  getContainer(): SidebarSyncContainer | undefined {
+    return this.container;
+  }
+
+  async loadIfDeferred(): Promise<void> {
+    this.deferredLoaded += 1;
+    this.isDeferred = false;
+  }
+
   async setViewState(viewState: { type: string; active?: boolean }): Promise<void> {
     if (viewState.type === OUTLINE_VIEW_TYPE && !this.outlinePluginEnabled) {
       this.viewType = "empty";
@@ -85,12 +104,14 @@ class FakeWorkspace implements SidebarSyncWorkspace<FakeLeaf> {
   readonly rootSplit = { kind: "root" };
   readonly leftSplit: SidebarSyncSplit = { collapsed: false };
   readonly rightSplit: SidebarSyncSplit = { collapsed: false };
+  activeTabGroup: FakeTabGroup | null = null;
   readonly leaves: FakeLeaf[] = [];
   readonly revealed: FakeLeaf[] = [];
   readonly activeLeafCalls: Array<{ leaf: FakeLeaf; focus?: boolean }> = [];
   readonly doc: FakeDoc = { activeElement: null };
   outlinePluginEnabled = true;
   revealStealsFocus = false;
+  revealSwitchesTab = true;
 
   addLeaf(leaf: FakeLeaf): FakeLeaf {
     this.leaves.push(leaf);
@@ -114,7 +135,7 @@ class FakeWorkspace implements SidebarSyncWorkspace<FakeLeaf> {
 
   async revealLeaf(leaf: FakeLeaf): Promise<void> {
     this.revealed.push(leaf);
-    if (leaf.parent) {
+    if (this.revealSwitchesTab && leaf.parent) {
       const idx = leaf.parent.children.indexOf(leaf);
       if (idx !== -1) leaf.parent.currentTab = idx;
     }
@@ -361,5 +382,94 @@ describe("revealOutlineInRightSidebar", () => {
     expect(workspace.getLeavesOfType("empty")).toHaveLength(0);
     expect(workspace.revealed).toHaveLength(0);
     expect(workspace.activeLeafCalls).toEqual([{ leaf: noteLeaf, focus: true }]);
+  });
+});
+
+describe("pickPreferredTrackerLeaf", () => {
+  it("prefers a main-area tracker leaf in the active window over popout or sidebar leaves", () => {
+    const workspace = new FakeWorkspace();
+    const mainWindow: SidebarSyncContainer = { win: { focus: () => {} } };
+    const popoutWindow: SidebarSyncContainer = { win: { focus: () => {} } };
+    workspace.activeTabGroup = {
+      children: [],
+      currentTab: 0,
+      getContainer: () => mainWindow,
+    };
+
+    const sidebarLeaf = new FakeLeaf({
+      viewType: TRACKER_VIEW,
+      root: workspace.rightSplit,
+      container: mainWindow,
+    });
+    const popoutLeaf = new FakeLeaf({
+      viewType: TRACKER_VIEW,
+      root: { kind: "popout" },
+      container: popoutWindow,
+    });
+    const mainLeaf = new FakeLeaf({
+      viewType: TRACKER_VIEW,
+      root: workspace.rootSplit,
+      container: mainWindow,
+    });
+
+    expect(pickPreferredTrackerLeaf(workspace, [sidebarLeaf, popoutLeaf, mainLeaf])).toBe(mainLeaf);
+    expect(pickPreferredTrackerLeaf(workspace, [sidebarLeaf, popoutLeaf])).toBe(popoutLeaf);
+    expect(pickPreferredTrackerLeaf(workspace, [sidebarLeaf])).toBe(sidebarLeaf);
+    expect(pickPreferredTrackerLeaf(workspace, [])).toBeNull();
+  });
+});
+
+describe("revealAndFocusLeaf", () => {
+  it("loads a deferred background tab, switches to it, focuses its window, and activates it", async () => {
+    const workspace = new FakeWorkspace();
+    workspace.revealSwitchesTab = false;
+    let windowFocused = 0;
+    const container: SidebarSyncContainer = {
+      win: {
+        focus: () => {
+          windowFocused += 1;
+        },
+      },
+    };
+
+    const group: FakeTabGroup = {
+      children: [],
+      currentTab: 1,
+      selectTab: (target) => {
+        const idx = group.children.indexOf(target as FakeLeaf);
+        if (idx !== -1) group.currentTab = idx;
+      },
+    };
+    const trackerLeaf = new FakeLeaf({
+      viewType: TRACKER_VIEW,
+      root: workspace.rootSplit,
+      parent: group,
+      container,
+      isDeferred: true,
+      doc: workspace.doc,
+    });
+    const noteLeaf = new FakeLeaf({
+      viewType: MARKDOWN_VIEW_TYPE,
+      root: workspace.rootSplit,
+      parent: group,
+      container,
+      doc: workspace.doc,
+    });
+    group.children.push(trackerLeaf, noteLeaf);
+    workspace.addLeaf(trackerLeaf);
+    workspace.addLeaf(noteLeaf);
+
+    const focusedLeaves: FakeLeaf[] = [];
+    await revealAndFocusLeaf(workspace, trackerLeaf, (leaf) => {
+      focusedLeaves.push(leaf);
+    });
+
+    expect(workspace.revealed).toEqual([trackerLeaf]);
+    expect(trackerLeaf.deferredLoaded).toBe(1);
+    expect(trackerLeaf.isDeferred).toBe(false);
+    expect(group.currentTab).toBe(0);
+    expect(windowFocused).toBe(1);
+    expect(workspace.activeLeafCalls).toEqual([{ leaf: trackerLeaf, focus: true }]);
+    expect(focusedLeaves).toEqual([trackerLeaf]);
   });
 });

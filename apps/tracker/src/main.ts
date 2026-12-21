@@ -17,7 +17,12 @@ import type { BoardView } from "./model";
 import { type TrackerScope, cloneIssueFilters, cloneProjectFilters } from "./query";
 import { DEFAULT_SETTINGS, TrackerSettingTab, type TrackerSettings } from "./settings";
 import { type GlobalCommandId, TRACKER_GLOBAL_COMMANDS } from "./shortcuts";
-import { resolveSidebarSyncAction, revealOutlineInRightSidebar } from "./sidebarSync";
+import {
+  pickPreferredTrackerLeaf,
+  resolveSidebarSyncAction,
+  revealAndFocusLeaf,
+  revealOutlineInRightSidebar,
+} from "./sidebarSync";
 import {
   TrackerStore,
   createObsidianVaultAdapter,
@@ -95,7 +100,6 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       this.addCommand({
         id: spec.id,
         name: spec.name,
-        hotkeys: spec.hotkeys,
         callback: commandHandlers[spec.id],
       });
     }
@@ -295,25 +299,40 @@ export default class MinutiaeTrackerPlugin extends Plugin {
     }
   }
 
-  async activateView(): Promise<void> {
-    const existing = this.app.workspace.getLeavesOfType(TRACKER_VIEW_TYPE);
-    const leaf = existing[0] ?? this.app.workspace.getLeaf("tab");
-    if (existing.length === 0) {
-      await leaf.setViewState({ type: TRACKER_VIEW_TYPE, active: true });
-    }
-    await this.ensureSidebarRevealed(leaf);
-    await this.focusTrackerLeaf(leaf);
+  isSyncingSidebar(): boolean {
+    return this.syncingSidebar;
   }
 
-  private async focusTrackerLeaf(leaf: WorkspaceLeaf): Promise<void> {
+  async activateView(): Promise<void> {
     await this.waitForPendingSidebarSync();
     await this.runSidebarSync("focus", async () => {
-      await this.app.workspace.revealLeaf(leaf);
-      this.app.workspace.setActiveLeaf(leaf, { focus: true });
-      if (leaf.view instanceof TrackerView) {
-        leaf.view.focusWorkspace();
+      const existing = this.app.workspace.getLeavesOfType(TRACKER_VIEW_TYPE);
+      const leaf =
+        pickPreferredTrackerLeaf(this.app.workspace, existing) ?? this.app.workspace.getLeaf("tab");
+      if (existing.length === 0) {
+        await leaf.setViewState({ type: TRACKER_VIEW_TYPE, active: true });
       }
+      try {
+        await this.revealTrackerSidebarLeaf();
+      } catch {
+        // Focusing the tracker tab must still succeed even if sidebar reveal fails.
+      }
+      await revealAndFocusLeaf(this.app.workspace, leaf, (focusedLeaf) => {
+        if (focusedLeaf.view instanceof TrackerView) {
+          focusedLeaf.view.focusWorkspace();
+        }
+      });
     });
+  }
+
+  private async revealTrackerSidebarLeaf(): Promise<void> {
+    const existing = this.app.workspace.getLeavesOfType(TRACKER_SIDEBAR_VIEW_TYPE);
+    const sidebarLeaf = existing[0] ?? this.app.workspace.getRightLeaf(false);
+    if (!sidebarLeaf) return;
+    if (existing.length === 0) {
+      await sidebarLeaf.setViewState({ type: TRACKER_SIDEBAR_VIEW_TYPE, active: true });
+    }
+    await this.app.workspace.revealLeaf(sidebarLeaf);
   }
 
   async syncSidebarForLeaf(leaf: WorkspaceLeaf): Promise<void> {
@@ -337,18 +356,13 @@ export default class MinutiaeTrackerPlugin extends Plugin {
 
   async ensureSidebarRevealed(keepActiveLeaf?: WorkspaceLeaf): Promise<void> {
     if (this.sidebarSyncPromise) {
-      const wasTrackerReveal = this.sidebarSyncKind === "tracker";
+      const alreadyRevealingTracker =
+        this.sidebarSyncKind === "tracker" || this.sidebarSyncKind === "focus";
       await this.waitForPendingSidebarSync();
-      if (wasTrackerReveal) return;
+      if (alreadyRevealingTracker) return;
     }
     await this.runSidebarSync("tracker", async () => {
-      const existing = this.app.workspace.getLeavesOfType(TRACKER_SIDEBAR_VIEW_TYPE);
-      const sidebarLeaf = existing[0] ?? this.app.workspace.getRightLeaf(false);
-      if (!sidebarLeaf) return;
-      if (existing.length === 0) {
-        await sidebarLeaf.setViewState({ type: TRACKER_SIDEBAR_VIEW_TYPE, active: true });
-      }
-      await this.app.workspace.revealLeaf(sidebarLeaf);
+      await this.revealTrackerSidebarLeaf();
       if (keepActiveLeaf) {
         this.app.workspace.setActiveLeaf(keepActiveLeaf, { focus: false });
       }

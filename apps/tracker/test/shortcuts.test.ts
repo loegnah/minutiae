@@ -16,22 +16,14 @@ import {
 } from "../src/shortcuts";
 
 describe("tracker shortcut registry", () => {
-  it("defines unique global command IDs and non-colliding Ctrl+Shift default hotkeys", () => {
+  it("defines unique global command IDs without default Obsidian hotkeys", () => {
     const ids = TRACKER_GLOBAL_COMMANDS.map((cmd) => cmd.id);
     expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toContain("open-tracker");
 
-    const boundKeys = TRACKER_GLOBAL_COMMANDS.flatMap((cmd) =>
-      (cmd.hotkeys ?? []).map((hk) => `${hk.modifiers.join("+")}+${hk.key.toUpperCase()}`),
-    );
-    expect(boundKeys).toEqual([
-      "Ctrl+Shift+T",
-      "Ctrl+Shift+I",
-      "Ctrl+Shift+P",
-      "Ctrl+Shift+N",
-      "Ctrl+Shift+V",
-      "Ctrl+Shift+B",
-    ]);
-    expect(new Set(boundKeys).size).toBe(boundKeys.length);
+    for (const cmd of TRACKER_GLOBAL_COMMANDS) {
+      expect("hotkeys" in cmd).toBe(false);
+    }
   });
 
   it("exposes help entries covering creation, view, scope, navigation, and item actions", () => {
