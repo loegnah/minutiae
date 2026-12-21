@@ -1775,10 +1775,23 @@ describe("TrackerWorkspace project grouping on the issue Kanban", () => {
       created: `${year}-03-01T10:00:00`,
       started: `${year}-05-06T10:00:00`,
     });
+    const workedStart = new Date();
+    workedStart.setDate(workedStart.getDate() - 3);
+    workedStart.setHours(10, 0, 0, 0);
+    const workedEnd = new Date();
+    workedEnd.setDate(workedEnd.getDate() - 1);
+    workedEnd.setHours(10, 0, 0, 0);
+    const pad = (value: number) => String(value).padStart(2, "0");
+    const toLocalIso = (date: Date) =>
+      `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:00:00`;
+    const toMonthDay = (date: Date) => {
+      const monthDay = `${date.getMonth() + 1}/${date.getDate()}`;
+      return date.getFullYear() === year ? monthDay : `${date.getFullYear()}/${monthDay}`;
+    };
     await setFrontmatter("minutiae/object/issue/ISS-2 Other task.md", {
       status: "done",
-      started: `${year}-05-06T10:00:00`,
-      completed: `${year}-05-08T10:00:00`,
+      started: toLocalIso(workedStart),
+      completed: toLocalIso(workedEnd),
     });
     store.refresh();
     const cardOf = (id: string) =>
@@ -1803,7 +1816,9 @@ describe("TrackerWorkspace project grouping on the issue Kanban", () => {
     expect(dateOf("ISS-3").dataset.dateKind).toBe("started");
     expect(dateOf("ISS-3").textContent).toBe("5/6");
     expect(dateOf("ISS-2").dataset.dateKind).toBe("worked");
-    expect(dateOf("ISS-2").textContent).toBe("5/6 ~ 5/8");
+    expect(dateOf("ISS-2").textContent).toBe(
+      `${toMonthDay(workedStart)} ~ ${toMonthDay(workedEnd)}`,
+    );
     expect(cardOf("ISS-4").querySelector(".minutiae-tracker-card-date")).toBeNull();
     expect(cardOf("ISS-4").querySelector(".minutiae-tracker-card-labels")).toBeNull();
   });
@@ -1854,22 +1869,42 @@ describe("TrackerWorkspace folds paused, done, and canceled issues out of regula
     getData: () => id,
   });
 
+  function localIso(date: Date): string {
+    const pad = (value: number) => String(value).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:00`;
+  }
+
+  function recentLocalDay(daysAgo: number, hour: number): Date {
+    const date = new Date();
+    date.setDate(date.getDate() - daysAgo);
+    date.setHours(hour, 0, 0, 0);
+    return date;
+  }
+
+  function formatDayLabel(date: Date): string {
+    const monthDay = `${date.getMonth() + 1}/${date.getDate()}`;
+    return date.getFullYear() === new Date().getFullYear()
+      ? monthDay
+      : `${date.getFullYear()}/${monthDay}`;
+  }
+
   function seedDoneIssues(vault: SimpleVaultAdapter, count: number): string[] {
     const ids: string[] = [];
-    for (let day = 1; day <= count; day += 1) {
-      const id = `ISS-${100 + day}`;
+    const baseMs = Date.now() - 3_600_000;
+    for (let index = 1; index <= count; index += 1) {
+      const id = `ISS-${100 + index}`;
       ids.push(id);
       vault.seed(
-        `minutiae/object/issue/${id} Done ${day}.md`,
+        `minutiae/object/issue/${id} Done ${index}.md`,
         trackerFrontmatter({
           type: "issue",
           status: "done",
           project: "PRJ-1",
-          completed: `2026-11-${String(day).padStart(2, "0")}T09:00:00`,
+          completed: localIso(new Date(baseMs - (count - index) * 3_600_000)),
         }),
       );
     }
-    // Most recently completed first; the seed clock gives earlier days the newer mtime on purpose.
+    // Most recently completed first; the seed clock gives earlier items the newer mtime on purpose.
     return ids.reverse();
   }
 
@@ -1947,27 +1982,28 @@ describe("TrackerWorkspace folds paused, done, and canceled issues out of regula
 
   it("groups Done under completion-day headers, latest day and latest completion first", () => {
     const { container, vault, store } = createWorkspaceHarness();
-    const year = new Date().getFullYear();
-    const seedDone = (id: string, completed: string) =>
+    const olderDay = recentLocalDay(2, 9);
+    const newerDay = recentLocalDay(1, 8);
+    const seedDone = (id: string, completed: Date) =>
       vault.seed(
         `minutiae/object/issue/${id}.md`,
         trackerFrontmatter({
           type: "issue",
           status: "done",
-          completed: `${year}-${completed}:00`,
+          completed: localIso(completed),
         }),
       );
-    seedDone("ISS-A", "12-10T09:00");
-    seedDone("ISS-B", "12-10T15:00");
-    seedDone("ISS-C", "12-11T08:00");
-    seedDone("ISS-D", "12-10T11:00");
+    seedDone("ISS-A", recentLocalDay(2, 9));
+    seedDone("ISS-B", recentLocalDay(2, 15));
+    seedDone("ISS-C", newerDay);
+    seedDone("ISS-D", recentLocalDay(2, 11));
     store.refresh();
 
     const doneBody = columnOf(container, "done").querySelector(".minutiae-tracker-column-body")!;
     const days = doneBody.querySelectorAll(".minutiae-tracker-done-day");
     expect(
       days.map((day) => day.querySelector(".minutiae-tracker-done-day-label")!.textContent),
-    ).toEqual(["12/11", "12/10"]);
+    ).toEqual([formatDayLabel(newerDay), formatDayLabel(olderDay)]);
     expect(
       days.map((day) => day.querySelector(".minutiae-tracker-done-day-count")!.textContent),
     ).toEqual(["1", "3"]);
@@ -1981,6 +2017,44 @@ describe("TrackerWorkspace folds paused, done, and canceled issues out of regula
       "ISS-D",
       "ISS-A",
     ]);
+  });
+
+  it("hides done issues older than 2 weeks on the Kanban but keeps them in View all", () => {
+    const requests: IssueArchiveRequest[] = [];
+    const { container, vault, store } = createWorkspaceHarness({
+      onShowIssueArchive: (request) => requests.push(request),
+    });
+    const seedDone = (id: string, completed: Date) =>
+      vault.seed(
+        `minutiae/object/issue/${id}.md`,
+        trackerFrontmatter({
+          type: "issue",
+          status: "done",
+          project: "PRJ-1",
+          completed: localIso(completed),
+        }),
+      );
+    seedDone("ISS-OLD", recentLocalDay(15, 9));
+    store.refresh();
+
+    const doneColumn = columnOf(container, "done");
+    expect(doneColumn.querySelector(".minutiae-tracker-column-count")!.textContent).toBe("1");
+    expect(doneColumn.querySelector(".minutiae-tracker-done-empty")!.textContent).toBe(
+      "No issues completed in the last 2 weeks",
+    );
+    const viewAll = doneColumn.querySelector('button[data-archive-status="done"]')!;
+    expect(viewAll.textContent).toBe("View all 1");
+    viewAll.dispatch("click");
+    expect(requests[0].getIssues().map((issue) => issue.id)).toEqual(["ISS-OLD"]);
+
+    seedDone("ISS-RECENT", recentLocalDay(2, 9));
+    store.refresh();
+    expect(
+      cardIdsIn(columnOf(container, "done").querySelector(".minutiae-tracker-column-body")!),
+    ).toEqual(["ISS-RECENT"]);
+    expect(
+      columnOf(container, "done").querySelector('button[data-archive-status="done"]')!.textContent,
+    ).toBe("View all 2");
   });
 
   it("opens the full done list from the Done column and the canceled list from the header", async () => {
@@ -2102,6 +2176,60 @@ describe("TrackerWorkspace sub-group lanes", () => {
       '.minutiae-tracker-column-body[data-status="backlog"]',
     )!;
     expect(issueIdsIn(looseBacklog)).toEqual(["ISS-4"]);
+  });
+
+  it("caps each area lane Done cell at 20 recent items and enables scrolling at 6+", () => {
+    const requests: IssueArchiveRequest[] = [];
+    const harness = createWorkspaceHarness({
+      onShowIssueArchive: (request) => requests.push(request),
+    });
+    linkCoreInitiativeToWorkArea(harness);
+    const { container, vault, store } = harness;
+    const baseMs = Date.now() - 3_600_000;
+    const pad = (value: number) => String(value).padStart(2, "0");
+    const toLocalIso = (ms: number) => {
+      const date = new Date(ms);
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:00`;
+    };
+    const seedLaneDone = (id: string, project: string | null, ms: number) =>
+      vault.seed(
+        `minutiae/object/issue/${id}.md`,
+        trackerFrontmatter({
+          type: "issue",
+          status: "done",
+          ...(project ? { project } : {}),
+          completed: toLocalIso(ms),
+        }),
+      );
+
+    for (let index = 1; index <= 22; index += 1) {
+      seedLaneDone(`ISS-W${index}`, "PRJ-1", baseMs - (22 - index) * 60_000);
+    }
+    for (let index = 1; index <= 5; index += 1) {
+      seedLaneDone(`ISS-N${index}`, null, baseMs - (5 - index) * 60_000);
+    }
+    store.refresh();
+
+    const doneCell = (laneKey: string) =>
+      container
+        .querySelector(`.minutiae-tracker-lane[data-lane-key="${laneKey}"]`)!
+        .querySelector(".minutiae-tracker-done-column.minutiae-tracker-lane-cell")!;
+
+    const workDone = doneCell("area:AREA-1");
+    expect(issueIdsIn(workDone.querySelector(".minutiae-tracker-column-body")!)).toHaveLength(20);
+    expect(workDone.classList.contains("is-scroll-capped")).toBe(true);
+
+    const noAreaDone = doneCell("area:");
+    expect(issueIdsIn(noAreaDone.querySelector(".minutiae-tracker-column-body")!)).toHaveLength(5);
+    expect(noAreaDone.classList.contains("is-scroll-capped")).toBe(false);
+
+    expect(container.querySelector('button[data-archive-status="done"]')!.textContent).toBe(
+      "View all 27",
+    );
+
+    seedLaneDone("ISS-N6", null, baseMs + 60_000);
+    store.refresh();
+    expect(doneCell("area:").classList.contains("is-scroll-capped")).toBe(true);
   });
 
   it("keeps a dragged card inside its own lane", async () => {

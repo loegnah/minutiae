@@ -531,10 +531,20 @@ export function getWaitingProjects(snapshot: TrackerSnapshot, scope: TrackerScop
 }
 
 export const KANBAN_DONE_LIMIT = 20;
+export const KANBAN_DONE_WINDOW_DAYS = 14;
+const MS_PER_DAY = 86_400_000;
 
 /** Notes without `completed` fall back to their mtime. */
 export function completionTimeOf(issue: Issue): number {
   return issue.completedAt ?? issue.mtime;
+}
+
+/** Keeps at most `KANBAN_DONE_LIMIT` issues completed within the last `KANBAN_DONE_WINDOW_DAYS`. */
+export function selectRecentDoneIssues(issues: readonly Issue[], now = Date.now()): Issue[] {
+  const cutoff = now - KANBAN_DONE_WINDOW_DAYS * MS_PER_DAY;
+  return sortIssuesByCompletion(issues)
+    .filter((issue) => completionTimeOf(issue) >= cutoff)
+    .slice(0, KANBAN_DONE_LIMIT);
 }
 
 /** The one date an issue card shows, picked by how far the issue has moved through the workflow. */

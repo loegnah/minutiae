@@ -28,7 +28,6 @@ import {
   getLabelColor,
 } from "./model";
 import {
-  KANBAN_DONE_LIMIT,
   KANBAN_ISSUE_COLUMNS,
   type AreaInitiativeGroup,
   type IssueLane,
@@ -67,6 +66,7 @@ import {
   groupIssuesByCompletionDay,
   type IssueCardDate,
   resolveIssueCardDate,
+  selectRecentDoneIssues,
   sortIssues,
   sortIssuesByCompletion,
 } from "./query";
@@ -227,6 +227,9 @@ function formatMonthDay(epochMs: number, now = new Date()): string {
   const monthDay = `${day.getMonth() + 1}/${day.getDate()}`;
   return day.getFullYear() === now.getFullYear() ? monthDay : `${day.getFullYear()}/${monthDay}`;
 }
+
+/** Cap a lane's Done cell height once it reaches this many items so it scrolls instead of stretching the row. */
+const KANBAN_DONE_LANE_SCROLL_THRESHOLD = 6;
 
 const SELECTABLE_DATA_KEY = {
   issue: "issueId",
@@ -2689,32 +2692,47 @@ export class TrackerWorkspace {
     const columnScrollRestores: { el: HTMLElement; top: number }[] = [];
 
     if (lanes) {
+      const renderedLanes = lanes.map((lane) => {
+        const collapsed = this.collapsedLanes.has(lane.key);
+        const cells = collapsed
+          ? null
+          : this.createKanbanCells(snapshot, lane.issues, statuses, visibleStatuses, lane.key);
+        return { lane, collapsed, cells };
+      });
+      const shownDoneCount = renderedLanes.reduce((sum, entry) => {
+        if (entry.cells) {
+          const doneCell = entry.cells.find((cell) => cell.status === "done");
+          return sum + (doneCell?.selectable.length ?? 0);
+        }
+        return (
+          sum +
+          selectRecentDoneIssues(entry.lane.issues.filter((issue) => issue.status === "done"))
+            .length
+        );
+      }, 0);
+
       const headerRow = this.el("div", "minutiae-tracker-lane-columns");
       for (const status of statuses) {
-        headerRow.appendChild(this.createKanbanColumn(status, grouped, visibleStatuses));
+        headerRow.appendChild(
+          this.createKanbanColumn(status, grouped, visibleStatuses, undefined, shownDoneCount),
+        );
       }
       board.appendChild(headerRow);
-      for (const lane of lanes) {
-        const collapsed = this.collapsedLanes.has(lane.key);
+      for (const { lane, collapsed, cells } of renderedLanes) {
         const laneEl = this.el(
           "section",
           `minutiae-tracker-lane${collapsed ? " is-collapsed" : ""}`,
         );
         laneEl.dataset.laneKey = lane.key;
         laneEl.appendChild(this.createLaneHeader(snapshot, lane, collapsed));
-        if (!collapsed) {
-          const cells = this.createKanbanCells(
-            snapshot,
-            lane.issues,
-            statuses,
-            visibleStatuses,
-            lane.key,
-          );
+        if (cells) {
           const row = this.el("div", "minutiae-tracker-lane-row");
           for (const cell of cells) {
+            const scrollCapped =
+              cell.status === "done" && cell.selectable.length >= KANBAN_DONE_LANE_SCROLL_THRESHOLD;
             const cellEl = this.el(
               "div",
-              `${kanbanColumnClass(cell.status)} minutiae-tracker-lane-cell`,
+              `${kanbanColumnClass(cell.status)} minutiae-tracker-lane-cell${scrollCapped ? " is-scroll-capped" : ""}`,
             );
             cellEl.appendChild(cell.body);
             row.appendChild(cellEl);
@@ -2726,9 +2744,10 @@ export class TrackerWorkspace {
       }
     } else {
       const cells = this.createKanbanCells(snapshot, issues, statuses, visibleStatuses);
+      const shownDoneCount = cells.find((cell) => cell.status === "done")?.selectable.length ?? 0;
       for (const cell of cells) {
         board.appendChild(
-          this.createKanbanColumn(cell.status, grouped, visibleStatuses, cell.body),
+          this.createKanbanColumn(cell.status, grouped, visibleStatuses, cell.body, shownDoneCount),
         );
         const savedTop = prevColumnScrollTops?.get(cell.status);
         if (savedTop !== undefined) columnScrollRestores.push({ el: cell.body, top: savedTop });
@@ -2753,6 +2772,7 @@ export class TrackerWorkspace {
     grouped: Record<IssueStatus, Issue[]>,
     visibleStatuses: ReadonlySet<IssueStatus>,
     body?: HTMLElement,
+    shownDoneCount = grouped.done.length,
   ): HTMLElement {
     const column = this.el("section", kanbanColumnClass(status));
     column.dataset.status = status;
@@ -2792,7 +2812,7 @@ export class TrackerWorkspace {
 
     if (body) column.appendChild(body);
     if (status === "done") {
-      const footer = this.createDoneColumnFooter(grouped.done.length);
+      const footer = this.createDoneColumnFooter(grouped.done.length, shownDoneCount);
       if (footer) column.appendChild(footer);
     }
     return column;
@@ -2823,11 +2843,17 @@ export class TrackerWorkspace {
 
       if (status === "done") {
         this.bindColumnDropZone(body, "done", false);
-        selectableIssues = sortIssuesByCompletion(grouped.done).slice(0, KANBAN_DONE_LIMIT);
+        selectableIssues = selectRecentDoneIssues(grouped.done);
         this.appendDoneDays(body, snapshot, selectableIssues, loosePlacement);
         if (selectableIssues.length === 0 && !laneKey) {
           body.appendChild(
-            this.el("div", "minutiae-tracker-done-empty", "Drop an issue here to complete it"),
+            this.el(
+              "div",
+              "minutiae-tracker-done-empty",
+              grouped.done.length > 0
+                ? "No issues completed in the last 2 weeks"
+                : "Drop an issue here to complete it",
+            ),
           );
         }
       } else {
@@ -3010,8 +3036,8 @@ export class TrackerWorkspace {
     }
   }
 
-  private createDoneColumnFooter(doneCount: number): HTMLElement | null {
-    if (!this.actions.onShowIssueArchive || doneCount <= KANBAN_DONE_LIMIT) return null;
+  private createDoneColumnFooter(doneCount: number, shownDoneCount: number): HTMLElement | null {
+    if (!this.actions.onShowIssueArchive || doneCount <= shownDoneCount) return null;
     const footer = this.el("div", "minutiae-tracker-done-footer");
     footer.appendChild(
       this.createArchiveButton("done", "minutiae-tracker-done-link", `View all ${doneCount}`),

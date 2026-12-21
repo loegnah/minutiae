@@ -2,6 +2,8 @@ import { describe, expect, it } from "bun:test";
 
 import type { Area, Initiative, Issue, Project, BoardView, TrackerSnapshot } from "../src/model";
 import {
+  KANBAN_DONE_LIMIT,
+  KANBAN_DONE_WINDOW_DAYS,
   ORDER_STEP,
   collectAllLabels,
   computeKanbanDrop,
@@ -27,6 +29,7 @@ import {
   resolveIssueCardDate,
   resolveProjectColor,
   resolveProjectForIssue,
+  selectRecentDoneIssues,
   sortIssues,
   sortIssuesByCompletion,
 } from "../src/query";
@@ -357,6 +360,37 @@ describe("sortIssuesByCompletion", () => {
       done("NEW", 8_000, 2_000),
     ]);
     expect(sorted.map((issue) => issue.id)).toEqual(["NEW", "LEGACY", "OLD"]);
+  });
+});
+
+describe("selectRecentDoneIssues", () => {
+  const dayMs = 86_400_000;
+  const now = 100 * dayMs;
+  const done = (id: string, completedAt: number | null, mtime = completedAt ?? 0): Issue => ({
+    ...issues[1],
+    id,
+    status: "done",
+    completedAt,
+    mtime,
+  });
+
+  it("drops issues completed more than 2 weeks ago and keeps the boundary inclusive", () => {
+    const cutoff = now - KANBAN_DONE_WINDOW_DAYS * dayMs;
+    const selected = selectRecentDoneIssues(
+      [done("RECENT", now - dayMs), done("EDGE", cutoff), done("TOO_OLD", cutoff - 1)],
+      now,
+    );
+    expect(selected.map((issue) => issue.id)).toEqual(["RECENT", "EDGE"]);
+  });
+
+  it("falls back to mtime and caps the result at KANBAN_DONE_LIMIT", () => {
+    const items = Array.from({ length: KANBAN_DONE_LIMIT + 3 }, (_, index) =>
+      done(`ISS-${index}`, index === 0 ? null : now - index * 1000, now - index * 1000),
+    );
+    const selected = selectRecentDoneIssues(items, now);
+    expect(selected).toHaveLength(KANBAN_DONE_LIMIT);
+    expect(selected[0].id).toBe("ISS-0");
+    expect(selected[selected.length - 1].id).toBe(`ISS-${KANBAN_DONE_LIMIT - 1}`);
   });
 });
 
