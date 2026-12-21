@@ -19,6 +19,8 @@ export interface AtlasViewDeps {
   graph: ObjectGraph;
   noteLines: NoteLines;
   actions: PageActions;
+  /** The tab shows another screen; the explorer nav follows it. */
+  onScreenChange(): void;
 }
 
 /** The Atlas tab. Its state is the screen it shows: home or the index of a type. */
@@ -48,7 +50,11 @@ export class AtlasHomeView extends ItemView {
   }
 
   getState(): Record<string, unknown> {
-    return { screen: this.screens?.current() ?? this.requested };
+    return { screen: this.current() };
+  }
+
+  current(): AtlasScreen {
+    return this.screens?.current() ?? this.requested;
   }
 
   async setState(state: unknown, result: ViewStateResult): Promise<void> {
@@ -60,6 +66,7 @@ export class AtlasHomeView extends ItemView {
   show(screen: AtlasScreen): void {
     this.requested = screen;
     this.screens?.show(screen);
+    this.deps.onScreenChange();
   }
 
   async onOpen(): Promise<void> {
@@ -77,7 +84,10 @@ export class AtlasHomeView extends ItemView {
       }),
       actions,
       vaultName: vault.getName(),
-      onScreenChange: () => workspace.requestSaveLayout(),
+      onScreenChange: () => {
+        workspace.requestSaveLayout();
+        this.deps.onScreenChange();
+      },
     });
     this.screens.show(this.requested);
 
@@ -102,10 +112,15 @@ export class AtlasHomeView extends ItemView {
   }
 }
 
-/** Opens the Atlas tab, or the one that is already open; `screen` picks what it shows. */
-export async function openAtlas(app: App, screen?: AtlasScreen): Promise<void> {
+/** Opens the Atlas tab the user saw last, or a new one; `screen` picks what it shows. */
+export async function openAtlas(app: App, screen?: AtlasScreen, newTab = false): Promise<void> {
   const { workspace } = app;
-  const existing = workspace.getLeavesOfType(ATLAS_VIEW_TYPE)[0];
+  const recent = workspace.getMostRecentLeaf();
+  const existing = newTab
+    ? null
+    : recent?.view.getViewType() === ATLAS_VIEW_TYPE
+      ? recent
+      : workspace.getLeavesOfType(ATLAS_VIEW_TYPE)[0];
   const leaf = existing ?? workspace.getLeaf("tab");
   if (!existing || screen) {
     await leaf.setViewState({

@@ -1,5 +1,6 @@
 import { Plugin, TFile } from "obsidian";
 
+import { createAtlasApi } from "./api";
 import { registerObjectCommands } from "./commands";
 import { ATLAS_VIEW_TYPE, AtlasHomeView, OPEN_ATLAS_COMMAND, openAtlas } from "./home/view";
 import { ObjectLinkSuggest } from "./linkSuggest";
@@ -22,6 +23,8 @@ import { createPageActions } from "./page/pageActions";
 export default class MinutiaeAtlasPlugin extends Plugin {
   readonly objects = new ObjectIndex();
   readonly graph = new ObjectGraph(this.objects, createLinkResolver(this.app));
+  private readonly published = createAtlasApi(this.app, this.objects);
+  readonly api = this.published.api;
 
   async onload(): Promise<void> {
     const { metadataCache, vault, workspace } = this.app;
@@ -66,7 +69,13 @@ export default class MinutiaeAtlasPlugin extends Plugin {
     this.registerView(
       ATLAS_VIEW_TYPE,
       (leaf) =>
-        new AtlasHomeView(leaf, { objects: this.objects, graph: this.graph, noteLines, actions }),
+        new AtlasHomeView(leaf, {
+          objects: this.objects,
+          graph: this.graph,
+          noteLines,
+          actions,
+          onScreenChange: () => this.published.notify(),
+        }),
     );
     this.addRibbonIcon("map", "Open Atlas", () => void openAtlas(this.app));
     this.addCommand({
@@ -81,6 +90,9 @@ export default class MinutiaeAtlasPlugin extends Plugin {
     this.registerEvent(workspace.on("layout-change", refreshPages));
     this.registerEvent(workspace.on("active-leaf-change", refreshPages));
     this.register(this.objects.subscribe(refreshPages));
+    this.register(this.objects.subscribe(() => this.published.notify()));
+    // Runs on unload too, so the explorer drops Atlas mode once the API is gone.
+    this.register(() => this.published.notify());
     this.register(this.graph.subscribe(refreshPages));
     this.register(noteLines.subscribe(refreshPages));
     this.register(() => pages.unmountAll());

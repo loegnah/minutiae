@@ -22,67 +22,29 @@ function setup() {
       changes.count += 1;
     },
   });
-  const navItem = (label: string) => {
-    const found = root.findAll("atlas-nav-item").find((item) => item.text.startsWith(label, 1));
-    if (!found) throw new Error("No nav item " + label);
-    return found;
-  };
-  return { screens, root, changes, navItem, ...fake };
+  return { screens, root, changes, ...fake };
 }
 
 describe("AtlasScreens", () => {
-  it("lists Home and every type in the nav, grouped, with counts", () => {
+  it("starts at home", () => {
     const { screens, root } = setup();
-    screens.show("home");
-    expect(root.findAll("atlas-nav-label").map((label) => label.text)).toEqual([
-      "문서형",
-      "허브형",
-    ]);
-    expect(root.findAll("atlas-nav-name").map((name) => name.text)).toEqual([
-      "Home",
-      "Decisions",
-      "Meetings",
-      "Notes",
-      "Issues",
-      "Initiatives",
-      "Projects",
-      "People",
-      "Organizations",
-      "Components",
-    ]);
-    expect(root.findAll("atlas-nav-count").map((count) => count.text)).toEqual([
-      "3",
-      "2",
-      "2",
-      "4",
-      "2",
-      "3",
-      "3",
-      "1",
-      "2",
-    ]);
-  });
-
-  it("starts at home and marks the current screen", () => {
-    const { screens, root, navItem } = setup();
     screens.show("home");
     expect(screens.current()).toBe("home");
     expect(root.find("atlas-idtag").text).toBe("brain");
     expect(root.find("atlas-home-desc").text).toBe("객체 22개 · 오늘 수정 3개");
     expect(root.findAll("atlas-tile")).toHaveLength(9);
-    expect(navItem("Home").attrs.get("aria-current")).toBe("true");
-    expect(navItem("Decisions").attrs.get("aria-current")).toBe("false");
+    expect(root.findAll("atlas-titlebar-home")).toHaveLength(0);
   });
 
-  it("goes to a type from the nav and from a tile, and tells the view", () => {
-    const { screens, root, navItem, changes } = setup();
+  it("goes to a type from a tile and home from the title bar, and tells the view", () => {
+    const { screens, root, changes } = setup();
     screens.show("home");
-    click(navItem("Meetings"));
+    click(root.findAll("atlas-tile")[1]);
     expect(screens.current()).toBe("meeting");
     expect(root.find("atlas-home-title").text).toBe("◷ Meetings");
     expect(root.find("atlas-idtag").text).toBe("2");
-    expect(navItem("Meetings").attrs.get("aria-current")).toBe("true");
-    click(navItem("Home"));
+    click(root.find("atlas-titlebar-home"));
+    expect(screens.current()).toBe("home");
     click(root.findAll("atlas-tile")[0]);
     expect(screens.current()).toBe("decision");
     expect(changes.count).toBe(3);

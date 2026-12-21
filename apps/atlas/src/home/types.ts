@@ -4,6 +4,7 @@ import { type ObjectType, isObjectType } from "../schema";
 export type AtlasScreen = "home" | ObjectType;
 
 export const HOME_SCREEN = "home";
+export const HOME_GLYPH = "◎";
 
 export function isAtlasScreen(value: unknown): value is AtlasScreen {
   return value === HOME_SCREEN || isObjectType(value);

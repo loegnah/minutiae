@@ -1,18 +1,12 @@
 import type { PageActions } from "../page/context";
 import { TYPE_LOOKS } from "../page/typeLook";
-import { type ObjectType, OBJECT_TYPES, TYPE_SCHEMAS } from "../schema";
+import type { ObjectType } from "../schema";
 import { type ChipView, type HomeContext, type PreparedIndex } from "./common";
 import { type ScreenFrame, buildFrame } from "./frame";
 import { toolbarChip } from "./homeBlocks";
 import { homeDescription, homeModel, renderHome, renderQuickCreate } from "./homePage";
 import { indexFor } from "./indexes";
-import { type AtlasScreen, HOME_SCREEN, type HomeEnv, TYPE_PLURALS } from "./types";
-
-const HOME_GLYPH = "◎";
-const NAV_GROUPS = [
-  { group: "doc", label: "문서형" },
-  { group: "hub", label: "허브형" },
-] as const;
+import { type AtlasScreen, HOME_GLYPH, HOME_SCREEN, type HomeEnv, TYPE_PLURALS } from "./types";
 
 export interface ScreensDeps {
   /** A fresh snapshot for each draw. */
@@ -23,12 +17,7 @@ export interface ScreensDeps {
   onScreenChange(): void;
 }
 
-interface NavItem {
-  button: HTMLElement;
-  count: HTMLElement | null;
-}
-
-/** The Atlas tab: a nav on the left and the selected screen on the right. */
+/** The Atlas tab: one screen, home or the index of a type; the explorer draws the nav. */
 export class AtlasScreens {
   private screen: AtlasScreen = HOME_SCREEN;
   private query = "";
@@ -37,7 +26,6 @@ export class AtlasScreens {
   private lastKey = "";
   /** The row that Enter in the search box opens. */
   private firstPath: string | null = null;
-  private readonly navItems = new Map<AtlasScreen, NavItem>();
   private readonly main: HTMLElement;
   private readonly ctx: HomeContext;
 
@@ -46,7 +34,6 @@ export class AtlasScreens {
     private readonly deps: ScreensDeps,
   ) {
     this.ctx = { actions: deps.actions, go: (screen) => this.go(screen) };
-    this.buildNav(root.createDiv({ cls: "atlas-nav" }));
     this.main = root.createDiv({ cls: "atlas-home-main" });
   }
 
@@ -83,7 +70,6 @@ export class AtlasScreens {
     const { frame } = this;
     if (!frame) return;
     const env = this.deps.env();
-    this.updateNav(env);
     if (this.screen === HOME_SCREEN) this.refreshHome(frame, env);
     else this.refreshIndex(frame, env, this.screen);
   }
@@ -110,6 +96,7 @@ export class AtlasScreens {
       title: `${look.glyph} ${TYPE_PLURALS[screen]}`,
       searchPlaceholder: `${look.label} 검색`,
       createType: screen,
+      onHome: () => this.go(HOME_SCREEN),
     };
   }
 
@@ -158,43 +145,5 @@ export class AtlasScreens {
     if (this.chips.has(chip.id)) this.chips.delete(chip.id);
     else this.chips.add(chip.id);
     this.refresh();
-  }
-
-  private buildNav(nav: HTMLElement): void {
-    const brand = nav.createDiv({ cls: "atlas-nav-brand" });
-    brand.createEl("b", { text: "ATLAS" });
-    brand.createSpan({ cls: "atlas-stripes" });
-    this.addNavItem(nav.createDiv({ cls: "atlas-nav-group" }), HOME_SCREEN, HOME_GLYPH, "Home");
-    for (const { group, label } of NAV_GROUPS) {
-      const element = nav.createDiv({ cls: "atlas-nav-group" });
-      element.createDiv({ cls: "atlas-nav-label", text: label });
-      for (const type of OBJECT_TYPES.filter((type) => TYPE_SCHEMAS[type].group === group)) {
-        this.addNavItem(element, type, TYPE_LOOKS[type].glyph, TYPE_PLURALS[type], true);
-      }
-    }
-  }
-
-  private addNavItem(
-    parent: HTMLElement,
-    screen: AtlasScreen,
-    glyph: string,
-    label: string,
-    withCount = false,
-  ): void {
-    const button = parent.createEl("button", { cls: "atlas-nav-item" });
-    button.createSpan({ cls: "atlas-nav-glyph", text: glyph });
-    button.createSpan({ cls: "atlas-nav-name", text: label });
-    const count = withCount ? button.createSpan({ cls: "atlas-nav-count" }) : null;
-    button.addEventListener("click", () => this.go(screen));
-    this.navItems.set(screen, { button, count });
-  }
-
-  private updateNav(env: HomeEnv): void {
-    for (const [screen, item] of this.navItems) {
-      item.button.setAttr("aria-current", String(screen === this.screen));
-      if (item.count && screen !== HOME_SCREEN) {
-        item.count.setText(String(env.graph.index.list(screen).length));
-      }
-    }
   }
 }

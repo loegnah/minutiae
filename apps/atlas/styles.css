@@ -1183,7 +1183,7 @@
   font: 700 16px var(--mt-font-figure);
 }
 
-/* Atlas tab: a nav on the left, one screen on the right */
+/* Atlas tab: one screen; the Minutiae Explorer draws the nav */
 .view-content.minutiae-atlas-home-view {
   container: atlas-view / inline-size;
   padding: 0;
@@ -1194,7 +1194,7 @@
 
 .minutiae-atlas-page .atlas-home {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
   font-size: var(--font-ui-small);
@@ -1207,92 +1207,36 @@
   transition: none !important;
 }
 
-.minutiae-atlas-page .atlas-nav {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow-y: auto;
-  border-right: var(--mt-frame-bold);
-  background: var(--mt-bg-sidebar);
-}
-
-.minutiae-atlas-page .atlas-nav-brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 14px;
-  border-bottom: var(--mt-hairline);
-}
-
-.minutiae-atlas-page .atlas-nav-brand b {
-  color: var(--mt-text-strong);
-  font: 700 13px var(--mt-font-figure);
-  letter-spacing: 0.06em;
-}
-
-.minutiae-atlas-page .atlas-nav-group {
-  padding: 10px 10px 4px;
-}
-
-.minutiae-atlas-page .atlas-nav-label {
-  padding: 0 4px 6px;
-  color: var(--mt-text-faint);
-  font: 600 10.5px/1 var(--mt-font-figure);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.minutiae-atlas-page button.atlas-nav-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: auto;
-  margin-bottom: 3px;
-  padding: 6px 8px;
-  border: 1px solid transparent;
-  border-radius: var(--mt-radius);
-  background: transparent;
-  color: var(--mt-text);
-  box-shadow: none;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.minutiae-atlas-page button.atlas-nav-item:hover {
-  background: var(--mt-hover);
-}
-
-.minutiae-atlas-page button.atlas-nav-item[aria-current="true"] {
-  border-color: var(--mt-border);
-  background: var(--mt-surface);
-  color: var(--mt-text-strong);
-  box-shadow: var(--mt-cast-card);
-  font-weight: 600;
-}
-
-.minutiae-atlas-page .atlas-nav-glyph {
-  width: 20px;
-  text-align: center;
-  font-family: var(--mt-font-figure);
-}
-
-.minutiae-atlas-page .atlas-nav-name {
-  flex: 1;
-}
-
-.minutiae-atlas-page .atlas-nav-count {
-  color: var(--mt-text-faint);
-  font: 10.5px var(--mt-font-figure);
-}
-
 .minutiae-atlas-page .atlas-home-main {
   container-type: inline-size;
   min-width: 0;
   min-height: 0;
   overflow: auto;
   padding: 26px 34px 60px 28px;
+}
+
+.minutiae-atlas-page button.atlas-titlebar-home {
+  appearance: none;
+  height: auto;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: var(--mt-text-faint);
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.minutiae-atlas-page button.atlas-titlebar-home:hover {
+  color: var(--mt-text-strong);
+  text-decoration: underline;
+}
+
+.minutiae-atlas-page .atlas-titlebar-sep {
+  margin: 0 -4px;
+  color: var(--mt-text-faint);
 }
 
 .minutiae-atlas-page .atlas-home-page {
@@ -1490,36 +1434,6 @@
 }
 
 @container atlas-view (max-width: 560px) {
-  .minutiae-atlas-page .atlas-home {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-
-  .minutiae-atlas-page .atlas-nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-    max-height: 40%;
-    border-right: none;
-    border-bottom: var(--mt-frame-bold);
-  }
-
-  .minutiae-atlas-page .atlas-nav-group {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 3px;
-    padding: 6px 10px;
-  }
-
-  .minutiae-atlas-page .atlas-nav-label {
-    width: 100%;
-    padding-bottom: 2px;
-  }
-
-  .minutiae-atlas-page button.atlas-nav-item {
-    width: auto;
-    margin-bottom: 0;
-  }
-
   .minutiae-atlas-page .atlas-home-main {
     padding: 16px 18px 40px 14px;
   }

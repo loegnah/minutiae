@@ -2,6 +2,7 @@ import { taskButton } from "../page/layouts/common";
 import { TYPE_LOOKS } from "../page/typeLook";
 import { type ObjectType } from "../schema";
 import type { HomeContext } from "./common";
+import { HOME_GLYPH } from "./types";
 
 export interface FrameSpec {
   glyph: string;
@@ -13,6 +14,8 @@ export interface FrameSpec {
   createType?: ObjectType;
   /** Fills the quick create row under the title. */
   quick?: (element: HTMLElement) => void;
+  /** Adds a way back to the home screen at the start of the title bar. */
+  onHome?: () => void;
 }
 
 /**
@@ -45,6 +48,14 @@ export function buildFrame(
   const win = page.createDiv({ cls: "atlas-win" });
   const bar = win.createDiv({ cls: "atlas-titlebar" });
   bar.createSpan({ cls: "atlas-titlebar-box" });
+  if (spec.onHome) {
+    const home = bar.createEl("button", {
+      cls: "atlas-titlebar-home",
+      text: `${HOME_GLYPH} Atlas`,
+    });
+    home.addEventListener("click", spec.onHome);
+    bar.createSpan({ cls: "atlas-titlebar-sep", text: "/" });
+  }
   bar.createSpan({ text: `${spec.glyph} ${spec.barTitle}` });
   bar.createSpan({ cls: "atlas-stripes" });
   const tag = bar.createSpan({ cls: "atlas-idtag" });
