@@ -1,9 +1,10 @@
+import { OBJECT_ROOT_FOLDER } from "@minutiae/shared/objectFolders";
+import { nextObjectId } from "@minutiae/shared/objectIds";
 import type { TrackerApi } from "@minutiae/shared/trackerApi";
-import { Notice, Plugin, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
+import { Plugin, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
 
 import { createTrackerApi } from "./api";
 import { type BoardViewSource, parseBoardViewState, replaceBoardView } from "./boardView";
-import { describeFrontmatterMigration } from "./frontmatterMigration";
 import {
   AreaModal,
   CustomViewModal,
@@ -12,7 +13,7 @@ import {
   ProjectModal,
   ShortcutHelpModal,
 } from "./modal";
-import { type BoardView, nextEntityId } from "./model";
+import type { BoardView } from "./model";
 import { type TrackerScope, cloneIssueFilters, cloneProjectFilters } from "./query";
 import { DEFAULT_SETTINGS, TrackerSettingTab, type TrackerSettings } from "./settings";
 import { type GlobalCommandId, TRACKER_GLOBAL_COMMANDS } from "./shortcuts";
@@ -20,7 +21,7 @@ import { resolveSidebarSyncAction, revealOutlineInRightSidebar } from "./sidebar
 import {
   TrackerStore,
   createObsidianVaultAdapter,
-  isFileInRootFolder,
+  isFileInFolder,
   whenMetadataCacheSettled,
 } from "./store";
 import { TrackerTabsController, isScopeAvailable, parseTabsState } from "./tabs";
@@ -49,10 +50,7 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       void this.saveSettings();
     });
 
-    this.store = new TrackerStore(createObsidianVaultAdapter(this.app), {
-      rootFolder: this.settings.rootFolder,
-      issuePrefix: this.settings.issuePrefix,
-    });
+    this.store = new TrackerStore(createObsidianVaultAdapter(this.app));
     this.api = createTrackerApi(this.store);
 
     this.registerView(TRACKER_VIEW_TYPE, (leaf) => new TrackerView(leaf, this));
@@ -102,17 +100,11 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       });
     }
 
-    this.addCommand({
-      id: "migrate-frontmatter-keys",
-      name: "Migrate frontmatter keys to mnt_tracker_*",
-      callback: () => void this.migrateFrontmatterKeys(),
-    });
-
     const onVaultChange = (file: TAbstractFile, oldPath?: string) => {
       if (file instanceof TFile && file.extension !== "md") return;
       const relevant =
-        isFileInRootFolder(file.path, this.settings.rootFolder) ||
-        (oldPath !== undefined && isFileInRootFolder(oldPath, this.settings.rootFolder));
+        isFileInFolder(file.path, OBJECT_ROOT_FOLDER) ||
+        (oldPath !== undefined && isFileInFolder(oldPath, OBJECT_ROOT_FOLDER));
       if (!relevant) return;
       this.scheduleRefresh();
     };
@@ -154,15 +146,6 @@ export default class MinutiaeTrackerPlugin extends Plugin {
     return this.tabs.getScope();
   }
 
-  private async migrateFrontmatterKeys(): Promise<void> {
-    try {
-      const summary = await this.store.migrateLegacyFrontmatterKeys();
-      new Notice(describeFrontmatterMigration(summary));
-    } catch (error) {
-      new Notice(error instanceof Error ? error.message : "Frontmatter migration failed.");
-    }
-  }
-
   setScope(scope: TrackerScope): void {
     this.tabs.navigate(scope);
   }
@@ -192,7 +175,7 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       return updated;
     }
 
-    const id = nextEntityId(
+    const id = nextObjectId(
       "VIEW",
       this.settings.views.map((view) => view.id),
     );
@@ -281,9 +264,6 @@ export default class MinutiaeTrackerPlugin extends Plugin {
   async loadSettings(): Promise<void> {
     const raw = ((await this.loadData()) ?? {}) as Record<string, unknown>;
     this.settings = {
-      rootFolder: typeof raw.rootFolder === "string" ? raw.rootFolder : DEFAULT_SETTINGS.rootFolder,
-      issuePrefix:
-        typeof raw.issuePrefix === "string" ? raw.issuePrefix : DEFAULT_SETTINGS.issuePrefix,
       labelColors:
         raw.labelColors && typeof raw.labelColors === "object"
           ? { ...(raw.labelColors as Record<string, string>) }
@@ -299,10 +279,6 @@ export default class MinutiaeTrackerPlugin extends Plugin {
 
   async applySettings(): Promise<void> {
     await this.saveSettings();
-    this.store.setConfig({
-      rootFolder: this.settings.rootFolder,
-      issuePrefix: this.settings.issuePrefix,
-    });
     this.refreshOpenViews();
   }
 

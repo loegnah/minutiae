@@ -37,9 +37,10 @@ const areas: Area[] = [
     id: "AREA-1",
     title: "Work",
     description: "",
-    filePath: "Tracker/Areas/AREA-1 Work.md",
+    filePath: "minutiae/object/area/AREA-1 Work.md",
     basename: "AREA-1 Work",
     mtime: 50,
+    related: [],
   },
 ];
 
@@ -53,9 +54,10 @@ const initiatives: Initiative[] = [
     description: "",
     color: null,
     order: null,
-    filePath: "Tracker/Initiatives/INI-1 Workspace Foundation.md",
+    filePath: "minutiae/object/initiative/INI-1 Workspace Foundation.md",
     basename: "INI-1 Workspace Foundation",
     mtime: 100,
+    related: [],
   },
 ];
 
@@ -69,9 +71,10 @@ const projects: Project[] = [
     description: "",
     color: null,
     order: 1000,
-    filePath: "Tracker/Projects/PRJ-1 Kanban Board.md",
+    filePath: "minutiae/object/project/PRJ-1 Kanban Board.md",
     basename: "PRJ-1 Kanban Board",
     mtime: 200,
+    related: [],
   },
   {
     type: "project",
@@ -82,9 +85,10 @@ const projects: Project[] = [
     description: "",
     color: null,
     order: 2000,
-    filePath: "Tracker/Projects/PRJ-2 Standalone Docs.md",
+    filePath: "minutiae/object/project/PRJ-2 Standalone Docs.md",
     basename: "PRJ-2 Standalone Docs",
     mtime: 210,
+    related: [],
   },
 ];
 
@@ -101,9 +105,10 @@ const issues: Issue[] = [
     createdAt: null,
     startedAt: null,
     completedAt: null,
-    filePath: "Tracker/Issues/ISS-1 Implement column drop.md",
+    filePath: "minutiae/object/issue/ISS-1 Implement column drop.md",
     basename: "ISS-1 Implement column drop",
     mtime: 300,
+    related: [],
   },
   {
     type: "issue",
@@ -117,9 +122,10 @@ const issues: Issue[] = [
     createdAt: null,
     startedAt: null,
     completedAt: null,
-    filePath: "Tracker/Issues/ISS-2 Write release notes.md",
+    filePath: "minutiae/object/issue/ISS-2 Write release notes.md",
     basename: "ISS-2 Write release notes",
     mtime: 400,
+    related: [],
   },
   {
     type: "issue",
@@ -133,9 +139,10 @@ const issues: Issue[] = [
     createdAt: null,
     startedAt: null,
     completedAt: null,
-    filePath: "Tracker/Issues/ISS-3 Triage incoming idea.md",
+    filePath: "minutiae/object/issue/ISS-3 Triage incoming idea.md",
     basename: "ISS-3 Triage incoming idea",
     mtime: 500,
+    related: [],
   },
   {
     type: "issue",
@@ -149,9 +156,10 @@ const issues: Issue[] = [
     createdAt: null,
     startedAt: null,
     completedAt: null,
-    filePath: "Tracker/Issues/ISS-4 Dropped spike.md",
+    filePath: "minutiae/object/issue/ISS-4 Dropped spike.md",
     basename: "ISS-4 Dropped spike",
     mtime: 350,
+    related: [],
   },
 ];
 
@@ -359,6 +367,7 @@ describe("resolveIssueCardDate", () => {
     startedAt: 200,
     completedAt: 300,
     mtime: 900,
+    related: [],
     ...patch,
   });
 
@@ -533,7 +542,7 @@ describe("getWaitingProjects", () => {
     title: `Project ${id}`,
     status,
     order: null,
-    filePath: `Tracker/Projects/${id}.md`,
+    filePath: `minutiae/object/project/${id}.md`,
     basename: id,
     ...extra,
   });
@@ -542,7 +551,7 @@ describe("getWaitingProjects", () => {
     id,
     status,
     projectRef,
-    filePath: `Tracker/Issues/${id}.md`,
+    filePath: `minutiae/object/issue/${id}.md`,
     basename: id,
   });
   const ids = (list: readonly Project[]) => list.map((item) => item.id);

@@ -1,0 +1,90 @@
+import { TRACKER_PLUGIN_ID } from "@minutiae/shared/trackerApi";
+import { Notice } from "obsidian";
+import type { App } from "obsidian";
+
+import { chooseObjectRef, createFromPlan } from "../objectCreator";
+import type { ObjectIndex } from "../objectIndex";
+import type { ObjectType } from "../schema";
+import type { PageActions } from "./context";
+import { titleRenamePath } from "./fieldEditors";
+import { ObjectPicker } from "./linkPicker";
+
+/** The tracker registers its commands as `<plugin id>:<command id>`; `open-tracker` focuses its board. */
+const OPEN_TRACKER_COMMAND = `${TRACKER_PLUGIN_ID}:open-tracker`;
+
+/** Obsidian runs commands for plugins but does not type its command registry. */
+interface AppWithCommands {
+  commands: { executeCommandById(id: string): boolean };
+}
+
+export function createPageActions(
+  app: App,
+  objects: ObjectIndex,
+  openTypeIndex: (type: ObjectType) => void,
+): PageActions {
+  const { vault, workspace, metadataCache, fileManager } = app;
+  return {
+    openObject(path, newLeaf) {
+      const file = vault.getFileByPath(path);
+      if (file) void workspace.getLeaf(newLeaf ? "tab" : false).openFile(file);
+    },
+
+    openLink(linktext, sourcePath, newLeaf) {
+      void workspace.openLinkText(linktext, sourcePath, newLeaf);
+    },
+
+    async renameTitle(object, title) {
+      const nextPath = titleRenamePath(object, title);
+      const file = vault.getFileByPath(object.path);
+      if (!nextPath || !file) return false;
+      if (vault.getAbstractFileByPath(nextPath)) {
+        new Notice(`"${nextPath}" already exists.`);
+        return false;
+      }
+      await fileManager.renameFile(file, nextPath);
+      return true;
+    },
+
+    async writeField(object, key, change) {
+      const file = vault.getFileByPath(object.path);
+      if (!file || change.kind === "invalid") return;
+      await fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => {
+        if (change.kind === "clear") delete frontmatter[key];
+        else frontmatter[key] = change.value;
+      });
+    },
+
+    openTypeIndex,
+
+    openInTracker() {
+      const { commands } = app as unknown as AppWithCommands;
+      if (!commands.executeCommandById(OPEN_TRACKER_COMMAND)) {
+        new Notice("Minutiae Tracker is not available. Turn the plugin on to open its board.");
+      }
+    },
+
+    linktextFor(path, sourcePath) {
+      const file = vault.getFileByPath(path);
+      return file ? metadataCache.fileToLinktext(file, sourcePath) : path.replace(/\.md$/, "");
+    },
+
+    resolveObject(linktext, sourcePath) {
+      const file = metadataCache.getFirstLinkpathDest(linktext, sourcePath);
+      return file ? objects.get(file.path) : null;
+    },
+
+    async createObject(plan) {
+      const created = await createFromPlan(app, plan);
+      const file = created ? vault.getFileByPath(created.path) : null;
+      if (file) await workspace.getLeaf(false).openFile(file);
+      return created;
+    },
+
+    chooseObject: (choices, placeholder) => chooseObjectRef(app, choices, placeholder),
+
+    attachObjectPicker(input, target, onPick) {
+      const picker = new ObjectPicker(app, input, objects, target, onPick);
+      return () => picker.close();
+    },
+  };
+}

@@ -1,0 +1,118 @@
+import { ItemView } from "obsidian";
+import type { App, ViewStateResult, WorkspaceLeaf } from "obsidian";
+
+import type { ObjectGraph } from "../objectGraph";
+import type { ObjectIndex } from "../objectIndex";
+import type { PageActions } from "../page/context";
+import type { NoteLines } from "../page/noteLines";
+import { AtlasScreens } from "./atlasScreens";
+import { type AtlasScreen, HOME_SCREEN, isAtlasScreen } from "./types";
+
+export const ATLAS_VIEW_TYPE = "minutiae-atlas-home";
+export const OPEN_ATLAS_COMMAND = "open-atlas";
+
+/** Events come in bursts (a vault scan, a rename); one draw handles them all. */
+const REDRAW_DELAY_MS = 150;
+
+export interface AtlasViewDeps {
+  objects: ObjectIndex;
+  graph: ObjectGraph;
+  noteLines: NoteLines;
+  actions: PageActions;
+}
+
+/** The Atlas tab. Its state is the screen it shows: home or the index of a type. */
+export class AtlasHomeView extends ItemView {
+  private screens: AtlasScreens | null = null;
+  /** The screen asked for before the view is built. */
+  private requested: AtlasScreen = HOME_SCREEN;
+  private redrawTimer: number | null = null;
+
+  constructor(
+    leaf: WorkspaceLeaf,
+    private readonly deps: AtlasViewDeps,
+  ) {
+    super(leaf);
+  }
+
+  getViewType(): string {
+    return ATLAS_VIEW_TYPE;
+  }
+
+  getDisplayText(): string {
+    return "Atlas";
+  }
+
+  getIcon(): string {
+    return "map";
+  }
+
+  getState(): Record<string, unknown> {
+    return { screen: this.screens?.current() ?? this.requested };
+  }
+
+  async setState(state: unknown, result: ViewStateResult): Promise<void> {
+    const screen = (state as { screen?: unknown } | null)?.screen;
+    if (isAtlasScreen(screen)) this.show(screen);
+    await super.setState(state, result);
+  }
+
+  show(screen: AtlasScreen): void {
+    this.requested = screen;
+    this.screens?.show(screen);
+  }
+
+  async onOpen(): Promise<void> {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.addClasses(["minutiae-atlas-page", "minutiae-atlas-home-view"]);
+    const { objects, graph, noteLines, actions } = this.deps;
+    const { vault, workspace } = this.app;
+    this.screens = new AtlasScreens(contentEl.createDiv({ cls: "atlas-home" }), {
+      env: () => ({
+        graph,
+        modifiedAt: (path) => vault.getFileByPath(path)?.stat.mtime ?? 0,
+        lines: (path) => noteLines.get(path),
+        now: Date.now(),
+      }),
+      actions,
+      vaultName: vault.getName(),
+      onScreenChange: () => workspace.requestSaveLayout(),
+    });
+    this.screens.show(this.requested);
+
+    const redraw = () => this.scheduleRedraw();
+    this.register(objects.subscribe(redraw));
+    this.register(graph.subscribe(redraw));
+    this.register(noteLines.subscribe(redraw));
+  }
+
+  async onClose(): Promise<void> {
+    if (this.redrawTimer !== null) window.clearTimeout(this.redrawTimer);
+    this.redrawTimer = null;
+    this.screens = null;
+  }
+
+  private scheduleRedraw(): void {
+    if (this.redrawTimer !== null) return;
+    this.redrawTimer = window.setTimeout(() => {
+      this.redrawTimer = null;
+      this.screens?.refresh();
+    }, REDRAW_DELAY_MS);
+  }
+}
+
+/** Opens the Atlas tab, or the one that is already open; `screen` picks what it shows. */
+export async function openAtlas(app: App, screen?: AtlasScreen): Promise<void> {
+  const { workspace } = app;
+  const existing = workspace.getLeavesOfType(ATLAS_VIEW_TYPE)[0];
+  const leaf = existing ?? workspace.getLeaf("tab");
+  if (!existing || screen) {
+    await leaf.setViewState({
+      type: ATLAS_VIEW_TYPE,
+      active: true,
+      state: screen ? { screen } : {},
+    });
+  }
+  await workspace.revealLeaf(leaf);
+}

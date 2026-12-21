@@ -1,3 +1,5 @@
+import { resolveEntityColorHex } from "@minutiae/shared/entityColors";
+
 import {
   type Area,
   type EntityType,
@@ -17,7 +19,6 @@ import {
   type BoardView,
   type TrackerEntity,
   type TrackerSnapshot,
-  resolveEntityColorHex,
 } from "./model";
 
 export function getEntitiesOfType(

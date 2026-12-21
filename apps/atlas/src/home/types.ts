@@ -1,0 +1,34 @@
+import type { ObjectGraph } from "../objectGraph";
+import { type ObjectType, isObjectType } from "../schema";
+
+export type AtlasScreen = "home" | ObjectType;
+
+export const HOME_SCREEN = "home";
+
+export function isAtlasScreen(value: unknown): value is AtlasScreen {
+  return value === HOME_SCREEN || isObjectType(value);
+}
+
+/** What the Atlas screens read; main wires Obsidian, tests pass fakes. */
+export interface HomeEnv {
+  graph: ObjectGraph;
+  /** File modification time in ms; 0 when the file is unknown. */
+  modifiedAt(path: string): number;
+  /** The note's lines, or null until they are read. */
+  lines(path: string): readonly string[] | null;
+  /** Now, in ms. */
+  now: number;
+}
+
+/** Plural names for the nav and the index titles. */
+export const TYPE_PLURALS: Readonly<Record<ObjectType, string>> = {
+  decision: "Decisions",
+  meeting: "Meetings",
+  note: "Notes",
+  issue: "Issues",
+  initiative: "Initiatives",
+  project: "Projects",
+  person: "People",
+  organization: "Organizations",
+  component: "Components",
+};

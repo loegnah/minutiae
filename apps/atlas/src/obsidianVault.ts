@@ -1,0 +1,87 @@
+import { normalizePath } from "obsidian";
+import type { App, TFile } from "obsidian";
+
+import type { ObjectVault } from "./create";
+import type { GraphFile, LinkResolver } from "./objectGraph";
+import type { IndexedFile } from "./objectIndex";
+import type { ManifestStore } from "./objectManifest";
+import type { NoteSource } from "./page/noteLines";
+
+export function toIndexedFile(app: App, file: TFile): IndexedFile {
+  return {
+    path: file.path,
+    basename: file.basename,
+    frontmatter:
+      (app.metadataCache.getFileCache(file)?.frontmatter as Record<string, unknown> | undefined) ??
+      null,
+  };
+}
+
+export function listIndexedFiles(app: App): IndexedFile[] {
+  return app.vault.getMarkdownFiles().map((file) => toIndexedFile(app, file));
+}
+
+export function toGraphFile(app: App, file: TFile): GraphFile {
+  const cache = app.metadataCache.getFileCache(file);
+  return {
+    ...toIndexedFile(app, file),
+    frontmatterLinks: (cache?.frontmatterLinks ?? []).map(({ key, link }) => ({ key, link })),
+    links: (cache?.links ?? []).map(({ link }) => ({ link })),
+    listItems: (cache?.listItems ?? []).map((item) => ({
+      line: item.position.start.line,
+      task: item.task,
+    })),
+  };
+}
+
+export function createLinkResolver(app: App): LinkResolver {
+  return (linkpath, sourcePath) =>
+    app.metadataCache.getFirstLinkpathDest(linkpath, sourcePath)?.path ?? null;
+}
+
+export function createNoteSource(app: App): NoteSource {
+  const { vault } = app;
+  return {
+    version(path) {
+      const file = vault.getFileByPath(path);
+      return file ? `${file.stat.mtime}:${file.stat.size}` : null;
+    },
+    async read(path) {
+      const file = vault.getFileByPath(path);
+      return file ? vault.cachedRead(file) : null;
+    },
+  };
+}
+
+export function createManifestStore(app: App): ManifestStore {
+  const { adapter } = app.vault;
+  return {
+    exists: (path) => adapter.exists(normalizePath(path)),
+    read: (path) => adapter.read(normalizePath(path)),
+    write: (path, content) => adapter.write(normalizePath(path), content),
+  };
+}
+
+export function createObjectVault(app: App): ObjectVault {
+  const { vault } = app;
+  return {
+    ...createManifestStore(app),
+    async ensureFolder(path) {
+      let current = "";
+      for (const segment of path.split("/")) {
+        current = current ? `${current}/${segment}` : segment;
+        if (vault.getAbstractFileByPath(current) || (await vault.adapter.exists(current))) continue;
+        await vault.createFolder(current);
+      }
+    },
+    basenamesUnder: (folder) =>
+      vault
+        .getMarkdownFiles()
+        .filter((file) => file.path.startsWith(`${folder}/`))
+        .map((file) => file.basename),
+    hasPath: (path) => vault.getAbstractFileByPath(path) !== null,
+    async createNote(path, content) {
+      await vault.create(path, content);
+    },
+  };
+}

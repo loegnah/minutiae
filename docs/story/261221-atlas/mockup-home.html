@@ -1,0 +1,1747 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <title>Atlas 홈 · 타입 인덱스 목업</title>
+    <style>
+      :root {
+        --accent: #7c5cff;
+        --bg: #d3d5da;
+        --bg-side: #e6e7eb;
+        --surface: #f7f7f9;
+        --elev: #ecedf0;
+        --well: #fff;
+        --fill: rgba(20,22,28,.05);
+        --hover: rgba(20,22,28,.08);
+        --b: #5b5f69;
+        --b-mid: #8d919b;
+        --b-sub: #b0b3bb;
+        --b-strong: #23252b;
+        --t: #2b2d34;
+        --t-strong: #14151a;
+        --t-muted: #41444d;
+        --t-faint: #5c606a;
+        --cast: rgba(20,22,28,.38);
+        --inv-bg: #2b2d34;
+        --inv-t: #f7f7f9;
+        --progress: #a87700;
+        --red: #b3122a;
+        --green: #05603f;
+        --blue: #1d4ed8;
+        --amber: #8f4a00;
+        --sky: #075985;
+        --paused: #66583f;
+        --accent-ink: color-mix(in oklab,var(--accent) 70%,black);
+        --accent-soft: color-mix(in srgb,var(--accent) 13%,transparent);
+        --r-sm: 0;
+        --r: 0;
+        --r-lg: 0;
+        --r-win: 0;
+        --mono: ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+        --sans:
+          -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Segoe UI",sans-serif;
+      }
+      .dark {
+        --bg: #131416;
+        --bg-side: #191a1d;
+        --surface: #232428;
+        --elev: #1f2024;
+        --well: #101113;
+        --fill: rgba(255,255,255,.05);
+        --hover: rgba(255,255,255,.07);
+        --b: #747883;
+        --b-mid: #50535c;
+        --b-sub: #3f4148;
+        --b-strong: #a9adb7;
+        --t: #d6d8de;
+        --t-strong: #f3f4f6;
+        --t-muted: #c6c9d1;
+        --t-faint: #9da1aa;
+        --cast: rgba(0,0,0,.72);
+        --inv-bg: #dcdee3;
+        --inv-t: #1b1c1f;
+        --progress: #e2ac1c;
+        --red: #ff9b93;
+        --green: #5ad6a4;
+        --blue: #8dbbff;
+        --amber: #f7c352;
+        --sky: #6cc8f7;
+        --paused: #cdbfa3;
+        --accent-ink: color-mix(in oklab,var(--accent) 55%,white);
+      }
+      @supports (corner-shape: notch) {
+        :root {
+          --r-sm: 2px;
+          --r: 3px;
+          --r-lg: 4px;
+          --r-win: 6px;
+        }
+        .notch,
+        .win,
+        .panel,
+        .btn,
+        .card,
+        .chip,
+        .idtag,
+        .badge,
+        .avatar,
+        .banner,
+        .typebtn {
+          corner-shape: notch;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+      }
+      body {
+        background: var(--bg);
+        color: var(--t);
+        font: 13px/1.5 var(--sans);
+        -webkit-font-smoothing: antialiased;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+      }
+      a {
+        color: inherit;
+      }
+
+      /* App chrome */
+      .app {
+        display: grid;
+        grid-template-columns: 216px 1fr;
+        height: 100vh;
+      }
+      .side {
+        background: var(--bg-side);
+        border-right: 2px solid var(--b);
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--b-sub);
+      }
+      .brand b {
+        font-family: var(--mono);
+        letter-spacing: 0.06em;
+        font-size: 13px;
+        color: var(--t-strong);
+      }
+      .brand .stripes {
+        flex: 1;
+        height: 10px;
+        background: repeating-linear-gradient(to bottom, var(--b-sub) 0 1px, transparent 1px 3px);
+      }
+      .navgroup {
+        padding: 10px 10px 4px;
+      }
+      .navlabel {
+        font: 600 10.5px/1 var(--mono);
+        letter-spacing: 0.12em;
+        color: var(--t-faint);
+        text-transform: uppercase;
+        padding: 0 4px 6px;
+      }
+      .typebtn {
+        display: flex;
+        width: 100%;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 8px;
+        margin-bottom: 3px;
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: var(--r);
+        cursor: pointer;
+        text-align: left;
+      }
+      .typebtn:hover {
+        background: var(--hover);
+      }
+      .typebtn[aria-current="true"] {
+        background: var(--surface);
+        border-color: var(--b);
+        box-shadow: 1.5px 1.5px 0 0 var(--b);
+        color: var(--t-strong);
+        font-weight: 600;
+      }
+      .typebtn .g {
+        width: 20px;
+        text-align: center;
+        font-family: var(--mono);
+      }
+      .typebtn .n {
+        flex: 1;
+      }
+      .typebtn .k {
+        font: 10.5px var(--mono);
+        color: var(--t-faint);
+      }
+      .sidefoot {
+        margin-top: auto;
+        padding: 10px;
+        border-top: 1px solid var(--b-sub);
+        display: flex;
+        gap: 6px;
+      }
+
+      .main {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+      }
+      .tabs {
+        display: flex;
+        align-items: flex-end;
+        gap: 2px;
+        padding: 8px 12px 0;
+        border-bottom: 2px solid var(--b);
+        background: var(--bg);
+      }
+      .tab {
+        padding: 6px 14px;
+        border: 2px solid var(--b);
+        border-bottom: none;
+        background: var(--surface);
+        font-size: 12px;
+        position: relative;
+        top: 2px;
+        border-radius: var(--r) var(--r) 0 0;
+        max-width: 420px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .tab .tid {
+        font-family: var(--mono);
+        color: var(--t-faint);
+        margin-right: 6px;
+      }
+      .tab.ghost {
+        background: transparent;
+        border-color: transparent;
+        color: var(--t-faint);
+      }
+      .leaf {
+        flex: 1;
+        overflow: auto;
+        padding: 26px 28px 60px;
+      }
+      .page {
+        max-width: 920px;
+        margin: 0 auto;
+      }
+
+      /* Building blocks */
+      .win {
+        background: var(--surface);
+        border: 2px solid var(--b);
+        border-radius: var(--r-win);
+        box-shadow: 7px 7px 0 0 var(--cast);
+      }
+      .titlebar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 5px 10px;
+        border-bottom: 2px solid var(--b);
+        font: 600 11px/1.2 var(--mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--t-strong);
+      }
+      .titlebar .stripes {
+        flex: 1;
+        height: 10px;
+        background: repeating-linear-gradient(to bottom, var(--b-sub) 0 1px, transparent 1px 3px);
+      }
+      .titlebar .box {
+        width: 11px;
+        height: 11px;
+        border: 1.5px solid var(--b);
+        background: var(--surface);
+      }
+      .panel {
+        background: var(--surface);
+        border: 1px solid var(--b);
+        border-radius: var(--r-lg);
+        box-shadow: 1.5px 1.5px 0 0 var(--b);
+      }
+      .panel > .ph {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 10px;
+        border-bottom: 1px solid var(--b-sub);
+        font: 600 10.5px/1.2 var(--mono);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--t-muted);
+      }
+      .panel > .ph .stripes {
+        flex: 1;
+        height: 8px;
+        background: repeating-linear-gradient(to bottom, var(--b-sub) 0 1px, transparent 1px 3px);
+      }
+      .panel > .ph .count {
+        font-weight: 500;
+        color: var(--t-faint);
+      }
+      .panel > .pb {
+        padding: 10px;
+      }
+      .grid {
+        display: grid;
+        gap: 14px;
+      }
+      .g2 {
+        grid-template-columns: 1fr 1fr;
+      }
+      .g3 {
+        grid-template-columns: repeat(3, 1fr);
+      }
+      .g-side {
+        grid-template-columns: 1fr 280px;
+      }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .muted {
+        color: var(--t-muted);
+      }
+      .faint {
+        color: var(--t-faint);
+      }
+      .mono {
+        font-family: var(--mono);
+      }
+
+      .objhead {
+        padding: 16px 18px 14px;
+      }
+      .objtype {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font: 600 11px/1 var(--mono);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--t-muted);
+      }
+      .objtitle {
+        font-size: 26px;
+        line-height: 1.2;
+        font-weight: 700;
+        color: var(--t-strong);
+        margin: 8px 0 4px;
+        letter-spacing: -0.01em;
+      }
+      .objdesc {
+        color: var(--t-muted);
+        margin: 0;
+      }
+      .swatch {
+        width: 12px;
+        height: 12px;
+        border: 1.5px solid var(--b-strong);
+        display: inline-block;
+      }
+      .idtag {
+        font: 600 11px/1 var(--mono);
+        padding: 3px 6px;
+        background: var(--inv-bg);
+        color: var(--inv-t);
+        border-radius: var(--r-sm);
+        letter-spacing: 0.04em;
+      }
+      .fields {
+        display: grid;
+        grid-template-columns: 110px 1fr;
+        gap: 6px 12px;
+        margin-top: 14px;
+        padding-top: 12px;
+        border-top: 1px dashed var(--b-sub);
+        font-size: 12.5px;
+      }
+      .fields dt {
+        font: 11px/1.9 var(--mono);
+        color: var(--t-faint);
+        text-transform: lowercase;
+      }
+      .fields dd {
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        min-height: 22px;
+      }
+      .lock {
+        font-size: 10px;
+        color: var(--t-faint);
+        font-family: var(--mono);
+      }
+
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 1px 7px;
+        border: 1px solid color-mix(in srgb, var(--b) 70%, transparent);
+        border-radius: var(--r-sm);
+        font-size: 11.5px;
+        background: var(--surface);
+        white-space: nowrap;
+      }
+      .chip .cid {
+        font: 10.5px var(--mono);
+        color: var(--t-faint);
+      }
+      .chip.link {
+        color: var(--accent-ink);
+        border-color: color-mix(in srgb, var(--accent) 45%, var(--b-sub));
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 2px 8px;
+        font: 600 10.5px/1.3 var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        border: 1.5px solid currentColor;
+        border-radius: var(--r-sm);
+      }
+      .badge::before {
+        content: "";
+        width: 7px;
+        height: 7px;
+        background: currentColor;
+      }
+      .badge.ok {
+        color: var(--green);
+      }
+      .badge.prog {
+        color: var(--progress);
+      }
+      .badge.warn {
+        color: var(--amber);
+      }
+      .badge.dead {
+        color: var(--t-faint);
+      }
+      .badge.dead::before {
+        background: transparent;
+        border: 1.5px solid currentColor;
+        width: 5px;
+        height: 5px;
+      }
+      .badge.blue {
+        color: var(--blue);
+      }
+      .badge.red {
+        color: var(--red);
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        background: var(--surface);
+        border: 1px solid var(--b);
+        border-radius: var(--r);
+        box-shadow: 1.5px 1.5px 0 0 var(--b);
+        cursor: pointer;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .btn:hover {
+        background: var(--well);
+      }
+      .btn:active {
+        transform: translate(1.5px, 1.5px);
+        box-shadow: none;
+      }
+      .btn.primary {
+        background: var(--accent);
+        color: #fff;
+        border-color: var(--b-strong);
+        box-shadow: 1.5px 1.5px 0 0 var(--b-strong);
+      }
+      .track {
+        height: 10px;
+        background: var(--well);
+        border: 1px solid var(--b);
+        position: relative;
+        overflow: hidden;
+      }
+      .track > i {
+        position: absolute;
+        inset: 0 auto 0 0;
+        background: repeating-linear-gradient(
+          90deg,
+          var(--accent) 0 6px,
+          color-mix(in srgb, var(--accent) 70%, black) 6px 7px
+        );
+      }
+      .avatar {
+        width: 30px;
+        height: 30px;
+        display: inline-grid;
+        place-items: center;
+        font: 700 12px var(--mono);
+        border: 1.5px solid var(--b-strong);
+        background: var(--elev);
+        border-radius: var(--r);
+      }
+      .avatar.lg {
+        width: 72px;
+        height: 72px;
+        font-size: 26px;
+        box-shadow: 3px 3px 0 0 var(--cast);
+      }
+
+      .list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .list li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 2px;
+        border-bottom: 1px solid var(--b-sub);
+      }
+      .list li:last-child {
+        border-bottom: none;
+      }
+      .list .lid {
+        font: 11px var(--mono);
+        color: var(--t-faint);
+        min-width: 52px;
+      }
+      .list .lt {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .list .via {
+        font: 10.5px var(--mono);
+        color: var(--t-faint);
+      }
+
+      .card {
+        border: 1px solid var(--b);
+        background: var(--well);
+        padding: 10px 12px;
+        border-radius: var(--r);
+        box-shadow: 1.5px 1.5px 0 0 var(--b);
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+      .card .ct {
+        font-weight: 600;
+        color: var(--t-strong);
+      }
+
+      /* Body editor (Obsidian live preview stand-in) */
+      .editor {
+        background: var(--well);
+        border: 1px solid var(--b);
+        padding: 18px 26px 22px;
+        font-size: 14px;
+        line-height: 1.7;
+      }
+      .editor h2 {
+        font-size: 15px;
+        margin: 18px 0 6px;
+        color: var(--t-strong);
+      }
+      .editor h2:first-child {
+        margin-top: 0;
+      }
+      .editor h2::before {
+        content: "## ";
+        color: var(--t-faint);
+        font-family: var(--mono);
+        font-weight: 400;
+        font-size: 12px;
+      }
+      .editor p {
+        margin: 0 0 8px;
+      }
+      .editor ul {
+        margin: 0 0 8px;
+        padding-left: 20px;
+      }
+      .editor .wl {
+        color: var(--accent-ink);
+        text-decoration: underline;
+        text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+        text-underline-offset: 3px;
+      }
+      .editor .task {
+        list-style: none;
+        margin-left: -20px;
+      }
+      .editor .task::before {
+        content: "";
+        display: inline-block;
+        width: 11px;
+        height: 11px;
+        border: 1.5px solid var(--b);
+        margin-right: 8px;
+        vertical-align: -1px;
+        background: var(--surface);
+      }
+      .editor .task.done::before {
+        background: var(--accent);
+        border-color: var(--b-strong);
+      }
+      .editor .task.done {
+        color: var(--t-faint);
+        text-decoration: line-through;
+      }
+      .edlabel {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0 0 6px;
+        font: 600 10.5px var(--mono);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--t-faint);
+      }
+      .edlabel .stripes {
+        flex: 1;
+        height: 8px;
+        background: repeating-linear-gradient(to bottom, var(--b-sub) 0 1px, transparent 1px 3px);
+      }
+
+      .banner {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 12px;
+        border: 2px solid var(--amber);
+        background: color-mix(in srgb, var(--amber) 10%, var(--surface));
+        color: var(--t-strong);
+        border-radius: var(--r);
+      }
+      .banner .ico {
+        font: 700 14px var(--mono);
+        color: var(--amber);
+      }
+      .collapsed {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        border: 1px dashed var(--b-mid);
+        color: var(--t-muted);
+        cursor: pointer;
+        background: var(--fill);
+      }
+      .stat {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 10px 12px;
+        border: 1px solid var(--b);
+        background: var(--well);
+      }
+      .stat b {
+        font: 700 22px/1 var(--mono);
+        color: var(--t-strong);
+      }
+      .stat span {
+        font: 10.5px var(--mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--t-faint);
+      }
+
+      .chain {
+        display: flex;
+        align-items: stretch;
+        gap: 0;
+        flex-wrap: wrap;
+      }
+      .chain .node {
+        padding: 8px 10px;
+        border: 1px solid var(--b);
+        background: var(--well);
+        min-width: 150px;
+      }
+      .chain .node.cur {
+        border: 2px solid var(--b-strong);
+        background: var(--accent-soft);
+        box-shadow: 3px 3px 0 0 var(--cast);
+      }
+      .chain .arrow {
+        display: grid;
+        place-items: center;
+        padding: 0 8px;
+        font: 700 14px var(--mono);
+        color: var(--t-faint);
+      }
+
+      .timeline {
+        list-style: none;
+        margin: 0;
+        padding: 0 0 0 14px;
+        border-left: 2px solid var(--b);
+      }
+      .timeline li {
+        position: relative;
+        padding: 4px 0 10px 12px;
+      }
+      .timeline li::before {
+        content: "";
+        position: absolute;
+        left: -20px;
+        top: 9px;
+        width: 10px;
+        height: 10px;
+        background: var(--surface);
+        border: 2px solid var(--b);
+      }
+      .timeline li.now::before {
+        background: var(--accent);
+        border-color: var(--b-strong);
+      }
+      .timeline .d {
+        font: 11px var(--mono);
+        color: var(--t-faint);
+      }
+
+      .kanban {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+      }
+      .kcol {
+        background: var(--bg-side);
+        padding: 8px;
+        border: 1px solid var(--b-sub);
+      }
+      .kcol h4 {
+        margin: 0 0 6px;
+        font: 600 10.5px var(--mono);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--t-muted);
+        display: flex;
+        justify-content: space-between;
+      }
+      .kcard {
+        background: var(--well);
+        border: 1px solid var(--b);
+        box-shadow: 1.5px 1.5px 0 0 var(--b);
+        padding: 6px 8px;
+        margin-bottom: 6px;
+        font-size: 12px;
+      }
+      .kcard .mono {
+        font-size: 10.5px;
+        color: var(--t-faint);
+        display: block;
+      }
+
+      .deps {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr auto 1fr;
+        align-items: center;
+        gap: 8px;
+      }
+      .deps .col {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .deps .center {
+        padding: 12px;
+        border: 2px solid var(--b-strong);
+        background: var(--accent-soft);
+        text-align: center;
+        font-weight: 700;
+        box-shadow: 3px 3px 0 0 var(--cast);
+      }
+      .deps .arr {
+        font: 700 16px var(--mono);
+        color: var(--t-faint);
+      }
+      .deps .caption {
+        font: 10.5px var(--mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--t-faint);
+        text-align: center;
+      }
+
+      .note-hint {
+        margin: 18px 0 0;
+        padding: 10px 12px;
+        border: 1px dashed var(--b-mid);
+        font-size: 12px;
+        color: var(--t-muted);
+        background: var(--fill);
+      }
+      .note-hint b {
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--t-strong);
+        margin-right: 6px;
+      }
+
+      .app {
+        grid-template-columns: 220px 1fr;
+      }
+      .navitem {
+        display: flex;
+        width: 100%;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 8px;
+        margin-bottom: 3px;
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: var(--r);
+        cursor: pointer;
+        text-align: left;
+      }
+      .navitem:hover {
+        background: var(--hover);
+      }
+      .navitem[aria-current="true"] {
+        background: var(--surface);
+        border-color: var(--b);
+        box-shadow: 1.5px 1.5px 0 0 var(--b);
+        color: var(--t-strong);
+        font-weight: 600;
+      }
+      .navitem .g {
+        width: 20px;
+        text-align: center;
+        font-family: var(--mono);
+      }
+      .navitem .n {
+        flex: 1;
+      }
+      .navitem .k {
+        font: 10.5px var(--mono);
+        color: var(--t-faint);
+      }
+      .search {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 10px;
+        background: var(--well);
+        border: 1px solid var(--b);
+        font-size: 13px;
+        color: var(--t-faint);
+        min-width: 260px;
+      }
+      .search kbd {
+        margin-left: auto;
+        font: 10.5px var(--mono);
+        border: 1px solid var(--b-sub);
+        padding: 0 4px;
+      }
+      .toolbar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--b-sub);
+      }
+      .seg {
+        display: inline-flex;
+        border: 1px solid var(--b);
+        border-radius: var(--r);
+      }
+      .seg button {
+        border: none;
+        background: transparent;
+        padding: 3px 9px;
+        font-size: 11.5px;
+        cursor: pointer;
+        border-right: 1px solid var(--b-sub);
+      }
+      .seg button:last-child {
+        border-right: none;
+      }
+      .seg button.on {
+        background: var(--inv-bg);
+        color: var(--inv-t);
+      }
+      .fchip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 2px 8px;
+        border: 1px dashed var(--b-mid);
+        font-size: 11.5px;
+        color: var(--t-muted);
+        border-radius: var(--r-sm);
+      }
+      .fchip.on {
+        border-style: solid;
+        border-color: var(--b);
+        color: var(--t-strong);
+        background: var(--surface);
+      }
+      table.tbl {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12.5px;
+      }
+      .tbl th {
+        font: 600 10.5px var(--mono);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--t-faint);
+        text-align: left;
+        padding: 7px 10px;
+        border-bottom: 2px solid var(--b);
+        background: var(--elev);
+      }
+      .tbl td {
+        padding: 7px 10px;
+        border-bottom: 1px solid var(--b-sub);
+        vertical-align: middle;
+      }
+      .tbl tr:hover td {
+        background: var(--hover);
+      }
+      .tbl .idc {
+        font: 11px var(--mono);
+        color: var(--t-faint);
+        white-space: nowrap;
+      }
+      .tbl .tt {
+        font-weight: 600;
+        color: var(--t-strong);
+      }
+      .grouphead {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 4px 6px;
+        font: 600 10.5px var(--mono);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--t-muted);
+      }
+      .grouphead .stripes {
+        flex: 1;
+        height: 8px;
+        background: repeating-linear-gradient(to bottom, var(--b-sub) 0 1px, transparent 1px 3px);
+      }
+      .tile {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 12px;
+        border: 1px solid var(--b);
+        background: var(--surface);
+        box-shadow: 1.5px 1.5px 0 0 var(--b);
+        border-radius: var(--r);
+        cursor: pointer;
+      }
+      .tile:hover {
+        background: var(--well);
+      }
+      .tile .tg {
+        font: 700 18px var(--mono);
+        color: var(--t-strong);
+      }
+      .tile .tn {
+        font: 600 11px var(--mono);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--t-muted);
+      }
+      .tile .tc {
+        font: 700 26px/1 var(--mono);
+        color: var(--t-strong);
+      }
+      .tile .tm {
+        font: 10.5px var(--mono);
+        color: var(--t-faint);
+      }
+      .g4 {
+        grid-template-columns: repeat(4, 1fr);
+      }
+      .g5 {
+        grid-template-columns: repeat(5, 1fr);
+      }
+      .agenda .day {
+        display: grid;
+        grid-template-columns: 86px 1fr;
+        gap: 12px;
+        padding: 8px 0;
+        border-bottom: 1px solid var(--b-sub);
+      }
+      .agenda .date {
+        font: 700 13px var(--mono);
+        color: var(--t-strong);
+      }
+      .agenda .date small {
+        display: block;
+        font-weight: 400;
+        font-size: 10.5px;
+        color: var(--t-faint);
+      }
+      .agenda .mtg {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 8px;
+        border: 1px solid var(--b);
+        background: var(--well);
+        box-shadow: 1.5px 1.5px 0 0 var(--b);
+        margin-bottom: 6px;
+      }
+      .minitrack {
+        width: 60px;
+        height: 7px;
+        background: var(--well);
+        border: 1px solid var(--b);
+        position: relative;
+        overflow: hidden;
+        display: inline-block;
+      }
+      .minitrack > i {
+        position: absolute;
+        inset: 0 auto 0 0;
+        background: var(--accent);
+      }
+      .today {
+        border-left: 3px solid var(--accent);
+        padding-left: 8px;
+      }
+      .pcard {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 6px;
+        padding: 14px 10px;
+        border: 1px solid var(--b);
+        background: var(--well);
+        box-shadow: 1.5px 1.5px 0 0 var(--b);
+        border-radius: var(--r);
+      }
+      .snippet {
+        font-size: 12px;
+        color: var(--t-faint);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 420px;
+      }
+      .tracker-note {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 12px;
+        border: 1px solid var(--b);
+        background: var(--accent-soft);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <aside class="side">
+        <div class="brand">
+          <b>ATLAS</b><span class="stripes"></span
+          ><span class="mono faint" style="font-size: 10.5px">home</span>
+        </div>
+        <div id="nav"></div>
+        <div class="sidefoot"><button class="btn" id="theme">◐ 다크</button></div>
+      </aside>
+      <section class="main">
+        <div class="tabs" id="tabs"></div>
+        <div class="leaf"><div class="page" id="view" style="max-width: 1080px"></div></div>
+      </section>
+    </div>
+    <script>
+      const TYPES = [
+        ["decision", "◈", "Decision", "doc", 4],
+        ["meeting", "◷", "Meeting", "doc", 6],
+        ["note", "▤", "Note", "doc", 11],
+        ["issue", "●", "Issue", "doc", 27],
+        ["initiative", "◆", "Initiative", "hub", 5],
+        ["project", "▣", "Project", "hub", 14],
+        ["person", "◉", "Person", "hub", 7],
+        ["organization", "▦", "Organization", "hub", 3],
+        ["component", "⬡", "Component", "hub", 5],
+      ];
+      const T = Object.fromEntries(TYPES.map(([k, g, n, grp, c]) => [k, { k, g, n, grp, c }]));
+      const chip = (id, t, ty) =>
+        '<span class="chip link">' +
+        (ty ? T[ty].g + " " : "") +
+        t +
+        (id ? ' <span class="cid">' + id + "</span>" : "") +
+        "</span>";
+      const badge = (cls, t) => '<span class="badge ' + cls + '">' + t + "</span>";
+      const panel = (title, body, count, extra = "") =>
+        '<div class="panel"><div class="ph">' +
+        title +
+        (count != null ? ' <span class="count">' + count + "</span>" : "") +
+        '<span class="stripes"></span>' +
+        extra +
+        '</div><div class="pb">' +
+        body +
+        "</div></div>";
+      const list = (items) =>
+        '<ul class="list">' +
+        items
+          .map(
+            (i) =>
+              "<li>" +
+              (i.g ? "<span>" + i.g + "</span>" : "") +
+              '<span class="lid">' +
+              (i.id || "") +
+              '</span><span class="lt">' +
+              i.t +
+              "</span>" +
+              (i.r || "") +
+              "</li>",
+          )
+          .join("") +
+        "</ul>";
+      const hint = (k, t) => '<p class="note-hint"><b>' + k + "</b>" + t + "</p>";
+      const av = (a, t) => '<span class="avatar" title="' + (t || a) + '">' + a + "</span>";
+      const tbl = (cols, rows) =>
+        '<table class="tbl"><thead><tr>' +
+        cols.map((c) => "<th>" + c + "</th>").join("") +
+        "</tr></thead><tbody>" +
+        rows.map((r) => "<tr>" + r.map((c) => "<td>" + c + "</td>").join("") + "</tr>").join("") +
+        "</tbody></table>";
+      const gh = (t, n) =>
+        '<div class="grouphead">' +
+        t +
+        (n != null ? ' <span class="faint">' + n + "</span>" : "") +
+        '<span class="stripes"></span></div>';
+      const mt = (d, n) =>
+        '<span class="minitrack"><i style="width:' +
+        Math.round((d / n) * 100) +
+        '%"></i></span> <span class="mono faint" style="font-size:11px">' +
+        d +
+        "/" +
+        n +
+        "</span>";
+
+      function indexFrame(k, views, filters, body, hintTxt) {
+        const t = T[k];
+        return (
+          '<div class="stack"><div class="win"><div class="titlebar"><span class="box"></span>' +
+          t.g +
+          " " +
+          t.n +
+          ' index<span class="stripes"></span><span class="idtag">' +
+          t.c +
+          "</span></div>" +
+          '<div class="objhead" style="padding-bottom:10px"><div class="row" style="justify-content:space-between"><div class="objtitle" style="margin:0">' +
+          t.g +
+          " " +
+          t.n +
+          's</div><div class="row"><span class="search">⌕ ' +
+          t.n +
+          ' 검색 <kbd>/</kbd></span><button class="btn primary">+ New ' +
+          t.n.toLowerCase() +
+          "</button></div></div></div>" +
+          '<div class="toolbar"><span class="seg">' +
+          views
+            .map((v, i) => '<button class="' + (i === 0 ? "on" : "") + '">' + v + "</button>")
+            .join("") +
+          '</span><span style="width:8px"></span>' +
+          filters
+            .map((f) => '<span class="fchip' + (f[1] ? " on" : "") + '">' + f[0] + "</span>")
+            .join("") +
+          '<span style="flex:1"></span><span class="fchip">정렬: ' +
+          (t.grp === "doc" ? "날짜 ↓" : "이름") +
+          '</span><span class="fchip">+ Filter</span></div></div>' +
+          body +
+          hint(t.grp === "doc" ? "문서형 인덱스" : "허브형 인덱스", hintTxt) +
+          "</div>"
+        );
+      }
+
+      const VIEWS = {
+        home: () =>
+          '<div class="stack">' +
+          '<div class="win"><div class="titlebar"><span class="box"></span>◎ Atlas home<span class="stripes"></span><span class="idtag">brain</span></div>' +
+          '<div class="objhead"><div class="row" style="justify-content:space-between"><div><div class="objtitle" style="margin:0">Atlas</div><p class="objdesc">객체 ' +
+          TYPES.reduce((s, t) => s + t[4], 0) +
+          '개 · 오늘 수정 4개</p></div><span class="search" style="min-width:340px">⌕ 모든 객체 검색 (ID, 제목) <kbd>⌘K</kbd></span></div>' +
+          '<div class="row" style="margin-top:12px">' +
+          ["decision", "meeting", "note", "person", "component"]
+            .map((k) => '<button class="btn">+ ' + T[k].g + " " + T[k].n + "</button>")
+            .join("") +
+          "</div></div></div>" +
+          gh("문서형 · 본문 중심") +
+          '<div class="grid g4">' +
+          ["decision", "meeting", "note", "issue"].map((k) => tile(k)).join("") +
+          "</div>" +
+          gh("허브형 · 연결 중심") +
+          '<div class="grid g5">' +
+          ["initiative", "project", "person", "organization", "component"]
+            .map((k) => tile(k))
+            .join("") +
+          "</div>" +
+          '<div class="grid g-side" style="grid-template-columns:1fr 340px">' +
+          panel(
+            "최근 수정",
+            list([
+              {
+                g: "◈",
+                id: "DEC-4",
+                t: "타입별 레이아웃 모듈",
+                r: '<span class="via">10분 전</span>',
+              },
+              {
+                g: "◷",
+                id: "MTG-4",
+                t: "Atlas 뷰 설계 리뷰",
+                r: '<span class="via">1시간 전</span>',
+              },
+              { g: "◆", id: "INI-6", t: "minutiae", r: '<span class="via">3시간 전</span>' },
+              {
+                g: "▤",
+                id: "NOTE-7",
+                t: "frontmatter 링크 동작 메모",
+                r: '<span class="via">어제</span>',
+              },
+              { g: "◉", id: "PER-3", t: "김민지", r: '<span class="via">어제</span>' },
+            ]),
+            5,
+          ) +
+          '<div class="stack">' +
+          panel(
+            "검토 대기 decision",
+            list([
+              { g: "◈", id: "DEC-4", t: "타입별 레이아웃 모듈", r: badge("warn", "Proposed") },
+            ]),
+            1,
+          ) +
+          panel(
+            "열린 액션 아이템",
+            '<ul class="list"><li><span class="lt">☐ 타입별 HTML 목업 만들기</span><span class="via">MTG-4</span></li><li><span class="lt">☐ 뷰 레이아웃 결정 정리</span><span class="via">MTG-4</span></li><li><span class="lt">☐ MCP 쓰기 범위 확인</span><span class="via">MTG-2</span></li></ul>',
+            3,
+          ) +
+          "</div></div>" +
+          hint(
+            "홈",
+            "왼쪽 리본 아이콘이나 Open Atlas 명령으로 연다. 타입 칸을 누르면 그 타입의 인덱스로 간다. 검색은 모든 객체를 ID나 제목으로 찾는다.",
+          ) +
+          "</div>",
+
+        decision: () =>
+          indexFrame(
+            "decision",
+            ["Log", "Board"],
+            [
+              ["Proposed", 1],
+              ["Accepted", 1],
+              ["Superseded", 0],
+            ],
+            '<div class="panel">' +
+              tbl(
+                ["ID", "제목", "상태", "날짜", "initiative", "대체"],
+                [
+                  [
+                    '<span class="idc">DEC-4</span>',
+                    '<span class="tt">타입별 레이아웃 모듈</span>',
+                    badge("warn", "Proposed"),
+                    '<span class="mono">12-21</span>',
+                    chip("INI-6", "minutiae", "initiative"),
+                    "",
+                  ],
+                  [
+                    '<span class="idc">DEC-3</span>',
+                    '<span class="tt">모든 객체에 ID 유지</span>',
+                    badge("ok", "Accepted"),
+                    '<span class="mono">12-21</span>',
+                    chip("INI-6", "minutiae", "initiative"),
+                    '<span class="mono faint">← DEC-2</span>',
+                  ],
+                  [
+                    '<span class="idc">DEC-1</span>',
+                    '<span class="tt">레트로 플래티넘 디자인 언어</span>',
+                    badge("ok", "Accepted"),
+                    '<span class="mono">12-11</span>',
+                    chip("INI-6", "minutiae", "initiative"),
+                    "",
+                  ],
+                  [
+                    '<span class="idc">DEC-2</span>',
+                    '<span class="faint" style="text-decoration:line-through">트래커 ID 제거</span>',
+                    badge("dead", "Superseded"),
+                    '<span class="mono">12-21</span>',
+                    chip("INI-6", "minutiae", "initiative"),
+                    '<span class="mono faint">→ DEC-3</span>',
+                  ],
+                ],
+              ) +
+              "</div>",
+            "결정 기록표다. 날짜 역순이고 대체된 결정은 흐리게 맨 아래로 간다. Board로 바꾸면 상태별 세 칸이 된다.",
+          ),
+
+        meeting: () =>
+          indexFrame(
+            "meeting",
+            ["Agenda", "Calendar"],
+            [
+              ["다가오는", 1],
+              ["지난", 0],
+              ["minutiae", 0],
+            ],
+            '<div class="panel"><div class="pb agenda">' +
+              gh("2026년 12월") +
+              [
+                [
+                  "12-23",
+                  "화",
+                  "오전 10:00",
+                  "주간 싱크",
+                  [
+                    ["민", "김민지"],
+                    ["도", "박도윤"],
+                  ],
+                  0,
+                  0,
+                  true,
+                ],
+                [
+                  "12-21",
+                  "월",
+                  "오후 2:00",
+                  "Atlas 뷰 설계 리뷰",
+                  [
+                    ["민", "김민지"],
+                    ["도", "박도윤"],
+                    ["서", "이서연"],
+                  ],
+                  1,
+                  3,
+                ],
+                [
+                  "12-14",
+                  "월",
+                  "오후 3:00",
+                  "트래커 데이터 구조 회의",
+                  [
+                    ["민", "김민지"],
+                    ["도", "박도윤"],
+                  ],
+                  4,
+                  4,
+                ],
+                ["12-02", "수", "오전 11:00", "MCP 범위 정리", [["서", "이서연"]], 1, 2],
+              ]
+                .map(
+                  ([d, w, tm, t, ps, dn, n, up]) =>
+                    '<div class="day' +
+                    (up ? " today" : "") +
+                    '"><div class="date">' +
+                    d +
+                    "<small>" +
+                    w +
+                    " · " +
+                    tm +
+                    '</small></div><div><div class="mtg"><span class="lt" style="flex:1;font-weight:600">' +
+                    t +
+                    '</span><span class="row" style="gap:3px">' +
+                    ps.map((p) => av(p[0], p[1])).join("") +
+                    "</span>" +
+                    (n
+                      ? mt(dn, n) + ' <span class="faint" style="font-size:11px">액션</span>'
+                      : '<span class="badge blue">예정</span>') +
+                    "</div></div></div>",
+                )
+                .join("") +
+              "</div></div>",
+            "날짜순 일정표다. 다가오는 미팅이 위에 강조되고 각 미팅의 참석자와 액션 아이템 완료율이 보인다. Calendar는 월 달력이다.",
+          ),
+
+        note: () =>
+          indexFrame(
+            "note",
+            ["List", "Cards"],
+            [
+              ["minutiae", 0],
+              ["최근 7일", 1],
+            ],
+            '<div class="panel"><div class="pb">' +
+              list([
+                {
+                  g: "▤",
+                  id: "NOTE-11",
+                  t: '<b>Obsidian 링크 갱신 실험</b> <span class="snippet">renameFile이 frontmatter 링크도 바꾸는지 본다…</span>',
+                  r: '<span class="via">오늘</span>',
+                },
+                {
+                  g: "▤",
+                  id: "NOTE-7",
+                  t: '<b>frontmatter 링크 동작 메모</b> <span class="snippet">Obsidian 1.4부터 frontmatter wikilink도 추적한다…</span>',
+                  r: '<span class="via">어제</span>',
+                },
+                {
+                  g: "▤",
+                  id: "NOTE-5",
+                  t: '<b>Bun 빌드 메모</b> <span class="snippet">target browser에서 node 모듈이 polyfill로…</span>',
+                  r: '<span class="via">12-15</span>',
+                },
+                {
+                  g: "▤",
+                  id: "NOTE-2",
+                  t: '<b>디자인 토큰 정리</b> <span class="snippet">--mt-* 토큰과 notch 모서리…</span>',
+                  r: '<span class="via">12-11</span>',
+                },
+              ]) +
+              "</div></div>",
+            "최근 수정순 목록이다. 본문 첫 줄을 함께 보여 일반 노트 폴더처럼 훑어본다.",
+          ),
+
+        issue: () =>
+          indexFrame(
+            "issue",
+            ["Table"],
+            [
+              ["열린 issue", 1],
+              ["minutiae", 0],
+            ],
+            '<div class="tracker-note"><span class="mono">▣</span><span style="flex:1">issue는 트래커가 관리한다. 여기서는 Atlas 객체와 연결된 issue를 본다.</span><button class="btn primary">트래커 보드 열기</button></div>' +
+              '<div class="panel">' +
+              tbl(
+                ["ID", "제목", "상태", "project", "연결"],
+                [
+                  [
+                    '<span class="idc">ISS-27</span>',
+                    '<span class="tt">atlas 구현</span>',
+                    badge("prog", "In Progress"),
+                    chip("PRJ-13", "Atlas 플러그인 개발", "project"),
+                    '<span class="mono faint">DEC-4 · MTG-4</span>',
+                  ],
+                  [
+                    '<span class="idc">ISS-26</span>',
+                    '<span class="tt">프로젝트 뷰에 area 기반 테이블 나누기</span>',
+                    badge("dead", "Todo"),
+                    chip("PRJ-12", "Tracker UX UI 개선", "project"),
+                    '<span class="faint">—</span>',
+                  ],
+                  [
+                    '<span class="idc">ISS-22</span>',
+                    '<span class="tt">atlas 디자인 리뷰</span>',
+                    badge("ok", "Done"),
+                    chip("PRJ-13", "Atlas 플러그인 개발", "project"),
+                    '<span class="mono faint">MTG-4</span>',
+                  ],
+                ],
+              ) +
+              "</div>",
+            "트래커 보드를 다시 만들지 않는다. 표 한 개와 트래커로 가는 입구만 두고, 어떤 decision·meeting과 연결됐는지를 덧붙인다.",
+          ),
+
+        initiative: () =>
+          indexFrame(
+            "initiative",
+            ["Cards", "Table"],
+            [
+              ["Active", 1],
+              ["Planned", 0],
+              ["Completed", 0],
+            ],
+            '<div class="grid g3">' +
+              [
+                ["#7c3aed", "INI-6", "minutiae", "Active", 3, 9, "12-21"],
+                ["#0284c7", "INI-5", "devmate", "Active", 2, 4, "12-18"],
+                ["#16a34a", "INI-2", "Trader", "Active", 2, 6, "12-10"],
+                ["#d97706", "INI-3", "OTR", "Active", 6, 11, "12-19"],
+                ["#64748b", "INI-4", "RN(고객용 릴리즈노트)", "Planned", 1, 0, "—"],
+              ]
+                .map(
+                  ([c, id, t, s, p, i, m]) =>
+                    '<div class="card"><div class="row" style="justify-content:space-between"><span class="mono faint" style="font-size:11px">◆ ' +
+                    id +
+                    "</span>" +
+                    badge(s === "Active" ? "ok" : "dead", s) +
+                    '</div><div class="ct" style="font-size:16px"><span class="swatch" style="background:' +
+                    c +
+                    ';margin-right:8px"></span>' +
+                    t +
+                    '</div><div class="row mono faint" style="font-size:11px;gap:14px"><span>▣ ' +
+                    p +
+                    " projects</span><span>● " +
+                    i +
+                    " open</span><span>◷ " +
+                    m +
+                    "</span></div></div>",
+                )
+                .join("") +
+              "</div>",
+            "카드 모음이다. 색, 진행 중 project 수, 열린 issue, 마지막 미팅으로 어디에 손이 가고 있는지 본다.",
+          ),
+
+        project: () =>
+          indexFrame(
+            "project",
+            ["Grouped", "Table"],
+            [
+              ["진행 중", 1],
+              ["Paused", 0],
+              ["완료", 0],
+            ],
+            '<div class="panel"><div class="pb">' +
+              gh("◆ minutiae", 3) +
+              tbl(
+                ["ID", "제목", "상태", "진행"],
+                [
+                  [
+                    '<span class="idc">PRJ-12</span>',
+                    '<span class="tt">Tracker UX UI 개선</span>',
+                    badge("prog", "In Progress"),
+                    mt(11, 14),
+                  ],
+                  [
+                    '<span class="idc">PRJ-13</span>',
+                    '<span class="tt">Atlas 플러그인 개발</span>',
+                    badge("prog", "In Progress"),
+                    mt(3, 4),
+                  ],
+                  [
+                    '<span class="idc">PRJ-14</span>',
+                    '<span class="tt">MCP 쓰기 도구</span>',
+                    badge("warn", "Paused"),
+                    mt(2, 6),
+                  ],
+                ],
+              ) +
+              gh("◆ devmate", 2) +
+              tbl(
+                ["ID", "제목", "상태", "진행"],
+                [
+                  [
+                    '<span class="idc">PRJ-10</span>',
+                    '<span class="tt">유지보수</span>',
+                    badge("prog", "Ongoing"),
+                    mt(5, 7),
+                  ],
+                  [
+                    '<span class="idc">PRJ-11</span>',
+                    '<span class="tt">UX UI 업그레이드</span>',
+                    badge("dead", "Planned"),
+                    mt(0, 3),
+                  ],
+                ],
+              ) +
+              "</div></div>",
+            "initiative별로 묶은 표다. 같은 제목 유지보수도 ID와 묶음으로 구분된다. 진행률은 트래커 issue에서 계산한다.",
+          ),
+
+        person: () =>
+          indexFrame(
+            "person",
+            ["Gallery", "Table"],
+            [
+              ["Acme Studio", 0],
+              ["최근 만남", 1],
+            ],
+            gh("▦ Acme Studio", 3) +
+              '<div class="grid g4">' +
+              [
+                ["민", "김민지", "프론트엔드 리드", "12-21"],
+                ["도", "박도윤", "디자이너", "12-21"],
+                ["준", "최준호", "PM", "11-30"],
+              ]
+                .map(
+                  ([a, n, r, d]) =>
+                    '<div class="pcard"><span class="avatar lg" style="width:52px;height:52px;font-size:20px">' +
+                    a +
+                    '</span><div class="ct">' +
+                    n +
+                    '</div><div class="faint" style="font-size:12px">' +
+                    r +
+                    '</div><div class="mono faint" style="font-size:10.5px">마지막 미팅 ' +
+                    d +
+                    "</div></div>",
+                )
+                .join("") +
+              "</div>" +
+              gh("조직 없음", 1) +
+              '<div class="grid g4"><div class="pcard"><span class="avatar lg" style="width:52px;height:52px;font-size:20px">서</span><div class="ct">이서연</div><div class="faint" style="font-size:12px">백엔드</div><div class="mono faint" style="font-size:10.5px">마지막 미팅 12-21</div></div></div>',
+            "조직별로 묶은 인물 갤러리다. 마지막으로 만난 날을 보여 연락이 끊긴 사람을 찾기 쉽다.",
+          ),
+
+        organization: () =>
+          indexFrame(
+            "organization",
+            ["Cards", "Table"],
+            [],
+            '<div class="grid g3">' +
+              [
+                ["ORG-2", "Acme Studio", "외부 협력사", ["민", "도", "준"], 2],
+                ["ORG-1", "사내 플랫폼팀", "내부", ["서"], 1],
+                ["ORG-3", "Obsidian 커뮤니티", "커뮤니티", [], 0],
+              ]
+                .map(
+                  ([id, t, d, ps, m]) =>
+                    '<div class="card"><span class="mono faint" style="font-size:11px">▦ ' +
+                    id +
+                    '</span><div class="ct" style="font-size:16px">' +
+                    t +
+                    '</div><div class="faint" style="font-size:12px">' +
+                    d +
+                    '</div><div class="row" style="gap:3px">' +
+                    (ps.length
+                      ? ps.map((p) => av(p)).join("")
+                      : '<span class="faint" style="font-size:12px">사람 없음</span>') +
+                    '</div><div class="mono faint" style="font-size:11px">◷ 최근 미팅 ' +
+                    m +
+                    "</div></div>",
+                )
+                .join("") +
+              "</div>",
+            "조직 카드다. 소속 사람 아바타와 최근 미팅 수를 보인다.",
+          ),
+
+        component: () =>
+          indexFrame(
+            "component",
+            ["Grid", "Dependency"],
+            [["minutiae", 0]],
+            '<div class="grid g3">' +
+              [
+                ["CMP-1", "minutiae-tracker", ["TypeScript", "Obsidian API"], "나", 1, 2, 2],
+                ["CMP-2", "minutiae-mcp", ["TypeScript", "HTTP"], "나", 1, 0, 0],
+                ["CMP-3", "shared", ["TypeScript"], "나", 0, 3, 1],
+                ["CMP-4", "minutiae-atlas", ["TypeScript", "Obsidian API"], "김민지", 2, 0, 1],
+                ["CMP-5", "minutiae-pack", ["TypeScript"], "나", 1, 0, 0],
+              ]
+                .map(
+                  ([id, t, st, o, dep, used, adr]) =>
+                    '<div class="card"><div class="row" style="justify-content:space-between"><span class="mono faint" style="font-size:11px">⬡ ' +
+                    id +
+                    '</span><span class="mono faint" style="font-size:11px">owner ' +
+                    o +
+                    '</span></div><div class="ct" style="font-size:15px">' +
+                    t +
+                    '</div><div class="row" style="gap:4px">' +
+                    st.map((s) => '<span class="chip">' + s + "</span>").join("") +
+                    '</div><div class="row mono faint" style="font-size:11px;gap:12px"><span>→ ' +
+                    dep +
+                    " deps</span><span>← " +
+                    used +
+                    " used by</span><span>◈ " +
+                    adr +
+                    " ADR</span></div></div>",
+                )
+                .join("") +
+              "</div>",
+            "구성 요소 격자다. 의존·피의존 수와 ADR 수를 보인다. Dependency로 바꾸면 전체 의존 그림이 된다.",
+          ),
+      };
+      function tile(k) {
+        const t = T[k];
+        return (
+          '<div class="tile" data-k="' +
+          k +
+          '"><div class="row" style="justify-content:space-between"><span class="tg">' +
+          t.g +
+          '</span><span class="tc">' +
+          t.c +
+          '</span></div><span class="tn">' +
+          t.n +
+          '</span><span class="tm">' +
+          (k === "issue" || k === "project" ? "tracker" : "최근 수정 오늘") +
+          "</span></div>"
+        );
+      }
+      let cur = location.hash.slice(1) || "home";
+      function render() {
+        const nav =
+          '<div class="navgroup"><button class="navitem" data-k="home" aria-current="' +
+          (cur === "home") +
+          '"><span class="g">◎</span><span class="n">Home</span></button></div>' +
+          ["doc", "hub"]
+            .map(
+              (g) =>
+                '<div class="navgroup"><div class="navlabel">' +
+                (g === "doc" ? "문서형" : "허브형") +
+                "</div>" +
+                TYPES.filter((t) => t[3] === g)
+                  .map(
+                    ([k, gl, n, , c]) =>
+                      '<button class="navitem" data-k="' +
+                      k +
+                      '" aria-current="' +
+                      (cur === k) +
+                      '"><span class="g">' +
+                      gl +
+                      '</span><span class="n">' +
+                      n +
+                      's</span><span class="k">' +
+                      c +
+                      "</span></button>",
+                  )
+                  .join("") +
+                "</div>",
+            )
+            .join("");
+        document.getElementById("nav").innerHTML = nav;
+        document.getElementById("tabs").innerHTML =
+          '<div class="tab"><span class="tid">◎</span>Atlas' +
+          (cur === "home" ? "" : " · " + T[cur].n + "s") +
+          '</div><div class="tab ghost">+</div>';
+        document.getElementById("view").innerHTML = VIEWS[cur]();
+        document.querySelectorAll("[data-k]").forEach(
+          (b) =>
+            (b.onclick = () => {
+              cur = b.dataset.k;
+              location.hash = cur;
+              render();
+              document.querySelector(".leaf").scrollTop = 0;
+            }),
+        );
+      }
+      document.getElementById("theme").onclick = (e) => {
+        document.documentElement.classList.toggle("dark");
+        e.target.textContent = document.documentElement.classList.contains("dark")
+          ? "◑ 라이트"
+          : "◐ 다크";
+      };
+      render();
+    </script>
+  </body>
+</html>
