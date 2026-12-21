@@ -215,8 +215,6 @@ export interface ListItem {
   glyph?: string;
   id?: string | null;
   title: string;
-  /** A dimmed line of text after the title, for example the first line of a note. */
-  snippet?: string;
   /** Small text at the end of the row, for example how the item is linked. */
   via?: string;
   /** A status shown as a badge at the end of the row. */
@@ -252,8 +250,7 @@ export function objectList(
     const row = list.createEl("li", { cls: item.done ? "is-done" : undefined });
     if (item.glyph) row.createSpan({ cls: "atlas-list-glyph", text: item.glyph });
     if (item.id !== undefined) row.createSpan({ cls: "atlas-list-id", text: item.id ?? "" });
-    const title = row.createSpan({ cls: "atlas-list-title", text: item.title });
-    if (item.snippet) title.createSpan({ cls: "atlas-list-snippet", text: item.snippet });
+    row.createSpan({ cls: "atlas-list-title", text: item.title });
     if (item.via) row.createSpan({ cls: "atlas-list-via", text: item.via });
     if (item.badge) statusBadge(row, item.badge);
     if (item.onOpen) makeOpenable(row, item.onOpen);

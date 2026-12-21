@@ -1594,13 +1594,6 @@
   vertical-align: -1px;
 }
 
-.minutiae-atlas-page .atlas-list-snippet {
-  margin-left: 8px;
-  color: var(--mt-text-faint);
-  font-size: 12px;
-  font-weight: 400;
-}
-
 .minutiae-atlas-page .atlas-agenda .atlas-grouphead {
   padding-top: 0;
 }

@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 
 import type { IndexState, PreparedIndex } from "../src/home/common";
 import { indexFor } from "../src/home/indexes";
-import { firstBodyLine } from "../src/home/indexes/note";
 import type { ObjectType } from "../src/schema";
 import { type FakeElement, fakeRoot } from "./fakeDom";
 import { homeContext, homeEnv, vaultNotes } from "./homeFixtures";
@@ -160,20 +159,11 @@ describe("meeting index", () => {
 });
 
 describe("note index", () => {
-  it("sorts by the latest edit and shows the first line of the body", () => {
+  it("sorts by the latest edit and shows only the title", () => {
     const { root } = rendered(prepare("note"));
     const rows = root.find("atlas-list").findAll("atlas-list-title");
-    expect(rows.map((row) => row.text)).toEqual(["AlphaAlpha heading", "Beta"]);
+    expect(rows.map((row) => row.text)).toEqual(["Alpha", "Beta"]);
     expect(root.findAll("atlas-list-via").map((via) => via.text)).toEqual(["오늘", "어제"]);
-  });
-
-  it("finds the first text line after the frontmatter and strips markup", () => {
-    expect(firstBodyLine(null)).toBe("");
-    expect(firstBodyLine(["---", "a: b", "---", "", "## Title"])).toBe("Title");
-    expect(firstBodyLine(["- [ ] Do [[X|it]]"])).toBe("Do it");
-    expect(firstBodyLine(["---", "never closed", "text"])).toBe("---");
-    expect(firstBodyLine(["x".repeat(200)])).toHaveLength(121);
-    expect(firstBodyLine([""])).toBe("");
   });
 
   it("filters to the notes of the last seven days", () => {

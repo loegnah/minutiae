@@ -1,17 +1,13 @@
 import { type ObjectRef, refOf } from "../../objectIndex";
 import { objectList, panel } from "../../page/blocks";
-import { plainTaskText } from "../../page/format";
 import { chipIdOf, compareIdsDescending, defineIndex, linkedObject, parentChips } from "../common";
 import { dayCaption, isWithinDays } from "../time";
 
 const RECENT_CHIP = "when:recent";
 const RECENT_DAYS = 7;
-const SNIPPET_LIMIT = 120;
 
 export interface NoteRow {
   ref: ObjectRef;
-  /** The first line of the body, without markup. */
-  snippet: string;
   /** "오늘", "어제" or "12-15" */
   modified: string;
   modifiedAt: number;
@@ -19,21 +15,6 @@ export interface NoteRow {
 
 export interface NoteIndexModel {
   rows: NoteRow[];
-}
-
-/** The first line after the frontmatter that holds text; headings lose their marks. */
-export function firstBodyLine(lines: readonly string[] | null): string {
-  if (!lines) return "";
-  let at = 0;
-  if (lines[0]?.trim() === "---") {
-    const end = lines.findIndex((line, index) => index > 0 && line.trim() === "---");
-    at = end < 0 ? 0 : end + 1;
-  }
-  for (const line of lines.slice(at)) {
-    const text = plainTaskText(line.replace(/^\s*(?:#{1,6}\s+|[-*+]\s+(?:\[.\]\s+)?)/, ""));
-    if (text) return text.length > SNIPPET_LIMIT ? `${text.slice(0, SNIPPET_LIMIT)}…` : text;
-  }
-  return "";
 }
 
 export const noteIndex = defineIndex<NoteIndexModel>({
@@ -59,7 +40,6 @@ export const noteIndex = defineIndex<NoteIndexModel>({
         const modifiedAt = env.modifiedAt(object.path);
         return {
           ref: refOf(object),
-          snippet: firstBodyLine(env.lines(object.path)),
           modified: modifiedAt > 0 ? dayCaption(modifiedAt, env.now) : "—",
           modifiedAt,
         };
@@ -75,7 +55,6 @@ export const noteIndex = defineIndex<NoteIndexModel>({
         glyph: "▤",
         id: row.ref.id,
         title: row.ref.title,
-        snippet: row.snippet || undefined,
         via: row.modified,
         onOpen: (newLeaf) => actions.openObject(row.ref.path, newLeaf),
       })),

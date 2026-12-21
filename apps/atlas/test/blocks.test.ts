@@ -143,13 +143,6 @@ describe("block builders", () => {
     expect(rows[1].hasClass("is-done")).toBe(true);
   });
 
-  it("shows a dimmed snippet inside the title of a list row", () => {
-    const root = fakeRoot();
-    objectList(root, [{ id: "NOTE-1", title: "Alpha", snippet: "first line" }]);
-    expect(root.find("atlas-list-title").text).toBe("Alphafirst line");
-    expect(root.find("atlas-list-snippet").text).toBe("first line");
-  });
-
   it("builds a short track with its count, and a line of small facts", () => {
     const root = fakeRoot();
     const track = miniTrack(root, { done: 1, total: 4 }) as never as ReturnType<typeof fakeRoot>;
