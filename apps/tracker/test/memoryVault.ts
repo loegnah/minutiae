@@ -6,13 +6,21 @@ import {
   serializeFrontmatterNote,
 } from "../src/store";
 
-const KEY_BY_FIELD: ReadonlyMap<string, string> = new Map(Object.entries(FRONTMATTER_KEYS));
+const KEY_BY_FIELD: ReadonlyMap<string, string> = new Map([
+  ...Object.entries(FRONTMATTER_KEYS),
+  ["type", FRONTMATTER_KEYS.object],
+]);
 
-/** Fixtures name tracker fields without the prefix; other keys pass through as written. */
+/** Fixtures name fields without the `mnt_` prefix, and the object type as "type". */
 export function trackerFrontmatter(fields: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(fields).map(([field, value]) => [KEY_BY_FIELD.get(field) ?? field, value]),
   );
+}
+
+function ancestorFolders(path: string): string[] {
+  const segments = path.split("/").slice(0, -1);
+  return segments.map((_, index) => segments.slice(0, index + 1).join("/"));
 }
 
 export interface MemoryFile {
@@ -62,6 +70,8 @@ function parseSimpleYamlFrontmatter(content: string): {
 
 export class MemoryVaultAdapter implements TrackerVaultAdapter {
   readonly files = new Map<string, MemoryFile>();
+  /** Files that are not notes, such as object.json. */
+  readonly textFiles = new Map<string, string>();
   readonly folders = new Set<string>();
   readonly opened: { path: string; newLeaf: boolean }[] = [];
   private clock = 1000;
@@ -71,8 +81,19 @@ export class MemoryVaultAdapter implements TrackerVaultAdapter {
     return name.endsWith(".md") ? name.slice(0, -3) : name;
   }
 
+  private addFolders(path: string): void {
+    for (const folder of ancestorFolders(path)) this.folders.add(folder);
+  }
+
+  seedTextFile(path: string, content: string): void {
+    const normalized = normalizeVaultPath(path);
+    this.addFolders(normalized);
+    this.textFiles.set(normalized, content);
+  }
+
   seedFile(path: string, frontmatter: Record<string, unknown>, body = ""): void {
     const normalized = normalizeVaultPath(path);
+    this.addFolders(normalized);
     this.files.set(normalized, {
       path: normalized,
       content: serializeFrontmatterNote(frontmatter, body),
@@ -88,6 +109,7 @@ export class MemoryVaultAdapter implements TrackerVaultAdapter {
     const entry = this.files.get(from);
     if (!entry) throw new Error(`Missing file ${from}`);
     this.files.delete(from);
+    this.addFolders(to);
     this.files.set(to, { ...entry, path: to, mtime: ++this.clock });
   }
 
@@ -101,16 +123,21 @@ export class MemoryVaultAdapter implements TrackerVaultAdapter {
   }
 
   exists(path: string): boolean {
-    return this.files.has(normalizeVaultPath(path));
+    const normalized = normalizeVaultPath(path);
+    return (
+      this.files.has(normalized) || this.textFiles.has(normalized) || this.folders.has(normalized)
+    );
   }
 
   async ensureFolder(folderPath: string): Promise<void> {
-    this.folders.add(normalizeVaultPath(folderPath));
+    const normalized = normalizeVaultPath(folderPath);
+    this.addFolders(`${normalized}/`);
   }
 
   async createFile(path: string, content: string): Promise<VaultFileEntry> {
     const normalized = normalizeVaultPath(path);
     const parsed = parseSimpleYamlFrontmatter(content);
+    this.addFolders(normalized);
     const entry: MemoryFile = {
       path: normalized,
       content,
@@ -157,5 +184,13 @@ export class MemoryVaultAdapter implements TrackerVaultAdapter {
 
   async openFile(path: string, newLeaf = true): Promise<void> {
     this.opened.push({ path: normalizeVaultPath(path), newLeaf });
+  }
+
+  async readTextFile(path: string): Promise<string | null> {
+    return this.textFiles.get(normalizeVaultPath(path)) ?? null;
+  }
+
+  async writeTextFile(path: string, content: string): Promise<void> {
+    this.seedTextFile(path, content);
   }
 }

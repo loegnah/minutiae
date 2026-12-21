@@ -1,0 +1,54 @@
+export const MINUTIAE_ROOT_FOLDER = "minutiae";
+export const OBJECT_ROOT_FOLDER = `${MINUTIAE_ROOT_FOLDER}/object`;
+export const OBJECT_MANIFEST_FILE_NAME = "object.json";
+/** Plugins read notes here like any other; the folder only marks what LLM tools must not read. */
+export const SECRETS_FOLDER_NAME = "secrets";
+
+/** Each object type has one folder, for example `minutiae/object/issue`. */
+export function objectTypeFolder(type: string): string {
+  return `${OBJECT_ROOT_FOLDER}/${type}`;
+}
+
+export function objectManifestPath(type: string): string {
+  return `${objectTypeFolder(type)}/${OBJECT_MANIFEST_FILE_NAME}`;
+}
+
+/** True at any depth below the type folder, `secrets/` included; paths are vault-relative. */
+export function isInObjectTypeFolder(path: string, type: string): boolean {
+  return path.startsWith(`${objectTypeFolder(type)}/`);
+}
+
+/** `object.json` lists the plugins that use its type folder; other fields are kept as found. */
+export interface ObjectManifest {
+  usedBy: string[];
+  [field: string]: unknown;
+}
+
+/** Null when the text is not a JSON object or `usedBy` is not a list of strings; no list means none. */
+export function parseObjectManifest(text: string): ObjectManifest | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const fields = parsed as Record<string, unknown>;
+  const usedBy = fields.usedBy ?? [];
+  if (!Array.isArray(usedBy) || !usedBy.every((user) => typeof user === "string")) return null;
+  return { ...fields, usedBy: [...usedBy] };
+}
+
+export function serializeObjectManifest(manifest: ObjectManifest): string {
+  return `${JSON.stringify(manifest, null, 2)}\n`;
+}
+
+/** The manifest with `plugin` added to `usedBy`, or null when it is listed already. */
+export function addObjectManifestUser(
+  manifest: ObjectManifest | null,
+  plugin: string,
+): ObjectManifest | null {
+  const current = manifest ?? { usedBy: [] };
+  if (current.usedBy.includes(plugin)) return null;
+  return { ...current, usedBy: [...current.usedBy, plugin] };
+}

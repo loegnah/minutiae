@@ -1,25 +1,33 @@
+import { SHARED_FRONTMATTER_KEYS } from "@minutiae/shared/frontmatterKeys";
+import { isInObjectTypeFolder } from "@minutiae/shared/objectFolders";
+
+import { normalizeEntityColor } from "./entityColors";
+import { normalizeNoteLinks } from "./noteLinks";
+
 export const ENTITY_TYPES = ["area", "initiative", "project", "issue"] as const;
 export type EntityType = (typeof ENTITY_TYPES)[number];
 
-export const FRONTMATTER_KEY_PREFIX = "mnt_tracker_";
+/** The name the tracker adds to `usedBy` in each type folder's object.json. */
+export const TRACKER_OBJECT_USER = "tracker";
 
-/** Every frontmatter key the tracker reads or writes; the prefix keeps them apart from other properties. */
+/** Every key the tracker reads or writes; the shared ones come from @minutiae/shared. */
 export const FRONTMATTER_KEYS = {
-  type: "mnt_tracker_type",
-  id: "mnt_tracker_id",
-  title: "mnt_tracker_title",
-  description: "mnt_tracker_description",
-  status: "mnt_tracker_status",
-  priority: "mnt_tracker_priority",
-  labels: "mnt_tracker_labels",
-  area: "mnt_tracker_area",
-  initiative: "mnt_tracker_initiative",
-  project: "mnt_tracker_project",
-  color: "mnt_tracker_color",
-  order: "mnt_tracker_order",
-  created: "mnt_tracker_created",
-  started: "mnt_tracker_started",
-  completed: "mnt_tracker_completed",
+  object: SHARED_FRONTMATTER_KEYS.object,
+  id: "mnt_id",
+  title: "mnt_title",
+  description: SHARED_FRONTMATTER_KEYS.description,
+  status: "mnt_status",
+  priority: "mnt_priority",
+  labels: "mnt_labels",
+  area: "mnt_area",
+  initiative: "mnt_initiative",
+  project: "mnt_project",
+  color: SHARED_FRONTMATTER_KEYS.color,
+  order: "mnt_order",
+  created: SHARED_FRONTMATTER_KEYS.created,
+  started: "mnt_started",
+  completed: "mnt_completed",
+  related: SHARED_FRONTMATTER_KEYS.related,
 } as const;
 export type FrontmatterField = keyof typeof FRONTMATTER_KEYS;
 export type FrontmatterKey = (typeof FRONTMATTER_KEYS)[FrontmatterField];
@@ -165,6 +173,8 @@ export interface TrackerEntityBase {
   filePath: string;
   basename: string;
   mtime: number;
+  /** Plain note links from `mnt_related`, as written (for example "[[Payment revamp]]"). */
+  related: string[];
 }
 
 /** An ongoing sphere of responsibility (PARA "Area") that groups initiatives; it never completes. */
@@ -198,7 +208,7 @@ export interface Issue extends TrackerEntityBase {
   labels: string[];
   projectRef: string | null;
   order: number | null;
-  /** Epoch ms from `mnt_tracker_created`; legacy notes fall back to the file creation time. */
+  /** Epoch ms from `mnt_created`; legacy notes fall back to the file creation time. */
   createdAt: number | null;
   /** Epoch ms of the first move into progressing or done; kept when the issue moves back. */
   startedAt: number | null;
@@ -230,47 +240,6 @@ const ISSUE_PRIORITY_SET = new Set<string>(ISSUE_PRIORITIES);
 const PROJECT_STATUS_SET = new Set<string>(PROJECT_STATUSES);
 const INITIATIVE_STATUS_SET = new Set<string>(INITIATIVE_STATUSES);
 
-export interface EntityColorPreset {
-  readonly id: string;
-  readonly label: string;
-  readonly hex: string;
-}
-
-export const ENTITY_COLOR_PRESETS = [
-  { id: "crimson", label: "Crimson", hex: "#dc2626" },
-  { id: "coral", label: "Coral", hex: "#ef5350" },
-  { id: "vermilion", label: "Vermilion", hex: "#ea580c" },
-  { id: "orange", label: "Orange", hex: "#f97316" },
-  { id: "amber", label: "Amber", hex: "#d97706" },
-  { id: "gold", label: "Gold", hex: "#eab308" },
-  { id: "lime", label: "Lime", hex: "#84cc16" },
-  { id: "moss", label: "Moss", hex: "#4d7c0f" },
-  { id: "green", label: "Green", hex: "#16a34a" },
-  { id: "emerald", label: "Emerald", hex: "#10b981" },
-  { id: "teal", label: "Teal", hex: "#0d9488" },
-  { id: "turquoise", label: "Turquoise", hex: "#06b6d4" },
-  { id: "sky", label: "Sky", hex: "#38bdf8" },
-  { id: "cerulean", label: "Cerulean", hex: "#0284c7" },
-  { id: "blue", label: "Blue", hex: "#2563eb" },
-  { id: "indigo", label: "Indigo", hex: "#4f46e5" },
-  { id: "violet", label: "Violet", hex: "#7c3aed" },
-  { id: "purple", label: "Purple", hex: "#a855f7" },
-  { id: "berry", label: "Berry", hex: "#a21caf" },
-  { id: "magenta", label: "Magenta", hex: "#db2777" },
-  { id: "rose", label: "Rose", hex: "#f43f5e" },
-  { id: "sienna", label: "Sienna", hex: "#9a3412" },
-  { id: "bronze", label: "Bronze", hex: "#a16207" },
-  { id: "slate", label: "Slate", hex: "#64748b" },
-] as const satisfies readonly EntityColorPreset[];
-
-export type EntityColorPresetId = (typeof ENTITY_COLOR_PRESETS)[number]["id"];
-
-const ENTITY_COLOR_BY_ID: ReadonlyMap<string, EntityColorPreset> = new Map(
-  ENTITY_COLOR_PRESETS.map((preset) => [preset.id, preset]),
-);
-
-const HEX_COLOR_PATTERN = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
-
 const DEFAULT_LABEL_PALETTE = [
   "#6366f1",
   "#0ea5e9",
@@ -284,25 +253,6 @@ const DEFAULT_LABEL_PALETTE = [
   "#84cc16",
 ] as const;
 
-export function getEntityColorPreset(value: string | null | undefined): EntityColorPreset | null {
-  if (!value) return null;
-  return ENTITY_COLOR_BY_ID.get(value.trim().toLowerCase()) ?? null;
-}
-
-/** Accepts preset IDs or #rgb/#rrggbb hex values so raw frontmatter cannot inject arbitrary CSS. */
-export function normalizeEntityColor(value: unknown): string | null {
-  const raw = readNonEmptyString(value)?.toLowerCase();
-  if (!raw) return null;
-  if (ENTITY_COLOR_BY_ID.has(raw)) return raw;
-  return HEX_COLOR_PATTERN.test(raw) ? raw : null;
-}
-
-export function resolveEntityColorHex(color: string | null | undefined): string | null {
-  const normalized = normalizeEntityColor(color);
-  if (!normalized) return null;
-  return ENTITY_COLOR_BY_ID.get(normalized)?.hex ?? normalized;
-}
-
 function readNonEmptyString(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
@@ -313,6 +263,15 @@ export function normalizeEntityType(value: unknown): EntityType | null {
   const raw = readNonEmptyString(value)?.toLowerCase();
   if (!raw || !ENTITY_TYPE_SET.has(raw)) return null;
   return raw as EntityType;
+}
+
+/** A note is type T only when it is under minutiae/object/T/ (any depth) and its `mnt_object` is T. */
+export function readEntityType(
+  path: string,
+  frontmatter: Readonly<Record<string, unknown>>,
+): EntityType | null {
+  const type = normalizeEntityType(frontmatter[FRONTMATTER_KEYS.object]);
+  return type && isInObjectTypeFolder(path, type) ? type : null;
 }
 
 export function normalizeIssueStatus(value: unknown): IssueStatus {
@@ -451,7 +410,7 @@ export function parseEntityFromFrontmatter(
   frontmatter: Record<string, unknown> | null | undefined,
 ): TrackerEntity | null {
   if (!frontmatter) return null;
-  const type = normalizeEntityType(frontmatter[FRONTMATTER_KEYS.type]);
+  const type = readEntityType(file.path, frontmatter);
   if (!type) return null;
 
   const { id, title } = inferIdAndTitle(
@@ -465,6 +424,7 @@ export function parseEntityFromFrontmatter(
     filePath: file.path,
     basename: file.basename,
     mtime: file.mtime,
+    related: normalizeNoteLinks(frontmatter[FRONTMATTER_KEYS.related]),
   };
 
   if (type === "area") {

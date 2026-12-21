@@ -359,6 +359,12 @@ class SimpleVaultAdapter implements TrackerVaultAdapter {
     this.files.delete(normalizeVaultPath(path));
   }
 
+  async readTextFile(): Promise<string | null> {
+    return null;
+  }
+
+  async writeTextFile(): Promise<void> {}
+
   readonly openedFiles: string[] = [];
 
   async openFile(path: string): Promise<void> {
@@ -377,7 +383,7 @@ function createWorkspaceHarness(
   const vault = new SimpleVaultAdapter();
 
   vault.seed(
-    "Tracker/Initiatives/INI-1 Core.md",
+    "minutiae/object/initiative/INI-1 Core.md",
     trackerFrontmatter({
       type: "initiative",
       id: "INI-1",
@@ -386,7 +392,7 @@ function createWorkspaceHarness(
     }),
   );
   vault.seed(
-    "Tracker/Projects/PRJ-1 Board.md",
+    "minutiae/object/project/PRJ-1 Board.md",
     trackerFrontmatter({
       type: "project",
       id: "PRJ-1",
@@ -397,7 +403,7 @@ function createWorkspaceHarness(
     }),
   );
   vault.seed(
-    "Tracker/Projects/PRJ-2 Other.md",
+    "minutiae/object/project/PRJ-2 Other.md",
     trackerFrontmatter({
       type: "project",
       id: "PRJ-2",
@@ -407,7 +413,7 @@ function createWorkspaceHarness(
     }),
   );
   vault.seed(
-    "Tracker/Issues/ISS-1 First.md",
+    "minutiae/object/issue/ISS-1 First.md",
     trackerFrontmatter({
       type: "issue",
       id: "ISS-1",
@@ -420,7 +426,7 @@ function createWorkspaceHarness(
     }),
   );
   vault.seed(
-    "Tracker/Issues/ISS-2 Other project.md",
+    "minutiae/object/issue/ISS-2 Other project.md",
     trackerFrontmatter({
       type: "issue",
       id: "ISS-2",
@@ -433,7 +439,7 @@ function createWorkspaceHarness(
     }),
   );
   vault.seed(
-    "Tracker/Issues/ISS-3 Third.md",
+    "minutiae/object/issue/ISS-3 Third.md",
     trackerFrontmatter({
       type: "issue",
       id: "ISS-3",
@@ -446,7 +452,7 @@ function createWorkspaceHarness(
     }),
   );
   vault.seed(
-    "Tracker/Issues/ISS-4 Backlog item.md",
+    "minutiae/object/issue/ISS-4 Backlog item.md",
     trackerFrontmatter({
       type: "issue",
       id: "ISS-4",
@@ -458,7 +464,7 @@ function createWorkspaceHarness(
     }),
   );
 
-  const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+  const store = new TrackerStore(vault, { issuePrefix: "ISS" });
   store.refresh();
 
   const errors: unknown[] = [];
@@ -726,7 +732,7 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
   it("routes async move errors to onError instead of leaking unhandled rejections", async () => {
     const { container, vault, errors } = createWorkspaceHarness();
 
-    await vault.deleteFile("Tracker/Issues/ISS-4 Backlog item.md");
+    await vault.deleteFile("minutiae/object/issue/ISS-4 Backlog item.md");
 
     const draggedCard = container.querySelector('.minutiae-tracker-card[data-issue-id="ISS-4"]')!;
     const doneBody = container.querySelector('.minutiae-tracker-column-body[data-status="done"]')!;
@@ -818,7 +824,7 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
 
     const vault = new SimpleVaultAdapter();
     vault.seed(
-      "Tracker/Initiatives/INI-1 Core.md",
+      "minutiae/object/initiative/INI-1 Core.md",
       trackerFrontmatter({
         type: "initiative",
         id: "INI-1",
@@ -827,7 +833,7 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
       }),
     );
     vault.seed(
-      "Tracker/Projects/PRJ-1 Board.md",
+      "minutiae/object/project/PRJ-1 Board.md",
       trackerFrontmatter({
         type: "project",
         id: "PRJ-1",
@@ -838,7 +844,7 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
       }),
     );
     vault.seed(
-      "Tracker/Issues/ISS-1 Task.md",
+      "minutiae/object/issue/ISS-1 Task.md",
       trackerFrontmatter({
         type: "issue",
         id: "ISS-1",
@@ -851,7 +857,7 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
       }),
     );
 
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
 
     const savedViews: BoardView[] = [
@@ -1030,11 +1036,11 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
       ["PRJ-7", "canceled", 1000],
     ] as const) {
       vault.seed(
-        `Tracker/Projects/${id}.md`,
+        `minutiae/object/project/${id}.md`,
         trackerFrontmatter({ type: "project", id, title: id, status, order }),
       );
     }
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
     const sidebar = new TrackerSidebar({
       container: container as unknown as HTMLElement,
@@ -1082,7 +1088,7 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     container.isConnectedRoot = true;
     const vault = new SimpleVaultAdapter();
     vault.seed(
-      "Tracker/Projects/PRJ-1 Board.md",
+      "minutiae/object/project/PRJ-1 Board.md",
       trackerFrontmatter({
         type: "project",
         id: "PRJ-1",
@@ -1091,7 +1097,7 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
         order: 1000,
       }),
     );
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
 
     const reported: SidebarSectionId[][] = [];
@@ -1416,7 +1422,7 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     expect(workspace.handleKeydown({ key: "p", code: "KeyP" })).toBe(true);
     expect(selectedCard.scrolledIntoView).toBe(beforeScrolls + 2);
     expect(edited).toEqual(["ISS-2", "ISS-2"]);
-    expect(vault.openedFiles).toEqual(["Tracker/Issues/ISS-2 Other project.md"]);
+    expect(vault.openedFiles).toEqual(["minutiae/object/issue/ISS-2 Other project.md"]);
     expect(quickStatus).toEqual(["ISS-2"]);
     expect(quickPriority).toEqual(["ISS-2"]);
 
@@ -1772,13 +1778,15 @@ describe("TrackerWorkspace project grouping on the issue Kanban", () => {
     const year = new Date().getFullYear();
     const setFrontmatter = (path: string, patch: Record<string, unknown>) =>
       vault.updateFrontmatter(path, (fm) => Object.assign(fm, trackerFrontmatter(patch)));
-    await setFrontmatter("Tracker/Issues/ISS-1 First.md", { created: `${year}-03-04T10:00:00` });
-    await setFrontmatter("Tracker/Issues/ISS-3 Third.md", {
+    await setFrontmatter("minutiae/object/issue/ISS-1 First.md", {
+      created: `${year}-03-04T10:00:00`,
+    });
+    await setFrontmatter("minutiae/object/issue/ISS-3 Third.md", {
       status: "progressing",
       created: `${year}-03-01T10:00:00`,
       started: `${year}-05-06T10:00:00`,
     });
-    await setFrontmatter("Tracker/Issues/ISS-2 Other project.md", {
+    await setFrontmatter("minutiae/object/issue/ISS-2 Other project.md", {
       status: "done",
       started: `${year}-05-06T10:00:00`,
       completed: `${year}-05-08T10:00:00`,
@@ -1863,7 +1871,7 @@ describe("TrackerWorkspace folds paused, done, and canceled issues out of regula
       const id = `ISS-${100 + day}`;
       ids.push(id);
       vault.seed(
-        `Tracker/Issues/${id} Done.md`,
+        `minutiae/object/issue/${id} Done.md`,
         trackerFrontmatter({
           type: "issue",
           id,
@@ -1955,7 +1963,7 @@ describe("TrackerWorkspace folds paused, done, and canceled issues out of regula
     const year = new Date().getFullYear();
     const seedDone = (id: string, completed: string) =>
       vault.seed(
-        `Tracker/Issues/${id}.md`,
+        `minutiae/object/issue/${id}.md`,
         trackerFrontmatter({
           type: "issue",
           id,
@@ -2069,11 +2077,11 @@ describe("TrackerWorkspace folds paused, done, and canceled issues out of regula
 
 function linkCoreInitiativeToWorkArea(harness: ReturnType<typeof createWorkspaceHarness>): void {
   harness.vault.seed(
-    "Tracker/Areas/AREA-1 Work.md",
+    "minutiae/object/area/AREA-1 Work.md",
     trackerFrontmatter({ type: "area", id: "AREA-1", title: "Work" }),
   );
   harness.vault.seed(
-    "Tracker/Initiatives/INI-1 Core.md",
+    "minutiae/object/initiative/INI-1 Core.md",
     trackerFrontmatter({
       type: "initiative",
       id: "INI-1",
@@ -2185,7 +2193,7 @@ describe("TrackerWorkspace sub-group lanes", () => {
     const harness = createWorkspaceHarness();
     linkCoreInitiativeToWorkArea(harness);
     harness.vault.seed(
-      "Tracker/Areas/AREA-2 Health.md",
+      "minutiae/object/area/AREA-2 Health.md",
       trackerFrontmatter({
         type: "area",
         id: "AREA-2",
@@ -2193,7 +2201,7 @@ describe("TrackerWorkspace sub-group lanes", () => {
       }),
     );
     harness.vault.seed(
-      "Tracker/Initiatives/INI-2 Fit.md",
+      "minutiae/object/initiative/INI-2 Fit.md",
       trackerFrontmatter({
         type: "initiative",
         id: "INI-2",
@@ -2203,7 +2211,7 @@ describe("TrackerWorkspace sub-group lanes", () => {
       }),
     );
     harness.vault.seed(
-      "Tracker/Projects/PRJ-3 Run.md",
+      "minutiae/object/project/PRJ-3 Run.md",
       trackerFrontmatter({
         type: "project",
         id: "PRJ-3",
@@ -2214,7 +2222,7 @@ describe("TrackerWorkspace sub-group lanes", () => {
       }),
     );
     harness.vault.seed(
-      "Tracker/Issues/ISS-5 Dropped.md",
+      "minutiae/object/issue/ISS-5 Dropped.md",
       trackerFrontmatter({
         type: "issue",
         id: "ISS-5",
@@ -2335,7 +2343,7 @@ describe("TrackerWorkspace initiative board", () => {
     status: string,
   ): void {
     harness.vault.seed(
-      `Tracker/Issues/${id}.md`,
+      `minutiae/object/issue/${id}.md`,
       trackerFrontmatter({
         type: "issue",
         id,
@@ -2481,7 +2489,9 @@ describe("TrackerWorkspace summary", () => {
     await store.updateProject("PRJ-1", { description: "# Goal\n\n- **one**\n- two" });
     workspace.setScope({ kind: "project", projectId: "PRJ-1" });
     await store.updateIssue("ISS-1", { title: "Renamed" });
-    expect(rendered).toEqual([["# Goal\n\n- **one**\n- two", "Tracker/Projects/PRJ-1 Board.md"]]);
+    expect(rendered).toEqual([
+      ["# Goal\n\n- **one**\n- two", "minutiae/object/project/PRJ-1 Board.md"],
+    ]);
     expect(summary.classList.contains("is-hidden")).toBe(false);
 
     workspace.setScope({ kind: "all" });
@@ -2499,7 +2509,7 @@ describe("TrackerWorkspace initiatives overview", () => {
     });
     linkCoreInitiativeToWorkArea(harness);
     harness.vault.seed(
-      "Tracker/Areas/AREA-2 Health.md",
+      "minutiae/object/area/AREA-2 Health.md",
       trackerFrontmatter({
         type: "area",
         id: "AREA-2",
@@ -2655,7 +2665,7 @@ describe("TrackerWorkspace and TrackerSidebar entity colors", () => {
 describe("TrackerWorkspace waiting projects", () => {
   function seedWaitingProjects(vault: SimpleVaultAdapter, store: TrackerStore) {
     vault.seed(
-      "Tracker/Projects/PRJ-3 Paused.md",
+      "minutiae/object/project/PRJ-3 Paused.md",
       trackerFrontmatter({
         type: "project",
         id: "PRJ-3",
@@ -2666,7 +2676,7 @@ describe("TrackerWorkspace waiting projects", () => {
       }),
     );
     vault.seed(
-      "Tracker/Projects/PRJ-4 Next.md",
+      "minutiae/object/project/PRJ-4 Next.md",
       trackerFrontmatter({
         type: "project",
         id: "PRJ-4",
@@ -2676,7 +2686,7 @@ describe("TrackerWorkspace waiting projects", () => {
       }),
     );
     vault.seed(
-      "Tracker/Projects/PRJ-5 Later.md",
+      "minutiae/object/project/PRJ-5 Later.md",
       trackerFrontmatter({
         type: "project",
         id: "PRJ-5",
@@ -2686,7 +2696,7 @@ describe("TrackerWorkspace waiting projects", () => {
       }),
     );
     vault.seed(
-      "Tracker/Issues/ISS-5 Finished.md",
+      "minutiae/object/issue/ISS-5 Finished.md",
       trackerFrontmatter({
         type: "issue",
         id: "ISS-5",
@@ -2696,7 +2706,7 @@ describe("TrackerWorkspace waiting projects", () => {
       }),
     );
     vault.seed(
-      "Tracker/Issues/ISS-6 Someday.md",
+      "minutiae/object/issue/ISS-6 Someday.md",
       trackerFrontmatter({
         type: "issue",
         id: "ISS-6",
@@ -3138,7 +3148,7 @@ describe("TrackerSidebar initiative reordering", () => {
     container.isConnectedRoot = true;
     const vault = new SimpleVaultAdapter();
     vault.seed(
-      "Tracker/Initiatives/INI-1 Core.md",
+      "minutiae/object/initiative/INI-1 Core.md",
       trackerFrontmatter({
         type: "initiative",
         id: "INI-1",
@@ -3147,7 +3157,7 @@ describe("TrackerSidebar initiative reordering", () => {
       }),
     );
     vault.seed(
-      "Tracker/Initiatives/INI-2 Growth.md",
+      "minutiae/object/initiative/INI-2 Growth.md",
       trackerFrontmatter({
         type: "initiative",
         id: "INI-2",
@@ -3155,7 +3165,7 @@ describe("TrackerSidebar initiative reordering", () => {
         status: "active",
       }),
     );
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
     const moves: [string, number][] = [];
     const sidebar = new TrackerSidebar({

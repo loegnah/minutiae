@@ -1,3 +1,4 @@
+import { resolveEntityColorHex } from "./entityColors";
 import {
   type Initiative,
   PROJECT_STATUS_META,
@@ -5,7 +6,6 @@ import {
   type ProjectStatus,
   type BoardView,
   type StatusTone,
-  resolveEntityColorHex,
 } from "./model";
 import {
   type TrackerScope,

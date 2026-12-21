@@ -1,10 +1,12 @@
 import { describe, expect, it } from "bun:test";
 
-import { FRONTMATTER_KEYS } from "../src/model";
+import { SECRETS_FOLDER_NAME } from "@minutiae/shared/objectFolders";
+
+import { FRONTMATTER_KEYS, type TrackerEntity } from "../src/model";
 import { getIssuesInScope, groupIssuesByStatus, groupProjectsByStatus } from "../src/query";
 import {
   TrackerStore,
-  isFileInRootFolder,
+  isFileInFolder,
   ISSUE_BODY_CONFLICT_MESSAGE,
   serializeFrontmatterNote,
   whenMetadataCacheSettled,
@@ -12,10 +14,10 @@ import {
 import { MemoryVaultAdapter, trackerFrontmatter } from "./memoryVault";
 
 describe("path helpers and YAML serialization", () => {
-  it("scopes files strictly under rootFolder and allows whole vault when empty", () => {
-    expect(isFileInRootFolder("Tracker/Issues/ISS-1.md", "Tracker")).toBe(true);
-    expect(isFileInRootFolder("Tracker-Extra/ISS-2.md", "Tracker")).toBe(false);
-    expect(isFileInRootFolder("Anywhere/ISS-3.md", "")).toBe(true);
+  it("scopes files strictly under a folder and allows the whole vault when empty", () => {
+    expect(isFileInFolder("Tracker/Issues/ISS-1.md", "Tracker")).toBe(true);
+    expect(isFileInFolder("Tracker-Extra/ISS-2.md", "Tracker")).toBe(false);
+    expect(isFileInFolder("Anywhere/ISS-3.md", "")).toBe(true);
   });
 
   it("quotes unsafe YAML strings and preserves arrays and body", () => {
@@ -29,16 +31,17 @@ describe("path helpers and YAML serialization", () => {
       }),
       "## Details\nBody text",
     );
-    expect(note).toContain('mnt_tracker_title: "Fix: drag & drop"');
+    expect(note).toContain("mnt_object: issue");
+    expect(note).toContain('mnt_title: "Fix: drag & drop"');
     expect(note).toContain('  - "urgent:now"');
     expect(note).toContain("## Details\nBody text");
   });
 });
 
 describe("TrackerStore frontmatter keys", () => {
-  it("writes only mnt_tracker_* keys for every entity type", async () => {
+  it("writes every field under mnt_<field> and the type under mnt_object", async () => {
     const vault = new MemoryVaultAdapter();
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
 
     const area = await store.createArea({ title: "Work", description: "Day job" });
@@ -48,36 +51,297 @@ describe("TrackerStore frontmatter keys", () => {
       color: "teal",
     });
     const project = await store.createProject({ title: "Core", initiativeId: initiative.id });
-    const issue = await store.createIssue({ title: "Fix", status: "done", projectId: project.id });
+    const issue = await store.createIssue({
+      title: "Fix",
+      status: "done",
+      projectId: project.id,
+      related: ["[[Payment revamp]]"],
+    });
     await store.updateIssue(issue.id, { priority: "high", labels: ["ui"] });
 
+    const keysOf = (filePath: string) => Object.keys(vault.files.get(filePath)!.frontmatter).sort();
     for (const entity of [area, initiative, project, issue]) {
-      const stored = vault.files.get(entity.filePath)!;
-      expect(Object.keys(stored.frontmatter).every((key) => key.startsWith("mnt_tracker_"))).toBe(
-        true,
-      );
-      expect(stored.content).toContain(`mnt_tracker_type: ${entity.type}`);
+      expect(keysOf(entity.filePath).every((key) => /^mnt_[a-z]+$/.test(key))).toBe(true);
+      expect(vault.files.get(entity.filePath)!.content).toContain(`mnt_object: ${entity.type}`);
     }
-    expect(Object.keys(vault.files.get(issue.filePath)!.frontmatter).sort()).toEqual([
-      "mnt_tracker_completed",
-      "mnt_tracker_created",
-      "mnt_tracker_id",
-      "mnt_tracker_labels",
-      "mnt_tracker_order",
-      "mnt_tracker_priority",
-      "mnt_tracker_project",
-      "mnt_tracker_started",
-      "mnt_tracker_status",
-      "mnt_tracker_title",
-      "mnt_tracker_type",
+    expect(keysOf(area.filePath)).toEqual(["mnt_description", "mnt_id", "mnt_object", "mnt_title"]);
+    expect(vault.files.get(initiative.filePath)!.frontmatter).toMatchObject({
+      mnt_area: area.id,
+      mnt_color: "teal",
+    });
+    expect(vault.files.get(project.filePath)!.frontmatter).toMatchObject({
+      mnt_initiative: initiative.id,
+    });
+    expect(keysOf(issue.filePath)).toEqual([
+      "mnt_completed",
+      "mnt_created",
+      "mnt_id",
+      "mnt_labels",
+      "mnt_object",
+      "mnt_order",
+      "mnt_priority",
+      "mnt_project",
+      "mnt_related",
+      "mnt_started",
+      "mnt_status",
+      "mnt_title",
     ]);
+  });
+
+  it("keeps mnt_object on create, update and move", async () => {
+    const vault = new MemoryVaultAdapter();
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
+    store.refresh();
+    const area = await store.createArea({ title: "Work" });
+    const initiative = await store.createInitiative({ title: "Q4", areaId: area.id });
+    const project = await store.createProject({ title: "Core", initiativeId: initiative.id });
+    const issue = await store.createIssue({ title: "Fix", projectId: project.id });
+
+    const expectObjectKey = (entities: (TrackerEntity | null)[]) => {
+      expect(entities.filter((entity) => entity !== null)).toHaveLength(4);
+      for (const entity of entities) {
+        if (!entity) continue;
+        expect(vault.files.get(entity.filePath)!.frontmatter[FRONTMATTER_KEYS.object]).toBe(
+          entity.type,
+        );
+      }
+    };
+    expectObjectKey([area, initiative, project, issue]);
+    expectObjectKey([
+      await store.updateArea(area.id, { description: "Day job" }),
+      await store.updateInitiative(initiative.id, { description: "Plan" }),
+      await store.updateProject(project.id, { description: "Goal" }),
+      await store.updateIssue(issue.id, { priority: "high" }),
+    ]);
+    expectObjectKey([
+      area,
+      await store.moveInitiative(initiative.id, 0),
+      await store.moveProject(project.id, "progressing", 0),
+      await store.moveIssue(issue.id, "done", 0),
+    ]);
+  });
+});
+
+describe("TrackerStore object folders", () => {
+  it("creates each note directly in minutiae/object/<type>/ with an unchanged file name", async () => {
+    const vault = new MemoryVaultAdapter();
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
+    store.refresh();
+
+    const created = [
+      await store.createArea({ title: "Work" }),
+      await store.createInitiative({ title: "Q4" }),
+      await store.createProject({ title: "Core" }),
+      await store.createIssue({ title: "Fix: drag/drop" }),
+    ];
+
+    expect(created.map((entity) => entity.filePath)).toEqual([
+      "minutiae/object/area/AREA-1 Work.md",
+      "minutiae/object/initiative/INI-1 Q4.md",
+      "minutiae/object/project/PRJ-1 Core.md",
+      "minutiae/object/issue/ISS-1 Fix drag drop.md",
+    ]);
+    expect(store.refresh().issues.map((item) => item.filePath)).toEqual([
+      "minutiae/object/issue/ISS-1 Fix drag drop.md",
+    ]);
+  });
+
+  it("creates the type folder and an object.json that lists the tracker", async () => {
+    const vault = new MemoryVaultAdapter();
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
+    store.refresh();
+
+    await store.createIssue({ title: "Fix" });
+    await store.createIssue({ title: "Second" });
+
+    expect(vault.folders.has("minutiae/object/issue")).toBe(true);
+    expect(JSON.parse(vault.textFiles.get("minutiae/object/issue/object.json")!)).toEqual({
+      usedBy: ["tracker"],
+    });
+    expect(vault.textFiles.has("minutiae/object/project/object.json")).toBe(false);
+  });
+
+  it("adds the tracker to an existing object.json and keeps its other entries", async () => {
+    const vault = new MemoryVaultAdapter();
+    vault.seedTextFile(
+      "minutiae/object/project/object.json",
+      '{"usedBy": ["atlas"], "label": "Projects"}',
+    );
+    const listedAlready = '{"usedBy":["tracker","atlas"]}';
+    vault.seedTextFile("minutiae/object/area/object.json", listedAlready);
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
+    store.refresh();
+
+    await store.createProject({ title: "Core" });
+    await store.createArea({ title: "Work" });
+
+    expect(JSON.parse(vault.textFiles.get("minutiae/object/project/object.json")!)).toEqual({
+      usedBy: ["atlas", "tracker"],
+      label: "Projects",
+    });
+    expect(vault.textFiles.get("minutiae/object/area/object.json")).toBe(listedAlready);
+  });
+
+  it("leaves an invalid object.json alone and creates no note", async () => {
+    const vault = new MemoryVaultAdapter();
+    vault.seedTextFile("minutiae/object/issue/object.json", '{"usedBy": "atlas"}');
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
+    store.refresh();
+
+    await expect(store.createIssue({ title: "Fix" })).rejects.toThrow(
+      "minutiae/object/issue/object.json is not valid",
+    );
+    expect(vault.textFiles.get("minutiae/object/issue/object.json")).toBe('{"usedBy": "atlas"}');
+    expect(vault.files.size).toBe(0);
+  });
+
+  it("reads notes in secrets/ and ignores notes in another folder or of another type", () => {
+    const vault = new MemoryVaultAdapter();
+    vault.seedFile(
+      `minutiae/object/issue/${SECRETS_FOLDER_NAME}/ISS-1 Token.md`,
+      trackerFrontmatter({ type: "issue", id: "ISS-1", title: "Token" }),
+    );
+    vault.seedFile(
+      "minutiae/object/issue/ISS-2 Board.md",
+      trackerFrontmatter({ type: "issue", id: "ISS-2", title: "Board" }),
+    );
+    vault.seedFile(
+      "Tracker/Issues/ISS-3 Old.md",
+      trackerFrontmatter({ type: "issue", id: "ISS-3", title: "Old" }),
+    );
+    vault.seedFile(
+      "minutiae/object/project/ISS-4 Misfiled.md",
+      trackerFrontmatter({ type: "issue", id: "ISS-4", title: "Misfiled" }),
+    );
+    vault.seedFile(
+      "minutiae/object/issue/PRJ-1 Wrong.md",
+      trackerFrontmatter({ type: "project", id: "PRJ-1", title: "Wrong" }),
+    );
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
+
+    const snapshot = store.refresh();
+
+    expect(snapshot.issues.map((item) => item.id).sort()).toEqual(["ISS-1", "ISS-2"]);
+    expect(snapshot.projects).toEqual([]);
+  });
+});
+
+describe("TrackerStore related links", () => {
+  const RELATED = FRONTMATTER_KEYS.related;
+
+  it("writes related links on create for every entity type and reads them back", async () => {
+    const vault = new MemoryVaultAdapter();
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
+    store.refresh();
+    const related = ["[[Payment revamp]]", "[[Specs/API|API]]"];
+
+    const created = [
+      await store.createArea({ title: "Work", related }),
+      await store.createInitiative({ title: "Q4", related }),
+      await store.createProject({ title: "Core", related }),
+      await store.createIssue({ title: "Fix", related }),
+    ];
+    const plain = await store.createIssue({ title: "No links" });
+
+    for (const entity of created) {
+      expect(entity.related).toEqual(related);
+      expect(vault.files.get(entity.filePath)!.frontmatter[RELATED]).toEqual(related);
+      expect(vault.files.get(entity.filePath)!.content).toContain('  - "[[Payment revamp]]"');
+    }
+    expect(vault.files.get(plain.filePath)!.frontmatter).not.toHaveProperty(RELATED);
+    const snapshot = store.refresh();
+    for (const entity of [...snapshot.areas, ...snapshot.initiatives, ...snapshot.projects]) {
+      expect(entity.related).toEqual(related);
+    }
+    expect(snapshot.issues.find((item) => item.id === "ISS-1")!.related).toEqual(related);
+  });
+
+  it("adds and removes only the named links and keeps every other entry as written", async () => {
+    const vault = new MemoryVaultAdapter();
+    const path = "minutiae/object/issue/ISS-1 Fix.md";
+    vault.seedFile(
+      path,
+      trackerFrontmatter({
+        type: "issue",
+        id: "ISS-1",
+        title: "Fix",
+        related: ["[[A]]", "[[B|Bee]]"],
+      }),
+    );
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
+    store.refresh();
+    // Written in the note after the snapshot was taken, so the store has never seen them.
+    vault.files.get(path)!.frontmatter[RELATED] = ["[[A]]", "[[B|Bee]]", 7, "[[Outside]]"];
+
+    const updated = await store.updateIssue("ISS-1", {
+      relatedChanges: { added: ["[[C]]", "[[Outside]]"], removed: ["[[A]]"] },
+    });
+
+    expect(vault.files.get(path)!.frontmatter[RELATED]).toEqual([
+      "[[B|Bee]]",
+      7,
+      "[[Outside]]",
+      "[[C]]",
+    ]);
+    expect(updated!.related).toEqual(["[[B|Bee]]", "[[Outside]]", "[[C]]"]);
+
+    await store.updateIssue("ISS-1", {
+      relatedChanges: { added: [], removed: ["[[B|Bee]]", "[[Outside]]", "[[C]]"] },
+    });
+    expect(vault.files.get(path)!.frontmatter[RELATED]).toEqual([7]);
+  });
+
+  it("removes the key when the last link goes and leaves it alone without link changes", async () => {
+    const vault = new MemoryVaultAdapter();
+    const path = "minutiae/object/project/PRJ-1 Core.md";
+    vault.seedFile(path, trackerFrontmatter({ type: "project", id: "PRJ-1", related: "[[Only]]" }));
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
+    store.refresh();
+    expect(store.getSnapshot().projects[0].related).toEqual(["[[Only]]"]);
+
+    await store.updateProject("PRJ-1", { title: "Core" });
+    await store.updateProject("PRJ-1", { relatedChanges: { added: [], removed: [] } });
+    expect(vault.files.get(path)!.frontmatter[RELATED]).toBe("[[Only]]");
+
+    const updated = await store.updateProject("PRJ-1", {
+      relatedChanges: { added: [], removed: ["[[Only]]"] },
+    });
+    expect(vault.files.get(path)!.frontmatter).not.toHaveProperty(RELATED);
+    expect(updated!.related).toEqual([]);
+  });
+
+  it("applies link changes on area and initiative updates", async () => {
+    const vault = new MemoryVaultAdapter();
+    vault.seedFile(
+      "minutiae/object/area/AREA-1 Work.md",
+      trackerFrontmatter({ type: "area", id: "AREA-1", related: ["[[Keep]]"] }),
+    );
+    vault.seedFile(
+      "minutiae/object/initiative/INI-1 Q4.md",
+      trackerFrontmatter({ type: "initiative", id: "INI-1", related: ["[[Keep]]", "[[Drop]]"] }),
+    );
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
+    store.refresh();
+
+    const area = await store.updateArea("AREA-1", {
+      relatedChanges: { added: ["[[New]]"], removed: [] },
+    });
+    const initiative = await store.updateInitiative("INI-1", {
+      relatedChanges: { added: [], removed: ["[[Drop]]"] },
+    });
+
+    expect(area!.related).toEqual(["[[Keep]]", "[[New]]"]);
+    expect(initiative!.related).toEqual(["[[Keep]]"]);
+    expect(vault.files.get("minutiae/object/initiative/INI-1 Q4.md")!.frontmatter[RELATED]).toEqual(
+      ["[[Keep]]"],
+    );
   });
 });
 
 describe("TrackerStore new issue status", () => {
   it("stores backlog when no status is given and keeps an explicit one", async () => {
     const vault = new MemoryVaultAdapter();
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
 
     const plain = await store.createIssue({ title: "No status" });
@@ -94,7 +358,7 @@ describe("TrackerStore completion time", () => {
 
   it("records `completed` on entering done and clears it on leaving", async () => {
     const vault = new MemoryVaultAdapter();
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
     const fmOf = (filePath: string) => vault.files.get(filePath)!.frontmatter;
     const issueOf = (id: string) => store.getSnapshot().issues.find((i) => i.id === id)!;
@@ -126,7 +390,7 @@ describe("TrackerStore completion time", () => {
 
   it("records `created` once and `started` on the first move into progressing or done", async () => {
     const vault = new MemoryVaultAdapter();
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
     const fmOf = (filePath: string) => vault.files.get(filePath)!.frontmatter;
     const issueOf = (id: string) => store.getSnapshot().issues.find((i) => i.id === id)!;
@@ -156,7 +420,7 @@ describe("TrackerStore completion time", () => {
     );
 
     vault.seedFile(
-      "Tracker/Issues/ISS-9 Legacy.md",
+      "minutiae/object/issue/ISS-9 Legacy.md",
       trackerFrontmatter({
         type: "issue",
         id: "ISS-9",
@@ -168,7 +432,9 @@ describe("TrackerStore completion time", () => {
     await store.updateIssue("ISS-9", { title: "Legacy renamed" });
     await store.moveIssue("ISS-9", "progressing", 0);
     expect(
-      vault.files.get("Tracker/Issues/ISS-9 Legacy.md")!.frontmatter[FRONTMATTER_KEYS.started],
+      vault.files.get("minutiae/object/issue/ISS-9 Legacy.md")!.frontmatter[
+        FRONTMATTER_KEYS.started
+      ],
     ).toBeUndefined();
 
     const bornDone = await store.createIssue({ title: "Born done", status: "done" });
@@ -177,7 +443,7 @@ describe("TrackerStore completion time", () => {
 
   it("applies explicit dates over the automatic ones and ignores completion unless done", async () => {
     const vault = new MemoryVaultAdapter();
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
     const fmOf = (filePath: string) => vault.files.get(filePath)!.frontmatter;
     const at = (text: string) => Date.parse(text);
@@ -207,7 +473,7 @@ describe("TrackerStore completion time", () => {
   it("moves into done without renumbering other done notes", async () => {
     const vault = new MemoryVaultAdapter();
     vault.seedFile(
-      "Tracker/Issues/ISS-1 Manual.md",
+      "minutiae/object/issue/ISS-1 Manual.md",
       trackerFrontmatter({
         type: "issue",
         id: "ISS-1",
@@ -215,9 +481,9 @@ describe("TrackerStore completion time", () => {
         status: "done",
       }),
     );
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
-    const manual = vault.files.get("Tracker/Issues/ISS-1 Manual.md")!;
+    const manual = vault.files.get("minutiae/object/issue/ISS-1 Manual.md")!;
     const manualMtime = manual.mtime;
 
     const issue = await store.createIssue({ title: "Work", status: "todo" });
@@ -231,7 +497,7 @@ describe("TrackerStore completion time", () => {
   it("keeps a hand-written `completed` value on edits that keep the status", async () => {
     const vault = new MemoryVaultAdapter();
     vault.seedFile(
-      "Tracker/Issues/ISS-1 Legacy.md",
+      "minutiae/object/issue/ISS-1 Legacy.md",
       trackerFrontmatter({
         type: "issue",
         id: "ISS-1",
@@ -240,12 +506,14 @@ describe("TrackerStore completion time", () => {
         completed: "2026-01-02",
       }),
     );
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
 
     await store.updateIssue("ISS-1", { title: "Legacy renamed" });
     expect(
-      vault.files.get("Tracker/Issues/ISS-1 Legacy.md")!.frontmatter[FRONTMATTER_KEYS.completed],
+      vault.files.get("minutiae/object/issue/ISS-1 Legacy.md")!.frontmatter[
+        FRONTMATTER_KEYS.completed
+      ],
     ).toBe("2026-01-02");
   });
 });
@@ -258,7 +526,7 @@ describe("TrackerStore CRUD and Kanban moves", () => {
       trackerFrontmatter({ type: "issue", id: "EXT-1", title: "Outside root" }),
     );
 
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
     expect(store.getSnapshot().issues).toHaveLength(0);
 
@@ -292,7 +560,7 @@ describe("TrackerStore CRUD and Kanban moves", () => {
     expect(stored.frontmatter[FRONTMATTER_KEYS.labels]).toEqual(["ui", "kanban", "p0"]);
 
     // Rename the project file externally; ID-based link must stay intact after refresh.
-    vault.renameFile(prj.filePath, "Tracker/Projects/Renamed Project File.md");
+    vault.renameFile(prj.filePath, "minutiae/object/project/Renamed Project File.md");
     const refreshed = store.refresh();
     expect(
       getIssuesInScope(refreshed, { kind: "project", projectId: prj.id }).map((i) => i.id),
@@ -304,7 +572,7 @@ describe("TrackerStore CRUD and Kanban moves", () => {
 
   it("moves issues across statuses and reorders within a column", async () => {
     const vault = new MemoryVaultAdapter();
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
 
     const a = await store.createIssue({ title: "First", status: "todo" });
@@ -332,7 +600,7 @@ describe("TrackerStore CRUD and Kanban moves", () => {
 
   it("handles deleting a project cleanly by leaving its issues unassigned", async () => {
     const vault = new MemoryVaultAdapter();
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
 
     const prj = await store.createProject({ title: "Temp Project" });
@@ -345,7 +613,7 @@ describe("TrackerStore CRUD and Kanban moves", () => {
 
   it("removes the project link from every issue that referenced a deleted project", async () => {
     const vault = new MemoryVaultAdapter();
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
 
     const doomed = await store.createProject({ title: "Doomed" });
@@ -374,7 +642,7 @@ describe("TrackerStore CRUD and Kanban moves", () => {
 
   it("keeps unlinking the remaining issues when one linked issue cannot be updated", async () => {
     const vault = new MemoryVaultAdapter();
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
 
     const prj = await store.createProject({ title: "Doomed" });
@@ -395,7 +663,7 @@ describe("TrackerStore CRUD and Kanban moves", () => {
 
   it("removes the initiative link from every project that referenced a deleted initiative", async () => {
     const vault = new MemoryVaultAdapter();
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
 
     const ini = await store.createInitiative({ title: "Sunset" });
@@ -412,7 +680,7 @@ describe("TrackerStore CRUD and Kanban moves", () => {
 
   it("refreshes snapshot from vault when moveIssue fails on a missing file", async () => {
     const vault = new MemoryVaultAdapter();
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
 
     const iss = await store.createIssue({ title: "Will disappear", status: "todo" });
@@ -424,7 +692,7 @@ describe("TrackerStore CRUD and Kanban moves", () => {
 
   it("reorders initiatives, keeps the order after refresh, and appends new ones last", async () => {
     const vault = new MemoryVaultAdapter();
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
 
     const i1 = await store.createInitiative({ title: "Core" });
@@ -442,7 +710,7 @@ describe("TrackerStore CRUD and Kanban moves", () => {
 
   it("moves projects across statuses and reorders within a column", async () => {
     const vault = new MemoryVaultAdapter();
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
 
     const p1 = await store.createProject({ title: "Ops", status: "ongoing" });
@@ -473,7 +741,7 @@ describe("TrackerStore CRUD and Kanban moves", () => {
       await origDelete(path);
     };
 
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
     const issue = await store.createIssue({ title: "Rapid delete target" });
 
@@ -491,13 +759,13 @@ describe("TrackerStore CRUD and Kanban moves", () => {
 describe("TrackerStore areas", () => {
   it("creates an area note, links an initiative to it, and unlinks it when the area is deleted", async () => {
     const vault = new MemoryVaultAdapter();
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
     const fmOf = (filePath: string) => vault.files.get(filePath)!.frontmatter;
 
     const area = await store.createArea({ title: "Work", description: "Day job" });
     expect(area.id).toBe("AREA-1");
-    expect(area.filePath).toBe("Tracker/Areas/AREA-1 Work.md");
+    expect(area.filePath).toBe("minutiae/object/area/AREA-1 Work.md");
     expect(fmOf(area.filePath)).toMatchObject(
       trackerFrontmatter({ type: "area", id: "AREA-1", title: "Work" }),
     );
@@ -528,7 +796,7 @@ describe("TrackerStore areas", () => {
 describe("TrackerStore issue body", () => {
   it("reads and writes the body and refuses to overwrite an outside edit", async () => {
     const vault = new MemoryVaultAdapter();
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
     const issue = await store.createIssue({ title: "Work", status: "todo", body: "- [ ] first" });
     const bodyOf = () => vault.files.get(issue.filePath)!.body;
@@ -560,7 +828,7 @@ describe("TrackerStore issue body", () => {
 describe("TrackerStore initiative and project colors", () => {
   it("persists, preserves across unrelated patches, and clears color on initiatives and projects", async () => {
     const vault = new MemoryVaultAdapter();
-    const store = new TrackerStore(vault, { rootFolder: "Tracker", issuePrefix: "ISS" });
+    const store = new TrackerStore(vault, { issuePrefix: "ISS" });
     store.refresh();
     const fmOf = (filePath: string) => vault.files.get(filePath)!.frontmatter;
 

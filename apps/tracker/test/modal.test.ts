@@ -1,7 +1,12 @@
 import { describe, expect, it, mock } from "bun:test";
 
 import type { Initiative, Issue, IssueStatus, Project, ProjectStatus } from "../src/model";
-import type { CreateIssueInput, TrackerStore, UpdateIssuePatch } from "../src/store";
+import type {
+  CreateIssueInput,
+  TrackerStore,
+  UpdateIssuePatch,
+  UpdateProjectPatch,
+} from "../src/store";
 
 interface ElementOptions {
   cls?: string;
@@ -147,6 +152,18 @@ void mock.module("obsidian", () => ({
 
 const { IssueModal, ProjectModal } = await import("../src/modal");
 
+interface NoteFileLike {
+  path: string;
+  basename: string;
+  parent: { path: string };
+}
+
+interface NoteSuggestLike {
+  getSuggestions(query: string): NoteFileLike[];
+  renderSuggestion(file: NoteFileLike, el: FakeElement): void;
+  selectSuggestion(file: NoteFileLike): void;
+}
+
 async function submitNewIssue(defaultStatus?: IssueStatus): Promise<{
   selectedStatus: string;
   created: CreateIssueInput[];
@@ -206,6 +223,7 @@ function makeProject(
     filePath: `${id}.md`,
     basename: id,
     mtime: 0,
+    related: [],
   } satisfies Project;
 }
 
@@ -221,6 +239,7 @@ const growthInitiative = {
   filePath: "INI-1.md",
   basename: "INI-1",
   mtime: 0,
+  related: [],
 } satisfies Initiative;
 
 const pickerSnapshot = {
@@ -384,6 +403,7 @@ describe("IssueModal project picker", () => {
       filePath: "ISS-9.md",
       basename: "ISS-9",
       mtime: 0,
+      related: [],
     } satisfies Issue;
     const patches: UpdateIssuePatch[] = [];
     const { modal, picker } = openProjectPicker(
@@ -449,5 +469,167 @@ describe("ProjectModal initiative field", () => {
     initiativeSelect.value = "";
     initiativeSelect.dispatch("change");
     expect(initiativeSelect.classes).not.toContain("has-entity-color");
+  });
+});
+
+describe("Related links field", () => {
+  const noteFiles: NoteFileLike[] = [
+    { path: "Notes/Payment revamp.md", basename: "Payment revamp", parent: { path: "Notes" } },
+    { path: "PRJ-5.md", basename: "PRJ-5", parent: { path: "/" } },
+    { path: "Specs/API.md", basename: "API", parent: { path: "Specs" } },
+  ];
+
+  function createFakeApp() {
+    const opened: unknown[][] = [];
+    const linktextCalls: unknown[][] = [];
+    const app = {
+      vault: { getMarkdownFiles: () => noteFiles },
+      metadataCache: {
+        fileToLinktext: (file: NoteFileLike, sourcePath: string, omitMdExtension: boolean) => {
+          linktextCalls.push([file.path, sourcePath, omitMdExtension]);
+          return file.basename;
+        },
+      },
+      workspace: {
+        openLinkText: async (...args: unknown[]) => {
+          opened.push(args);
+        },
+      },
+    };
+    return { app, opened, linktextCalls };
+  }
+
+  const linkButtons = (root: FakeElement) =>
+    root.findAll((el) => el.classes.includes("minutiae-tracker-related-link-open"));
+  const removeLink = (root: FakeElement, text: string) => {
+    const chip = root
+      .findAll((el) => el.classes.includes("minutiae-tracker-related-link"))
+      .find((el) => el.children[0].text === text)!;
+    chip.children[1].dispatch("click");
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("shows the links, suggests other notes, and saves only the added and removed links", async () => {
+    createdSuggests = [];
+    const { app, opened, linktextCalls } = createFakeApp();
+    const existing = {
+      ...makeProject("PRJ-5", "Core", "planned", null),
+      related: ["[[Keep]]", "[[Drop|Old link]]"],
+    };
+    const patches: UpdateProjectPatch[] = [];
+    const modal = new ProjectModal(
+      app as never,
+      {
+        getSnapshot: () => pickerSnapshot,
+        updateProject: async (_id: string, patch: UpdateProjectPatch) => {
+          patches.push(patch);
+          return existing;
+        },
+      } as unknown as TrackerStore,
+      { existing },
+    );
+    modal.onOpen();
+    const root = modal.contentEl as unknown as FakeElement;
+    expect(linkButtons(root).map((button) => button.text)).toEqual(["Keep", "Old link"]);
+
+    const noteSuggest = createdSuggests[0] as unknown as NoteSuggestLike;
+    expect(noteSuggest.getSuggestions("").map((file) => file.path)).toEqual([
+      "Specs/API.md",
+      "Notes/Payment revamp.md",
+    ]);
+    expect(noteSuggest.getSuggestions("PAY").map((file) => file.path)).toEqual([
+      "Notes/Payment revamp.md",
+    ]);
+    noteSuggest.selectSuggestion(noteFiles[0]);
+    noteSuggest.selectSuggestion(noteFiles[0]);
+    removeLink(root, "Old link");
+
+    expect(linktextCalls[0]).toEqual(["Notes/Payment revamp.md", "PRJ-5.md", true]);
+    expect(linkButtons(root).map((button) => button.text)).toEqual(["Keep", "Payment revamp"]);
+
+    linkButtons(root)[1].dispatch("click");
+    await settle();
+    expect(opened).toEqual([["Payment revamp", "PRJ-5.md", "tab"]]);
+
+    root.findAll((el) => el.tag === "button" && el.text === "Save")[0].dispatch("click");
+    await settle();
+    expect(patches.map((patch) => patch.relatedChanges)).toEqual([
+      { added: ["[[Payment revamp]]"], removed: ["[[Drop|Old link]]"] },
+    ]);
+  });
+
+  it("creates a new issue with the picked links", async () => {
+    createdSuggests = [];
+    const { app } = createFakeApp();
+    const created: CreateIssueInput[] = [];
+    const modal = new IssueModal(
+      app as never,
+      {
+        getSnapshot: () => pickerSnapshot,
+        createIssue: async (input: CreateIssueInput) => {
+          created.push(input);
+          return {} as Issue;
+        },
+      } as unknown as TrackerStore,
+    );
+    modal.onOpen();
+    const root = modal.contentEl as unknown as FakeElement;
+    root.findAll((el) => el.tag === "input")[0].value = "Pay invoices";
+    const noteSuggest = createdSuggests[1] as unknown as NoteSuggestLike;
+    noteSuggest.selectSuggestion(noteFiles[0]);
+
+    root.findAll((el) => el.tag === "button" && el.text === "Create")[0].dispatch("click");
+    await settle();
+
+    expect(created.map((input) => input.related)).toEqual([["[[Payment revamp]]"]]);
+  });
+
+  it("autosaves link edits on an existing issue and saves before opening a link", async () => {
+    createdSuggests = [];
+    const { app, opened } = createFakeApp();
+    const existing = {
+      type: "issue",
+      id: "ISS-9",
+      title: "Old task",
+      status: "todo",
+      priority: "none",
+      labels: [],
+      projectRef: null,
+      order: null,
+      createdAt: null,
+      startedAt: null,
+      completedAt: null,
+      filePath: "ISS-9.md",
+      basename: "ISS-9",
+      mtime: 0,
+      related: ["[[A]]", "[[B]]"],
+    } satisfies Issue;
+    const patches: UpdateIssuePatch[] = [];
+    const modal = new IssueModal(
+      app as never,
+      {
+        getSnapshot: () => pickerSnapshot,
+        readEntityBody: async () => "",
+        updateIssue: async (_id: string, patch: UpdateIssuePatch) => {
+          patches.push(patch);
+          return existing;
+        },
+        openEntityNote: async () => {},
+      } as unknown as TrackerStore,
+      { existing },
+    );
+    modal.onOpen();
+    const root = modal.contentEl as unknown as FakeElement;
+    const noteSuggest = createdSuggests[1] as unknown as NoteSuggestLike;
+    noteSuggest.selectSuggestion(noteFiles[2]);
+    removeLink(root, "A");
+
+    linkButtons(root)[0].dispatch("click");
+    await settle();
+
+    expect(patches.map((patch) => patch.relatedChanges)).toEqual([
+      { added: ["[[API]]"], removed: ["[[A]]"] },
+    ]);
+    expect(opened).toEqual([["B", "ISS-9.md", "tab"]]);
   });
 });

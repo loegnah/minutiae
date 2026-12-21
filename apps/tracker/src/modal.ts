@@ -1,12 +1,12 @@
-import { AbstractInputSuggest, App, Modal, Notice, setIcon } from "obsidian";
+import { AbstractInputSuggest, App, Modal, Notice, type TFile, setIcon } from "obsidian";
 
 import { AutoSaveController, type AutoSaveStatus, mergeAutoSaveStatuses } from "./autosave";
+import { ENTITY_COLOR_PRESETS, getEntityColorPreset, resolveEntityColorHex } from "./entityColors";
 import { bindMarkdownTextarea } from "./markdownTextarea";
 import {
   type Area,
   type BoardView,
   type BoardViewTarget,
-  ENTITY_COLOR_PRESETS,
   type FilterClause,
   type FilterOperator,
   INITIATIVE_STATUSES,
@@ -29,13 +29,12 @@ import {
   type ViewMode,
   DEFAULT_NEW_ISSUE_STATUS,
   formatDateInputValue,
-  getEntityColorPreset,
   getLabelColor,
   normalizeLabels,
   parseDateInputValue,
-  resolveEntityColorHex,
 } from "./model";
 import { normalizeNoteBody } from "./noteBody";
+import { diffNoteLinks, parseNoteLink } from "./noteLinks";
 import {
   type HierarchySnapshot,
   cloneIssueFilters,
@@ -275,6 +274,114 @@ function addTwoStepDeleteButton(
   return deleteBtn;
 }
 
+const RELATED_NOTE_SUGGESTION_LIMIT = 50;
+
+/** Type-ahead over vault notes; a pick becomes a wikilink written the way Obsidian links it. */
+class RelatedNoteSuggest extends AbstractInputSuggest<TFile> {
+  constructor(
+    app: App,
+    inputEl: HTMLInputElement,
+    private readonly sourcePath: string,
+    private readonly onPick: (link: string) => void,
+  ) {
+    super(app, inputEl);
+  }
+
+  protected getSuggestions(query: string): TFile[] {
+    const needle = query.trim().toLowerCase();
+    return this.app.vault
+      .getMarkdownFiles()
+      .filter((file) => file.path !== this.sourcePath && file.path.toLowerCase().includes(needle))
+      .sort((a, b) => a.basename.localeCompare(b.basename))
+      .slice(0, RELATED_NOTE_SUGGESTION_LIMIT);
+  }
+
+  renderSuggestion(file: TFile, el: HTMLElement): void {
+    el.addClass("minutiae-tracker-related-option");
+    el.createDiv({ cls: "minutiae-tracker-related-option-title", text: file.basename });
+    const folder = file.parent?.path;
+    if (folder && folder !== "/") {
+      el.createDiv({ cls: "minutiae-tracker-related-option-path", text: folder });
+    }
+  }
+
+  selectSuggestion(file: TFile): void {
+    this.onPick(`[[${this.app.metadataCache.fileToLinktext(file, this.sourcePath, true)}]]`);
+    this.setValue("");
+    this.close();
+  }
+}
+
+interface RelatedLinksFieldOptions {
+  /** Links resolve against this note; empty for an entity that has no note yet. */
+  sourcePath: string;
+  initialLinks: readonly string[];
+  onOpenLink: (linktext: string) => void;
+  onChange: () => void;
+}
+
+interface RelatedLinksField {
+  getLinks(): string[];
+}
+
+/** Plain note links from `mnt_related`; the tracker does not care what the notes are. */
+function createRelatedLinksField(
+  container: HTMLElement,
+  app: App,
+  options: RelatedLinksFieldOptions,
+): RelatedLinksField {
+  let links = [...options.initialLinks];
+  const field = createField(container, "Related");
+  const list = field.createDiv({ cls: "minutiae-tracker-related-links" });
+  const input = field.createEl("input", {
+    type: "text",
+    cls: "minutiae-tracker-input",
+    placeholder: "Add a related note — type to search",
+  });
+
+  const render = () => {
+    list.empty();
+    for (const link of links) {
+      const { linktext, display } = parseNoteLink(link);
+      const chip = list.createSpan({ cls: "minutiae-tracker-related-link" });
+      const openBtn = chip.createEl("button", {
+        cls: "minutiae-tracker-related-link-open",
+        text: display,
+        attr: { type: "button", title: `Open ${linktext}` },
+      });
+      openBtn.addEventListener("click", () => options.onOpenLink(linktext));
+      const removeBtn = chip.createEl("button", {
+        cls: "minutiae-tracker-label-remove",
+        text: "×",
+        attr: { type: "button", "aria-label": `Remove ${display}` },
+      });
+      removeBtn.addEventListener("click", () => {
+        links = links.filter((item) => item !== link);
+        render();
+        options.onChange();
+      });
+    }
+  };
+
+  new RelatedNoteSuggest(app, input, options.sourcePath, (link) => {
+    if (links.includes(link)) return;
+    links = [...links, link];
+    render();
+    options.onChange();
+  });
+  render();
+  return { getLinks: () => [...links] };
+}
+
+function openRelatedNote(app: App, linktext: string, sourcePath: string, close: () => void): void {
+  void app.workspace
+    .openLinkText(linktext, sourcePath, "tab")
+    .then(() => close())
+    .catch((error) => {
+      new Notice(error instanceof Error ? error.message : "Failed to open note.");
+    });
+}
+
 export class AreaModal extends Modal {
   constructor(
     app: App,
@@ -309,6 +416,15 @@ export class AreaModal extends Modal {
     descInput.rows = 2;
     descInput.value = this.existing?.description ?? "";
 
+    const sourcePath = this.existing?.filePath ?? "";
+    const initialRelated = this.existing?.related ?? [];
+    const relatedField = createRelatedLinksField(contentEl, this.app, {
+      sourcePath,
+      initialLinks: initialRelated,
+      onOpenLink: (linktext) => openRelatedNote(this.app, linktext, sourcePath, () => this.close()),
+      onChange: () => {},
+    });
+
     let bodyInput: HTMLTextAreaElement | null = null;
     if (!this.existing) {
       const bodyField = createField(contentEl, "Note body (optional)");
@@ -329,9 +445,18 @@ export class AreaModal extends Modal {
       const description = descInput.value.trim();
       try {
         if (this.existing) {
-          await this.store.updateArea(this.existing.id, { title, description });
+          await this.store.updateArea(this.existing.id, {
+            title,
+            description,
+            relatedChanges: diffNoteLinks(initialRelated, relatedField.getLinks()),
+          });
         } else {
-          await this.store.createArea({ title, description, body: bodyInput?.value ?? "" });
+          await this.store.createArea({
+            title,
+            description,
+            related: relatedField.getLinks(),
+            body: bodyInput?.value ?? "",
+          });
         }
         this.close();
       } catch (error) {
@@ -447,6 +572,15 @@ export class InitiativeModal extends Modal {
 
     const descInput = createSummaryInput(contentEl, this.existing?.description);
 
+    const sourcePath = this.existing?.filePath ?? "";
+    const initialRelated = this.existing?.related ?? [];
+    const relatedField = createRelatedLinksField(contentEl, this.app, {
+      sourcePath,
+      initialLinks: initialRelated,
+      onOpenLink: (linktext) => openRelatedNote(this.app, linktext, sourcePath, () => this.close()),
+      onChange: () => {},
+    });
+
     let bodyInput: HTMLTextAreaElement | null = null;
     if (!this.existing) {
       const bodyField = createField(contentEl, "Note body (optional)");
@@ -471,6 +605,7 @@ export class InitiativeModal extends Modal {
       try {
         if (this.existing) {
           await this.store.updateInitiative(this.existing.id, {
+            relatedChanges: diffNoteLinks(initialRelated, relatedField.getLinks()),
             title,
             status,
             areaId,
@@ -479,6 +614,7 @@ export class InitiativeModal extends Modal {
           });
         } else {
           await this.store.createInitiative({
+            related: relatedField.getLinks(),
             title,
             status,
             areaId,
@@ -630,6 +766,15 @@ export class ProjectModal extends Modal {
 
     const descInput = createSummaryInput(contentEl, this.existing?.description);
 
+    const sourcePath = this.existing?.filePath ?? "";
+    const initialRelated = this.existing?.related ?? [];
+    const relatedField = createRelatedLinksField(contentEl, this.app, {
+      sourcePath,
+      initialLinks: initialRelated,
+      onOpenLink: (linktext) => openRelatedNote(this.app, linktext, sourcePath, () => this.close()),
+      onChange: () => {},
+    });
+
     let bodyInput: HTMLTextAreaElement | null = null;
     if (!this.existing) {
       const bodyField = createField(contentEl, "Note body (optional)");
@@ -654,6 +799,7 @@ export class ProjectModal extends Modal {
       try {
         if (this.existing) {
           await this.store.updateProject(this.existing.id, {
+            relatedChanges: diffNoteLinks(initialRelated, relatedField.getLinks()),
             title,
             status,
             initiativeId,
@@ -662,6 +808,7 @@ export class ProjectModal extends Modal {
           });
         } else {
           await this.store.createProject({
+            related: relatedField.getLinks(),
             title,
             status,
             initiativeId,
@@ -875,24 +1022,24 @@ interface IssueEditDraft {
   priority: IssuePriority;
   labels: string[];
   projectId: string | null;
+  related: string[];
   dates: IssueDateInputs;
 }
 
+function isSameStringList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((item, index) => item === b[index]);
+}
+
 function isSameIssueDraft(a: IssueEditDraft, b: IssueEditDraft): boolean {
-  if (
-    a.title !== b.title ||
-    a.status !== b.status ||
-    a.priority !== b.priority ||
-    a.projectId !== b.projectId ||
-    a.labels.length !== b.labels.length ||
-    ISSUE_DATE_FIELD_NAMES.some((field) => a.dates[field] !== b.dates[field])
-  ) {
-    return false;
-  }
-  for (let i = 0; i < a.labels.length; i += 1) {
-    if (a.labels[i] !== b.labels[i]) return false;
-  }
-  return true;
+  return (
+    a.title === b.title &&
+    a.status === b.status &&
+    a.priority === b.priority &&
+    a.projectId === b.projectId &&
+    isSameStringList(a.labels, b.labels) &&
+    isSameStringList(a.related, b.related) &&
+    ISSUE_DATE_FIELD_NAMES.every((field) => a.dates[field] === b.dates[field])
+  );
 }
 
 function renderAutoSaveBadge(badge: HTMLElement, status: AutoSaveStatus): void {
@@ -1075,6 +1222,16 @@ export class IssueModal extends Modal {
     });
     renderChips();
 
+    const sourcePath = this.existing?.filePath ?? "";
+    let openRelatedLink = (linktext: string) =>
+      openRelatedNote(this.app, linktext, sourcePath, () => this.close());
+    const relatedField = createRelatedLinksField(contentEl, this.app, {
+      sourcePath,
+      initialLinks: this.existing?.related ?? [],
+      onOpenLink: (linktext) => openRelatedLink(linktext),
+      onChange: () => onDraftMutated(),
+    });
+
     if (this.existing && headerRight) {
       const existing = this.existing;
       let closed = false;
@@ -1085,6 +1242,7 @@ export class IssueModal extends Modal {
       let lastSavedTitle = existing.title;
       let disarmTimer: ReturnType<typeof setTimeout> | null = null;
       let stored = existing;
+      let lastSavedRelated = existing.related;
 
       const datesRow = contentEl.createDiv({ cls: "minutiae-tracker-field-row" });
       const dateInputs = {} as Record<IssueDateField, HTMLInputElement>;
@@ -1115,6 +1273,7 @@ export class IssueModal extends Modal {
           priority: prioritySelect.value as IssuePriority,
           labels,
           projectId: projectPicker.getSelectedProjectId(),
+          related: relatedField.getLinks(),
           dates: {
             created: dateInputs.created.value,
             started: dateInputs.started.value,
@@ -1146,6 +1305,7 @@ export class IssueModal extends Modal {
             priority: draft.priority,
             labels: draft.labels,
             projectId: draft.projectId,
+            relatedChanges: diffNoteLinks(lastSavedRelated, draft.related),
           };
           const storedDates = issueDateInputs(stored);
           for (const field of ISSUE_DATE_FIELD_NAMES) {
@@ -1158,6 +1318,7 @@ export class IssueModal extends Modal {
             throw new Error("Issue no longer exists.");
           }
           lastSavedTitle = updated.title;
+          lastSavedRelated = draft.related;
           stored = updated;
 
           // A status change can set or clear dates; show them unless the user edited the field meanwhile.
@@ -1269,7 +1430,7 @@ export class IssueModal extends Modal {
         },
       });
       setIcon(openNoteBtn, "external-link");
-      openNoteBtn.addEventListener("click", () => {
+      const openAfterSaving = (open: () => Promise<void>) => {
         if (openingNote || deleting || deleted || closed) return;
         openingNote = true;
         commitPendingLabels();
@@ -1289,7 +1450,7 @@ export class IssueModal extends Modal {
               }
               return;
             }
-            await this.store.openEntityNote(existing.filePath, true);
+            await open();
             if (!deleted && !closed) {
               this.close();
             }
@@ -1299,7 +1460,12 @@ export class IssueModal extends Modal {
             openingNote = false;
           }
         })();
-      });
+      };
+      openNoteBtn.addEventListener("click", () =>
+        openAfterSaving(() => this.store.openEntityNote(existing.filePath, true)),
+      );
+      openRelatedLink = (linktext) =>
+        openAfterSaving(() => this.app.workspace.openLinkText(linktext, existing.filePath, "tab"));
 
       const triggerDelete = async () => {
         if (deleting) return;
@@ -1409,6 +1575,7 @@ export class IssueModal extends Modal {
           priority,
           labels: currentLabels,
           projectId,
+          related: relatedField.getLinks(),
           body: bodyInput.value,
         });
         this.close();

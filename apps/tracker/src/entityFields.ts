@@ -1,13 +1,7 @@
 import type { TrackerEntityType, TrackerFieldSpec } from "@minutiae/shared/trackerApi";
 
-import {
-  ENTITY_COLOR_PRESETS,
-  INITIATIVE_STATUSES,
-  ISSUE_PRIORITIES,
-  ISSUE_STATUSES,
-  PROJECT_STATUSES,
-  normalizeEntityColor,
-} from "./model";
+import { ENTITY_COLOR_PRESETS, normalizeEntityColor } from "./entityColors";
+import { INITIATIVE_STATUSES, ISSUE_PRIORITIES, ISSUE_STATUSES, PROJECT_STATUSES } from "./model";
 
 const title: TrackerFieldSpec = { kind: "text", description: "Name; required on create." };
 const description: TrackerFieldSpec = {

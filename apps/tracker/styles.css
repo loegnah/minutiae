@@ -3316,6 +3316,55 @@
   gap: 6px;
 }
 
+.minutiae-tracker-related-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.minutiae-tracker-related-links:not(:empty) {
+  margin-bottom: 6px;
+}
+
+.minutiae-tracker-related-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 1px 4px 1px 7px;
+  font-size: 12px;
+  line-height: 1.35;
+  border: var(--mt-hair-w) solid color-mix(in srgb, var(--mt-border) 70%, transparent);
+  border-radius: var(--mt-radius-sm);
+}
+
+.minutiae-tracker-modal .minutiae-tracker-related-link-open {
+  appearance: none;
+  height: auto;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--link-color);
+  font-size: inherit;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.minutiae-tracker-modal .minutiae-tracker-related-link-open:hover {
+  background: transparent;
+  color: var(--link-color-hover);
+  text-decoration: underline;
+}
+
+.minutiae-tracker-related-option-path {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
 .minutiae-tracker-modal-actions {
   display: flex;
   align-items: center;

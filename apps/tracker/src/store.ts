@@ -1,11 +1,13 @@
+import {
+  addObjectManifestUser,
+  objectManifestPath,
+  objectTypeFolder,
+  parseObjectManifest,
+  serializeObjectManifest,
+} from "@minutiae/shared/objectFolders";
 import type { App, MetadataCache, TFile } from "obsidian";
 
-import {
-  type FrontmatterMigrationPlan,
-  type FrontmatterMigrationSummary,
-  planFrontmatterMigration,
-  replaceFrontmatter,
-} from "./frontmatterMigration";
+import { normalizeEntityColor } from "./entityColors";
 import {
   type Area,
   type EntityType,
@@ -20,10 +22,10 @@ import {
   type TrackerSnapshot,
   DEFAULT_NEW_ISSUE_STATUS,
   FRONTMATTER_KEYS,
+  TRACKER_OBJECT_USER,
   buildEntityFileName,
   formatTimestamp,
   nextEntityId,
-  normalizeEntityColor,
   normalizeInitiativeStatus,
   normalizeIssuePriority,
   normalizeIssueStatus,
@@ -33,6 +35,12 @@ import {
   parseEntityFromFrontmatter,
 } from "./model";
 import { extractNoteBody, normalizeNoteBody, replaceNoteBody } from "./noteBody";
+import {
+  type NoteLinkChanges,
+  applyNoteLinkChanges,
+  hasNoteLinkChanges,
+  normalizeNoteLinks,
+} from "./noteLinks";
 import {
   ORDER_STEP,
   compareIssuesManual,
@@ -78,6 +86,23 @@ type TimestampKey =
   | typeof FRONTMATTER_KEYS.started
   | typeof FRONTMATTER_KEYS.completed;
 
+/** Returns the links as stored afterwards; untouched entries keep their exact form. */
+function writeRelatedLinks(
+  fm: Record<string, unknown>,
+  changes: NoteLinkChanges | undefined,
+  current: string[],
+): string[] {
+  if (!changes || !hasNoteLinkChanges(changes)) return current;
+  const next = applyNoteLinkChanges(fm[FRONTMATTER_KEYS.related], changes);
+  if (next.length > 0) fm[FRONTMATTER_KEYS.related] = next;
+  else delete fm[FRONTMATTER_KEYS.related];
+  return normalizeNoteLinks(next);
+}
+
+function writeNewRelatedLinks(frontmatter: Record<string, unknown>, links: string[]): void {
+  if (links.length > 0) frontmatter[FRONTMATTER_KEYS.related] = links;
+}
+
 /** Callers write a field only when it changes, so a hand-written value survives other edits. */
 function writeTimestampField(
   fm: Record<string, unknown>,
@@ -111,22 +136,27 @@ export interface TrackerVaultAdapter {
   processBody(path: string, update: (body: string) => string): Promise<void>;
   deleteFile(path: string): Promise<void>;
   openFile(path: string, newLeaf?: boolean): Promise<void>;
+  /** Any vault file, such as object.json; null when it does not exist. */
+  readTextFile(path: string): Promise<string | null>;
+  writeTextFile(path: string, content: string): Promise<void>;
 }
 
 export interface TrackerStoreConfig {
-  rootFolder: string;
   issuePrefix: string;
 }
 
 export interface CreateAreaInput {
   title: string;
   description?: string;
+  related?: string[];
   body?: string;
 }
 
+/** Related links change by explicit add/remove, so links written elsewhere meanwhile are kept. */
 export interface UpdateAreaPatch {
   title?: string;
   description?: string;
+  relatedChanges?: NoteLinkChanges;
 }
 
 export interface CreateInitiativeInput {
@@ -135,6 +165,7 @@ export interface CreateInitiativeInput {
   areaId?: string | null;
   description?: string;
   color?: string | null;
+  related?: string[];
   body?: string;
 }
 
@@ -144,6 +175,7 @@ export interface UpdateInitiativePatch {
   areaId?: string | null;
   description?: string;
   color?: string | null;
+  relatedChanges?: NoteLinkChanges;
 }
 
 export interface CreateProjectInput {
@@ -152,6 +184,7 @@ export interface CreateProjectInput {
   initiativeId?: string | null;
   description?: string;
   color?: string | null;
+  related?: string[];
   body?: string;
 }
 
@@ -162,6 +195,7 @@ export interface UpdateProjectPatch {
   description?: string;
   color?: string | null;
   order?: number;
+  relatedChanges?: NoteLinkChanges;
 }
 
 export interface CreateIssueInput {
@@ -170,6 +204,7 @@ export interface CreateIssueInput {
   priority?: IssuePriority;
   labels?: string[];
   projectId?: string | null;
+  related?: string[];
   body?: string;
 }
 
@@ -185,6 +220,7 @@ export interface UpdateIssuePatch {
   startedAt?: number | null;
   /** Ignored unless the issue ends up done. */
   completedAt?: number | null;
+  relatedChanges?: NoteLinkChanges;
 }
 
 export interface MoveIssuePlacement {
@@ -199,13 +235,6 @@ export interface MoveProjectPlacement {
   afterProjectId?: string | null;
 }
 
-const FOLDER_BY_TYPE: Record<EntityType, string> = {
-  area: "Areas",
-  initiative: "Initiatives",
-  project: "Projects",
-  issue: "Issues",
-};
-
 const YAML_UNSAFE_PATTERN = /(^[\s-?:,[\]{}#&*!|>'"%@`]|[:#\n\r\t]|^\s*$|\s$)/;
 const YAML_LITERAL_PATTERN = /^(true|false|null|~|[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?)$/i;
 
@@ -217,11 +246,11 @@ export function normalizeVaultPath(path: string): string {
     .trim();
 }
 
-export function isFileInRootFolder(filePath: string, rootFolder: string): boolean {
-  const normalizedRoot = normalizeVaultPath(rootFolder);
-  if (!normalizedRoot) return true;
-  const normalizedFile = normalizeVaultPath(filePath);
-  return normalizedFile.startsWith(`${normalizedRoot}/`);
+/** An empty folder means the whole vault. */
+export function isFileInFolder(filePath: string, folder: string): boolean {
+  const normalizedFolder = normalizeVaultPath(folder);
+  if (!normalizedFolder) return true;
+  return normalizeVaultPath(filePath).startsWith(`${normalizedFolder}/`);
 }
 
 function formatYamlScalar(value: string | number | boolean): string {
@@ -271,13 +300,12 @@ function compareById(a: { id: string }, b: { id: string }): number {
   return a.id.localeCompare(b.id, undefined, { numeric: true, sensitivity: "base" });
 }
 
+function isVaultFile(file: unknown): file is TFile {
+  return !!file && typeof file === "object" && "extension" in file;
+}
+
 function isMarkdownFile(file: unknown): file is TFile {
-  return (
-    !!file &&
-    typeof file === "object" &&
-    "extension" in file &&
-    (file as { extension: unknown }).extension === "md"
-  );
+  return isVaultFile(file) && file.extension === "md";
 }
 
 /** Internal Obsidian API: runs the callback once indexing and link resolution are idle. */
@@ -382,6 +410,22 @@ export function createObsidianVaultAdapter(app: App): TrackerVaultAdapter {
       const leaf = app.workspace.getLeaf(newLeaf ? "tab" : false);
       await leaf.openFile(file);
     },
+
+    async readTextFile(path: string): Promise<string | null> {
+      const normalized = normalizeVaultPath(path);
+      if (!(await app.vault.adapter.exists(normalized))) return null;
+      return app.vault.adapter.read(normalized);
+    },
+
+    async writeTextFile(path: string, content: string): Promise<void> {
+      const normalized = normalizeVaultPath(path);
+      const existing = app.vault.getAbstractFileByPath(normalized);
+      if (isVaultFile(existing)) await app.vault.modify(existing, content);
+      else if (await app.vault.adapter.exists(normalized)) {
+        await app.vault.adapter.write(normalized, content);
+      } else await app.vault.create(normalized, content);
+    },
+
   };
 }
 
@@ -395,10 +439,7 @@ export class TrackerStore {
     private readonly adapter: TrackerVaultAdapter,
     config: TrackerStoreConfig,
   ) {
-    this.config = {
-      rootFolder: normalizeVaultPath(config.rootFolder),
-      issuePrefix: normalizePrefix(config.issuePrefix, "ISS"),
-    };
+    this.config = { issuePrefix: normalizePrefix(config.issuePrefix, "ISS") };
   }
 
   getConfig(): TrackerStoreConfig {
@@ -406,10 +447,7 @@ export class TrackerStore {
   }
 
   setConfig(config: TrackerStoreConfig): void {
-    this.config = {
-      rootFolder: normalizeVaultPath(config.rootFolder),
-      issuePrefix: normalizePrefix(config.issuePrefix, "ISS"),
-    };
+    this.config = { issuePrefix: normalizePrefix(config.issuePrefix, "ISS") };
     this.refresh();
   }
 
@@ -431,7 +469,6 @@ export class TrackerStore {
     const issues: Issue[] = [];
 
     for (const file of this.adapter.listMarkdownFiles()) {
-      if (!isFileInRootFolder(file.path, this.config.rootFolder)) continue;
       const entity = parseEntityFromFrontmatter(file, file.frontmatter);
       if (!entity) continue;
       if (entity.type === "area") areas.push(entity);
@@ -456,9 +493,19 @@ export class TrackerStore {
     }
   }
 
-  private getFolderForType(type: EntityType): string {
-    const sub = FOLDER_BY_TYPE[type];
-    return this.config.rootFolder ? `${this.config.rootFolder}/${sub}` : sub;
+  /** Creates the type folder and lists the tracker in its object.json; other entries stay. */
+  async ensureObjectFolder(type: EntityType): Promise<string> {
+    const folder = objectTypeFolder(type);
+    await this.adapter.ensureFolder(folder);
+    const manifestPath = objectManifestPath(type);
+    const text = await this.adapter.readTextFile(manifestPath);
+    const manifest = text === null ? null : parseObjectManifest(text);
+    if (text !== null && manifest === null) {
+      throw new Error(`${manifestPath} is not valid; fix it and try again.`);
+    }
+    const next = addObjectManifestUser(manifest, TRACKER_OBJECT_USER);
+    if (next) await this.adapter.writeTextFile(manifestPath, serializeObjectManifest(next));
+    return folder;
   }
 
   private allocateUniquePath(folder: string, fileName: string): string {
@@ -494,16 +541,17 @@ export class TrackerStore {
     );
     const description = input.description?.trim() ?? "";
 
-    const folder = this.getFolderForType("area");
-    await this.adapter.ensureFolder(folder);
+    const related = normalizeNoteLinks(input.related ?? []);
+    const folder = await this.ensureObjectFolder("area");
     const filePath = this.allocateUniquePath(folder, buildEntityFileName(id, title));
 
     const frontmatter: Record<string, unknown> = {
-      [FRONTMATTER_KEYS.type]: "area",
+      [FRONTMATTER_KEYS.object]: "area",
       [FRONTMATTER_KEYS.id]: id,
       [FRONTMATTER_KEYS.title]: title,
     };
     if (description) frontmatter[FRONTMATTER_KEYS.description] = description;
+    writeNewRelatedLinks(frontmatter, related);
 
     const created = await this.adapter.createFile(
       filePath,
@@ -514,6 +562,7 @@ export class TrackerStore {
       id,
       title,
       description,
+      related,
       filePath: created.path,
       basename: created.basename,
       mtime: created.mtime,
@@ -535,18 +584,21 @@ export class TrackerStore {
     const nextDescription =
       patch.description !== undefined ? patch.description.trim() : existing.description;
 
+    let nextRelated = existing.related;
     await this.adapter.updateFrontmatter(existing.filePath, (fm) => {
-      fm[FRONTMATTER_KEYS.type] = "area";
+      fm[FRONTMATTER_KEYS.object] = "area";
       fm[FRONTMATTER_KEYS.id] = existing.id;
       fm[FRONTMATTER_KEYS.title] = nextTitle;
       if (nextDescription) fm[FRONTMATTER_KEYS.description] = nextDescription;
       else delete fm[FRONTMATTER_KEYS.description];
+      nextRelated = writeRelatedLinks(fm, patch.relatedChanges, existing.related);
     });
 
     const updated: Area = {
       ...existing,
       title: nextTitle,
       description: nextDescription,
+      related: nextRelated,
       mtime: Date.now(),
     };
     this.snapshot = {
@@ -570,12 +622,12 @@ export class TrackerStore {
     const description = input.description?.trim() ?? "";
     const color = normalizeEntityColor(input.color);
 
-    const folder = this.getFolderForType("initiative");
-    await this.adapter.ensureFolder(folder);
+    const related = normalizeNoteLinks(input.related ?? []);
+    const folder = await this.ensureObjectFolder("initiative");
     const filePath = this.allocateUniquePath(folder, buildEntityFileName(id, title));
 
     const frontmatter: Record<string, unknown> = {
-      [FRONTMATTER_KEYS.type]: "initiative",
+      [FRONTMATTER_KEYS.object]: "initiative",
       [FRONTMATTER_KEYS.id]: id,
       [FRONTMATTER_KEYS.title]: title,
       [FRONTMATTER_KEYS.status]: status,
@@ -583,6 +635,7 @@ export class TrackerStore {
     if (areaRef) frontmatter[FRONTMATTER_KEYS.area] = areaRef;
     if (description) frontmatter[FRONTMATTER_KEYS.description] = description;
     if (color) frontmatter[FRONTMATTER_KEYS.color] = color;
+    writeNewRelatedLinks(frontmatter, related);
 
     const created = await this.adapter.createFile(
       filePath,
@@ -597,6 +650,7 @@ export class TrackerStore {
       description,
       color,
       order: null,
+      related,
       filePath: created.path,
       basename: created.basename,
       mtime: created.mtime,
@@ -624,8 +678,9 @@ export class TrackerStore {
     const nextColor =
       patch.color !== undefined ? normalizeEntityColor(patch.color) : existing.color;
 
+    let nextRelated = existing.related;
     await this.adapter.updateFrontmatter(existing.filePath, (fm) => {
-      fm[FRONTMATTER_KEYS.type] = "initiative";
+      fm[FRONTMATTER_KEYS.object] = "initiative";
       fm[FRONTMATTER_KEYS.id] = existing.id;
       fm[FRONTMATTER_KEYS.title] = nextTitle;
       fm[FRONTMATTER_KEYS.status] = nextStatus;
@@ -640,6 +695,7 @@ export class TrackerStore {
         if (nextColor) fm[FRONTMATTER_KEYS.color] = nextColor;
         else delete fm[FRONTMATTER_KEYS.color];
       }
+      nextRelated = writeRelatedLinks(fm, patch.relatedChanges, existing.related);
     });
 
     const updated: Initiative = {
@@ -649,6 +705,7 @@ export class TrackerStore {
       areaRef: nextAreaRef,
       description: nextDescription,
       color: nextColor,
+      related: nextRelated,
       mtime: Date.now(),
     };
     this.snapshot = {
@@ -672,7 +729,7 @@ export class TrackerStore {
         const target = initiativeById.get(update.id);
         if (!target) continue;
         await this.adapter.updateFrontmatter(target.filePath, (fm) => {
-          fm[FRONTMATTER_KEYS.type] = "initiative";
+          fm[FRONTMATTER_KEYS.object] = "initiative";
           fm[FRONTMATTER_KEYS.id] = target.id;
           fm[FRONTMATTER_KEYS.order] = update.order;
         });
@@ -709,12 +766,12 @@ export class TrackerStore {
     const color = normalizeEntityColor(input.color);
     const order = this.nextTailOrderForStatus(this.snapshot.projects, status);
 
-    const folder = this.getFolderForType("project");
-    await this.adapter.ensureFolder(folder);
+    const related = normalizeNoteLinks(input.related ?? []);
+    const folder = await this.ensureObjectFolder("project");
     const filePath = this.allocateUniquePath(folder, buildEntityFileName(id, title));
 
     const frontmatter: Record<string, unknown> = {
-      [FRONTMATTER_KEYS.type]: "project",
+      [FRONTMATTER_KEYS.object]: "project",
       [FRONTMATTER_KEYS.id]: id,
       [FRONTMATTER_KEYS.title]: title,
       [FRONTMATTER_KEYS.status]: status,
@@ -723,6 +780,7 @@ export class TrackerStore {
     if (initiativeRef) frontmatter[FRONTMATTER_KEYS.initiative] = initiativeRef;
     if (description) frontmatter[FRONTMATTER_KEYS.description] = description;
     if (color) frontmatter[FRONTMATTER_KEYS.color] = color;
+    writeNewRelatedLinks(frontmatter, related);
 
     const created = await this.adapter.createFile(
       filePath,
@@ -737,6 +795,7 @@ export class TrackerStore {
       description,
       color,
       order,
+      related,
       filePath: created.path,
       basename: created.basename,
       mtime: created.mtime,
@@ -772,8 +831,9 @@ export class TrackerStore {
           ? this.nextTailOrderForStatus(this.snapshot.projects, nextStatus)
           : existing.order;
 
+    let nextRelated = existing.related;
     await this.adapter.updateFrontmatter(existing.filePath, (fm) => {
-      fm[FRONTMATTER_KEYS.type] = "project";
+      fm[FRONTMATTER_KEYS.object] = "project";
       fm[FRONTMATTER_KEYS.id] = existing.id;
       fm[FRONTMATTER_KEYS.title] = nextTitle;
       fm[FRONTMATTER_KEYS.status] = nextStatus;
@@ -786,6 +846,7 @@ export class TrackerStore {
         else delete fm[FRONTMATTER_KEYS.color];
       }
       if (nextOrder !== null) fm[FRONTMATTER_KEYS.order] = nextOrder;
+      nextRelated = writeRelatedLinks(fm, patch.relatedChanges, existing.related);
     });
 
     const updated: Project = {
@@ -796,6 +857,7 @@ export class TrackerStore {
       description: nextDescription,
       color: nextColor,
       order: nextOrder,
+      related: nextRelated,
       mtime: Date.now(),
     };
     this.snapshot = {
@@ -846,7 +908,7 @@ export class TrackerStore {
         const target = projectById.get(update.id);
         if (!target) continue;
         await this.adapter.updateFrontmatter(target.filePath, (fm) => {
-          fm[FRONTMATTER_KEYS.type] = "project";
+          fm[FRONTMATTER_KEYS.object] = "project";
           fm[FRONTMATTER_KEYS.id] = target.id;
           if (target.id === projectId) fm[FRONTMATTER_KEYS.status] = status;
           fm[FRONTMATTER_KEYS.order] = update.order;
@@ -900,12 +962,12 @@ export class TrackerStore {
     const startedAt = startedAtAfterStatus(null, status, now);
     const completedAt = completedAtAfterStatus(null, status, now);
 
-    const folder = this.getFolderForType("issue");
-    await this.adapter.ensureFolder(folder);
+    const related = normalizeNoteLinks(input.related ?? []);
+    const folder = await this.ensureObjectFolder("issue");
     const filePath = this.allocateUniquePath(folder, buildEntityFileName(id, title));
 
     const frontmatter: Record<string, unknown> = {
-      [FRONTMATTER_KEYS.type]: "issue",
+      [FRONTMATTER_KEYS.object]: "issue",
       [FRONTMATTER_KEYS.id]: id,
       [FRONTMATTER_KEYS.title]: title,
       [FRONTMATTER_KEYS.status]: status,
@@ -914,6 +976,7 @@ export class TrackerStore {
       [FRONTMATTER_KEYS.order]: order,
     };
     if (projectRef) frontmatter[FRONTMATTER_KEYS.project] = projectRef;
+    writeNewRelatedLinks(frontmatter, related);
     writeTimestampField(frontmatter, FRONTMATTER_KEYS.created, createdAt);
     if (startedAt !== null) writeTimestampField(frontmatter, FRONTMATTER_KEYS.started, startedAt);
     if (completedAt !== null)
@@ -935,6 +998,7 @@ export class TrackerStore {
       createdAt,
       startedAt,
       completedAt,
+      related,
       filePath: created.path,
       basename: created.basename,
       mtime: created.mtime,
@@ -982,8 +1046,9 @@ export class TrackerStore {
         ? completedAtAfterStatus(existing, nextStatus, now)
         : existing.completedAt;
 
+    let nextRelated = existing.related;
     await this.adapter.updateFrontmatter(existing.filePath, (fm) => {
-      fm[FRONTMATTER_KEYS.type] = "issue";
+      fm[FRONTMATTER_KEYS.object] = "issue";
       fm[FRONTMATTER_KEYS.id] = existing.id;
       fm[FRONTMATTER_KEYS.title] = nextTitle;
       fm[FRONTMATTER_KEYS.status] = nextStatus;
@@ -999,6 +1064,7 @@ export class TrackerStore {
       if (nextProjectRef) fm[FRONTMATTER_KEYS.project] = nextProjectRef;
       else delete fm[FRONTMATTER_KEYS.project];
       if (nextOrder !== null) fm[FRONTMATTER_KEYS.order] = nextOrder;
+      nextRelated = writeRelatedLinks(fm, patch.relatedChanges, existing.related);
     });
 
     const updated: Issue = {
@@ -1012,6 +1078,7 @@ export class TrackerStore {
       createdAt: nextCreatedAt,
       startedAt: nextStartedAt,
       completedAt: nextCompletedAt,
+      related: nextRelated,
       mtime: now,
     };
     this.snapshot = {
@@ -1074,7 +1141,7 @@ export class TrackerStore {
         const target = issueById.get(update.issueId);
         if (!target) continue;
         await this.adapter.updateFrontmatter(target.filePath, (fm) => {
-          fm[FRONTMATTER_KEYS.type] = "issue";
+          fm[FRONTMATTER_KEYS.object] = "issue";
           fm[FRONTMATTER_KEYS.id] = target.id;
           if (target.id === issueId) {
             fm[FRONTMATTER_KEYS.status] = status;
@@ -1222,33 +1289,6 @@ export class TrackerStore {
       this.refresh();
       throw new Error(`Could not remove the "${key}" link from: ${failedPaths.join(", ")}`);
     }
-  }
-
-  /** One-time move of legacy keys; the cached frontmatter only picks candidates, the file decides. */
-  async migrateLegacyFrontmatterKeys(): Promise<FrontmatterMigrationSummary> {
-    const summary: FrontmatterMigrationSummary = { migrated: 0, skipped: 0, failedPaths: [] };
-    for (const file of this.adapter.listMarkdownFiles()) {
-      if (!file.frontmatter || !isFileInRootFolder(file.path, this.config.rootFolder)) continue;
-      const cachedPlan = planFrontmatterMigration(file.frontmatter);
-      if (cachedPlan.kind === "already-migrated") summary.skipped += 1;
-      if (cachedPlan.kind !== "migrate") continue;
-
-      let outcome = null as FrontmatterMigrationPlan["kind"] | null;
-      try {
-        await this.adapter.updateFrontmatter(file.path, (fm) => {
-          const plan = planFrontmatterMigration(fm);
-          outcome = plan.kind;
-          if (plan.kind === "migrate") replaceFrontmatter(fm, plan.frontmatter);
-        });
-      } catch {
-        summary.failedPaths.push(file.path);
-        continue;
-      }
-      if (outcome === "migrate") summary.migrated += 1;
-      else if (outcome === "already-migrated") summary.skipped += 1;
-    }
-    this.refresh();
-    return summary;
   }
 
   async readEntityBody(type: EntityType, id: string): Promise<string> {

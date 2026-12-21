@@ -3,11 +3,9 @@ import { App, PluginSettingTab, Setting } from "obsidian";
 import { type DefaultBoardViews, createDefaultBoardViews } from "./boardView";
 import type MinutiaeTrackerPlugin from "./main";
 import { type BoardView, normalizePrefix } from "./model";
-import { normalizeVaultPath } from "./store";
 import { type TrackerTabsState, createTabsState } from "./tabs";
 
 export interface TrackerSettings {
-  rootFolder: string;
   issuePrefix: string;
   labelColors: Record<string, string>;
   defaultViews: DefaultBoardViews;
@@ -16,7 +14,6 @@ export interface TrackerSettings {
 }
 
 export const DEFAULT_SETTINGS: TrackerSettings = {
-  rootFolder: "Tracker",
   issuePrefix: "ISS",
   labelColors: {},
   defaultViews: createDefaultBoardViews(),
@@ -56,21 +53,6 @@ export class TrackerSettingTab extends PluginSettingTab {
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
-
-    new Setting(containerEl)
-      .setName("Root folder")
-      .setDesc(
-        "Vault folder that holds tracker notes (Initiatives, Projects, Issues). Leave empty to scan the entire vault.",
-      )
-      .addText((text) =>
-        text
-          .setPlaceholder("Tracker")
-          .setValue(this.plugin.settings.rootFolder)
-          .onChange(async (value) => {
-            this.plugin.settings.rootFolder = normalizeVaultPath(value);
-            await this.plugin.applySettings();
-          }),
-      );
 
     new Setting(containerEl)
       .setName("Issue ID prefix")

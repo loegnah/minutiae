@@ -1,18 +1,18 @@
 import { describe, expect, it } from "bun:test";
 
+import { FRONTMATTER_KEY_PREFIX, SHARED_FRONTMATTER_KEYS } from "@minutiae/shared/frontmatterKeys";
+import { SECRETS_FOLDER_NAME } from "@minutiae/shared/objectFolders";
+
 import {
-  ENTITY_COLOR_PRESETS,
-  FRONTMATTER_KEY_PREFIX,
+  ENTITY_TYPES,
   FRONTMATTER_KEYS,
   ISSUE_PRIORITIES,
   ISSUE_STATUSES,
   PROJECT_STATUSES,
   buildEntityFileName,
   formatDateInputValue,
-  getEntityColorPreset,
   getLabelColor,
   nextEntityId,
-  normalizeEntityColor,
   normalizeEntityRef,
   normalizeIssuePriority,
   normalizeIssueStatus,
@@ -20,7 +20,7 @@ import {
   normalizeProjectStatus,
   parseDateInputValue,
   parseEntityFromFrontmatter,
-  resolveEntityColorHex,
+  readEntityType,
   sanitizeFileName,
 } from "../src/model";
 import { trackerFrontmatter } from "./memoryVault";
@@ -104,26 +104,30 @@ describe("normalization helpers", () => {
 });
 
 describe("FRONTMATTER_KEYS", () => {
-  it("stores every tracker field under mnt_tracker_<field>", () => {
+  it("names every field mnt_<field>, the type mnt_object, and takes the shared keys from shared", () => {
     expect(Object.values(FRONTMATTER_KEYS)).toEqual([
-      "mnt_tracker_type",
-      "mnt_tracker_id",
-      "mnt_tracker_title",
-      "mnt_tracker_description",
-      "mnt_tracker_status",
-      "mnt_tracker_priority",
-      "mnt_tracker_labels",
-      "mnt_tracker_area",
-      "mnt_tracker_initiative",
-      "mnt_tracker_project",
-      "mnt_tracker_color",
-      "mnt_tracker_order",
-      "mnt_tracker_created",
-      "mnt_tracker_started",
-      "mnt_tracker_completed",
+      "mnt_object",
+      "mnt_id",
+      "mnt_title",
+      "mnt_description",
+      "mnt_status",
+      "mnt_priority",
+      "mnt_labels",
+      "mnt_area",
+      "mnt_initiative",
+      "mnt_project",
+      "mnt_color",
+      "mnt_order",
+      "mnt_created",
+      "mnt_started",
+      "mnt_completed",
+      "mnt_related",
     ]);
     for (const [field, key] of Object.entries<string>(FRONTMATTER_KEYS)) {
       expect(key).toBe(`${FRONTMATTER_KEY_PREFIX}${field}`);
+    }
+    for (const [field, key] of Object.entries<string>(SHARED_FRONTMATTER_KEYS)) {
+      expect<string>(FRONTMATTER_KEYS[field as keyof typeof SHARED_FRONTMATTER_KEYS]).toBe(key);
     }
   });
 });
@@ -131,7 +135,11 @@ describe("FRONTMATTER_KEYS", () => {
 describe("parseEntityFromFrontmatter", () => {
   it("parses initiative, project, and issue notes", () => {
     const initiative = parseEntityFromFrontmatter(
-      { path: "Tracker/Initiatives/INI-1 Platform.md", basename: "INI-1 Platform", mtime: 10 },
+      {
+        path: "minutiae/object/initiative/INI-1 Platform.md",
+        basename: "INI-1 Platform",
+        mtime: 10,
+      },
       trackerFrontmatter({
         type: "initiative",
         id: "INI-1",
@@ -149,7 +157,7 @@ describe("parseEntityFromFrontmatter", () => {
     });
 
     const project = parseEntityFromFrontmatter(
-      { path: "Tracker/Projects/PRJ-2 Kanban.md", basename: "PRJ-2 Kanban", mtime: 20 },
+      { path: "minutiae/object/project/PRJ-2 Kanban.md", basename: "PRJ-2 Kanban", mtime: 20 },
       trackerFrontmatter({
         type: "project",
         id: "PRJ-2",
@@ -167,7 +175,7 @@ describe("parseEntityFromFrontmatter", () => {
     });
 
     const issue = parseEntityFromFrontmatter(
-      { path: "Tracker/Issues/ISS-5 Drag drop.md", basename: "ISS-5 Drag drop", mtime: 30 },
+      { path: "minutiae/object/issue/ISS-5 Drag drop.md", basename: "ISS-5 Drag drop", mtime: 30 },
       trackerFrontmatter({
         type: "issue",
         status: "progressing",
@@ -189,28 +197,104 @@ describe("parseEntityFromFrontmatter", () => {
     });
   });
 
-  it("does not read the legacy keys without the prefix", () => {
-    expect(
-      parseEntityFromFrontmatter(
-        { path: "Tracker/Issues/ISS-1 Old.md", basename: "ISS-1 Old", mtime: 1 },
-        { type: "issue", id: "ISS-1", title: "Old", status: "todo" },
-      ),
-    ).toBeNull();
+  it("reads description, color, created and related from their mnt_ keys", () => {
+    const issue = parseEntityFromFrontmatter(
+      { path: "minutiae/object/issue/ISS-1 Fix.md", basename: "ISS-1 Fix", mtime: 1, ctime: 5 },
+      {
+        mnt_object: "issue",
+        mnt_created: "2026-03-01T09:00:00",
+        mnt_related: ["[[Payment revamp]]", " [[Specs|S]] ", 3, "[[Payment revamp]]"],
+      },
+    );
+    expect(issue).toMatchObject({
+      createdAt: new Date(2026, 2, 1, 9).getTime(),
+      related: ["[[Payment revamp]]", "[[Specs|S]]"],
+    });
+
+    const project = parseEntityFromFrontmatter(
+      { path: "minutiae/object/project/PRJ-1 Core.md", basename: "PRJ-1 Core", mtime: 1 },
+      {
+        mnt_object: "project",
+        mnt_description: "Goal",
+        mnt_color: "Teal",
+        mnt_related: "[[Only one]]",
+      },
+    );
+    expect(project).toMatchObject({
+      description: "Goal",
+      color: "teal",
+      related: ["[[Only one]]"],
+    });
+
+    const area = parseEntityFromFrontmatter(
+      { path: "minutiae/object/area/AREA-1 Work.md", basename: "AREA-1 Work", mtime: 1 },
+      { mnt_object: "area" },
+    );
+    expect(area).toMatchObject({ related: [] });
   });
 
   it("ignores non-tracker notes", () => {
     expect(
       parseEntityFromFrontmatter(
-        { path: "Notes/Daily.md", basename: "Daily", mtime: 1 },
+        { path: "minutiae/object/issue/Daily.md", basename: "Daily", mtime: 1 },
         trackerFrontmatter({ type: "daily" }),
       ),
     ).toBeNull();
     expect(
       parseEntityFromFrontmatter(
-        { path: "Notes/Plain.md", basename: "Plain", mtime: 1 },
+        { path: "minutiae/object/issue/Plain.md", basename: "Plain", mtime: 1 },
         undefined,
       ),
     ).toBeNull();
+  });
+});
+
+describe("recognition by folder and mnt_object", () => {
+  const fileAt = (path: string) => ({
+    path,
+    basename: path.slice(path.lastIndexOf("/") + 1, -3),
+    mtime: 1,
+  });
+
+  it("reads a note as type T in minutiae/object/T/ when mnt_object is T", () => {
+    for (const type of ENTITY_TYPES) {
+      const path = `minutiae/object/${type}/X-1 Note.md`;
+      expect(readEntityType(path, { mnt_object: type })).toBe(type);
+      expect(parseEntityFromFrontmatter(fileAt(path), { mnt_object: type })?.type).toBe(type);
+    }
+    expect(readEntityType("minutiae/object/issue/ISS-1.md", { mnt_object: " Issue " })).toBe(
+      "issue",
+    );
+  });
+
+  it("reads notes at any depth, secrets included, like the others of that type", () => {
+    const secretPath = `minutiae/object/issue/${SECRETS_FOLDER_NAME}/ISS-2 Token.md`;
+    const nestedPath = "minutiae/object/project/archive/2025/PRJ-3 Old.md";
+    expect(parseEntityFromFrontmatter(fileAt(secretPath), { mnt_object: "issue" })).toMatchObject({
+      type: "issue",
+      id: "ISS-2",
+      filePath: secretPath,
+    });
+    expect(readEntityType(nestedPath, { mnt_object: "project" })).toBe("project");
+  });
+
+  it("ignores a note outside its type folder", () => {
+    for (const path of [
+      "Tracker/Issues/ISS-1 Fix.md",
+      "minutiae/object/ISS-1 Fix.md",
+      "minutiae/object/issues/ISS-1 Fix.md",
+      "minutiae/issue/ISS-1 Fix.md",
+      "Notes/minutiae/object/issue/ISS-1 Fix.md",
+    ]) {
+      expect(parseEntityFromFrontmatter(fileAt(path), { mnt_object: "issue" })).toBeNull();
+    }
+  });
+
+  it("ignores a note whose mnt_object is another type or missing", () => {
+    expect(readEntityType("minutiae/object/issue/ISS-1.md", { mnt_object: "project" })).toBeNull();
+    expect(readEntityType("minutiae/object/area/AREA-1.md", { mnt_object: "issue" })).toBeNull();
+    expect(readEntityType("minutiae/object/issue/ISS-1.md", { mnt_object: "goal" })).toBeNull();
+    expect(readEntityType("minutiae/object/issue/ISS-1.md", {})).toBeNull();
   });
 });
 
@@ -230,42 +314,5 @@ describe("ID, filename, and label color helpers", () => {
   it("uses custom label color when present and deterministic palette color otherwise", () => {
     expect(getLabelColor("Bug", { bug: "#ff0000" })).toBe("#ff0000");
     expect(getLabelColor("Frontend")).toBe(getLabelColor("frontend"));
-  });
-
-  it("provides 24 unique color presets and validates preset IDs and safe hex colors", () => {
-    expect(ENTITY_COLOR_PRESETS).toHaveLength(24);
-    expect(new Set(ENTITY_COLOR_PRESETS.map((preset) => preset.id)).size).toBe(24);
-    for (const preset of ENTITY_COLOR_PRESETS) {
-      expect(preset.hex).toMatch(/^#[0-9a-f]{6}$/);
-      expect(getEntityColorPreset(preset.id)).toEqual(preset);
-    }
-
-    expect(normalizeEntityColor("  Indigo ")).toBe("indigo");
-    expect(normalizeEntityColor("#3B82F6")).toBe("#3b82f6");
-    expect(normalizeEntityColor("#abc")).toBe("#abc");
-    expect(normalizeEntityColor("red; background:url(x)")).toBeNull();
-    expect(normalizeEntityColor("unknown")).toBeNull();
-    expect(normalizeEntityColor("")).toBeNull();
-
-    expect(resolveEntityColorHex("indigo")).toBe("#4f46e5");
-    expect(resolveEntityColorHex("#3B82F6")).toBe("#3b82f6");
-    expect(resolveEntityColorHex("unknown")).toBeNull();
-  });
-
-  it("orders color presets by spectrum with earth and neutral tones grouped at the end", () => {
-    const ids = ENTITY_COLOR_PRESETS.map((preset) => preset.id);
-    expect(ids.slice(0, 8)).toEqual([
-      "crimson",
-      "coral",
-      "vermilion",
-      "orange",
-      "amber",
-      "gold",
-      "lime",
-      "moss",
-    ]);
-    expect(ids.slice(11, 15)).toEqual(["turquoise", "sky", "cerulean", "blue"]);
-    expect(ids.slice(18, 21)).toEqual(["berry", "magenta", "rose"]);
-    expect(ids.slice(-3)).toEqual(["sienna", "bronze", "slate"]);
   });
 });
