@@ -1,0 +1,114 @@
+import { Modal, Notice, SuggestModal } from "obsidian";
+import type { App } from "obsidian";
+
+export interface TitleDialogOptions {
+  heading: string;
+  /** What the input holds when the dialog opens. */
+  initial?: string;
+}
+
+class TitleModal extends Modal {
+  constructor(
+    app: App,
+    private readonly options: TitleDialogOptions,
+    private readonly settle: (title: string | null) => void,
+  ) {
+    super(app);
+  }
+
+  onOpen(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.addClass("minutiae-atlas-modal");
+    contentEl.createEl("h2", { text: this.options.heading });
+
+    const field = contentEl.createDiv({ cls: "minutiae-atlas-field" });
+    field.createEl("label", { cls: "minutiae-atlas-field-label", text: "Title" });
+    const input = field.createEl("input", {
+      type: "text",
+      cls: "minutiae-atlas-input",
+      placeholder: "Title of the new note",
+      value: this.options.initial ?? "",
+    });
+
+    const submit = () => {
+      const title = input.value.trim();
+      if (!title) {
+        new Notice("Title is required.");
+        input.focus();
+        return;
+      }
+      this.settle(title);
+      this.close();
+    };
+    input.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.isComposing) return;
+      event.preventDefault();
+      submit();
+    });
+
+    const actions = contentEl.createDiv({ cls: "minutiae-atlas-modal-actions" });
+    actions.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
+    actions
+      .createEl("button", { text: "Create", cls: "mod-cta" })
+      .addEventListener("click", submit);
+    input.focus();
+    input.select();
+  }
+
+  onClose(): void {
+    this.settle(null);
+    this.contentEl.empty();
+  }
+}
+
+/** The trimmed title the user typed, or null when the dialog was closed without one. */
+export function promptTitle(app: App, options: TitleDialogOptions): Promise<string | null> {
+  return new Promise((resolve) => new TitleModal(app, options, resolve).open());
+}
+
+export interface ChoiceOptions<T> {
+  placeholder: string;
+  /** What the query is matched against. */
+  text(item: T): string;
+  render(item: T, element: HTMLElement): void;
+}
+
+class ChoiceModal<T> extends SuggestModal<T> {
+  constructor(
+    app: App,
+    private readonly items: readonly T[],
+    private readonly options: ChoiceOptions<T>,
+    private readonly settle: (item: T | null) => void,
+  ) {
+    super(app);
+    this.setPlaceholder(options.placeholder);
+  }
+
+  getSuggestions(query: string): T[] {
+    const needle = query.trim().toLowerCase();
+    return this.items.filter((item) => this.options.text(item).toLowerCase().includes(needle));
+  }
+
+  renderSuggestion(item: T, element: HTMLElement): void {
+    this.options.render(item, element);
+  }
+
+  onChooseSuggestion(item: T): void {
+    this.settle(item);
+  }
+
+  onClose(): void {
+    // Obsidian closes the modal before it reports the choice, so the choice must win.
+    setTimeout(() => this.settle(null), 0);
+  }
+}
+
+/** The item the user picked, or null when the list was closed without a pick. */
+export function chooseOne<T>(
+  app: App,
+  items: readonly T[],
+  options: ChoiceOptions<T>,
+): Promise<T | null> {
+  return new Promise((resolve) => new ChoiceModal(app, items, options, resolve).open());
+}

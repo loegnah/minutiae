@@ -2,7 +2,7 @@
 
 - **Goal**: 트래커 노트의 ID와 제목은 파일 이름 `<ID> <제목>.md`에만 있다. 타입마다 ID 접두사는 타입 폴더 `object.json`의 `idPrefix`에 있고 파일 이름과 번호를 다루는 함수는 `packages/shared`에 있어서 Atlas도 같은 규칙을 쓴다. 트래커는 관계 키를 wikilink로 저장해서 Obsidian 백링크, 그래프, 링크 갱신이 관계를 본다. 사용자가 보던 보드 제목과 ID는 그대로다.
 - **Success criteria**:
-  - 볼트 노트 40개에 `mnt_id`와 `mnt_title`이 없고 파일 이름이 Appendix A대로다. 보드 제목은 마이그레이션 전과 같다(`/`가 든 제목 3개만 `/`가 공백이 된다).
+  - 볼트의 트래커 노트에 `mnt_id`와 `mnt_title`이 없고 파일 이름이 Appendix A대로다. 보드 제목은 마이그레이션 전과 같다(`/`가 든 제목 3개만 `/`가 공백이 된다).
   - 관계 키(`mnt_area`, `mnt_initiative`, `mnt_project`)가 wikilink다. `obsidian backlinks`로 project를 가리키는 issue를 찾는다.
   - 네 `object.json`에 `idPrefix`(AREA, INI, PRJ, ISS)가 있고 트래커 설정에 이슈 접두사 항목이 없다. 새 issue가 `ISS-23`으로 만들어진다.
   - 모달에서 제목을 바꾸면 ID는 그대로 두고 파일 이름이 바뀐다.
@@ -42,7 +42,7 @@
     - 바꾼 수와 충돌을 Notice와 콘솔에 남긴다. 두 번 실행해도 결과가 같다.
 - **Verification gate**:
   - [x] Static & unit check: `bun run lint && bun run typecheck && bun test`
-  - [x] Real-surface check: 볼트 `minutiae/object/`와 `.obsidian/plugins/minutiae-tracker/data.json`을 백업한다. `bun run build && bun run deploy`로 배포하고 트래커를 다시 읽힌 뒤 바로 `obsidian command id=minutiae-tracker:migrate-id-file-names`를 실행한다. 노트 40개 모두 `mnt_id`와 `mnt_title`이 없고 파일 이름이 Appendix A와 같다. 관계 값이 모두 wikilink이고 `obsidian backlinks path="minutiae/object/project/PRJ-12 Tracker UX UI 개선.md"`가 그 project의 issue를 돌려준다. 네 `object.json`에 `idPrefix`가 있다. 명령을 한 번 더 실행해도 바뀌는 파일이 없다.
+  - [x] Real-surface check: 볼트 `minutiae/object/`와 `.obsidian/plugins/minutiae-tracker/data.json`을 백업한다. `bun run build && bun run deploy`로 배포하고 트래커를 다시 읽힌 뒤 바로 `obsidian command id=minutiae-tracker:migrate-id-file-names`를 실행한다. 모든 트래커 노트에 `mnt_id`와 `mnt_title`이 없고 파일 이름이 Appendix A와 같다. 관계 값이 모두 wikilink이고 `obsidian backlinks path="minutiae/object/project/PRJ-12 Tracker UX UI 개선.md"`가 그 project의 issue를 돌려준다. 네 `object.json`에 `idPrefix`가 있다. 명령을 한 번 더 실행해도 바뀌는 파일이 없다.
 - **You see**: `PRJ-13 Objects 플러그인 개발.md`가 `PRJ-13 Atlas 플러그인 개발.md`가 되고 issue frontmatter가 `mnt_project: "[[PRJ-12 Tracker UX UI 개선]]"` 형태가 된다.
 - **Notes**: None.
 

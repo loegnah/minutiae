@@ -1,8 +1,8 @@
+import { normalizeEntityColor } from "@minutiae/shared/entityColors";
 import { SHARED_FRONTMATTER_KEYS } from "@minutiae/shared/frontmatterKeys";
 import { isInObjectTypeFolder } from "@minutiae/shared/objectFolders";
 import { SHARED_OBJECT_ID_PREFIXES, parseObjectFileName } from "@minutiae/shared/objectIds";
 
-import { normalizeEntityColor } from "./entityColors";
 import { normalizeNoteLinks } from "./noteLinks";
 
 export const ENTITY_TYPES = ["area", "initiative", "project", "issue"] as const;

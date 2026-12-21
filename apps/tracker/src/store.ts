@@ -1,3 +1,4 @@
+import { normalizeEntityColor } from "@minutiae/shared/entityColors";
 import {
   addObjectManifestIdPrefix,
   addObjectManifestUser,
@@ -11,7 +12,6 @@ import {
 import { buildObjectFileName, nextObjectId, parseObjectFileName } from "@minutiae/shared/objectIds";
 import type { App, MetadataCache, TFile } from "obsidian";
 
-import { normalizeEntityColor } from "./entityColors";
 import {
   type Area,
   type EntityType,

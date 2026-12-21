@@ -1,0 +1,286 @@
+import { MarkdownView } from "obsidian";
+import type { App } from "obsidian";
+
+import type { ObjectGraph } from "../objectGraph";
+import type { AtlasObject, ObjectIndex } from "../objectIndex";
+import { TYPE_SCHEMAS } from "../schema";
+import {
+  type AtlasLayout,
+  type LayoutContext,
+  type PageActions,
+  type PreparedPage,
+  createCleanupRegistry,
+} from "./context";
+import type { ExpandedBodies } from "./expandedBodies";
+import { layoutFor } from "./layouts";
+import type { NoteLines } from "./noteLines";
+import { ABOVE_CLASS, BELOW_CLASS, rootClasses } from "./pageClasses";
+
+type ViewMode = "source" | "preview";
+
+/** Events come in bursts (a vault scan, a rename); one pass handles them all. */
+const REFRESH_DELAY_MS = 40;
+const MAX_MISSING_SIZER_RETRIES = 10;
+
+interface MountedPage {
+  path: string;
+  mode: ViewMode;
+  /** The key of the page as drawn; a refresh with the same key leaves the page alone. */
+  key: string;
+  above: HTMLElement;
+  below: HTMLElement;
+  rootClasses: string[];
+  cleanup: ReturnType<typeof createCleanupRegistry>;
+  observers: MutationObserver[];
+  /** A refresh is waiting for the focused input inside the page to lose focus. */
+  refreshDeferred: boolean;
+}
+
+function isAtlasContainer(element: Element | null): boolean {
+  return !!element && (element.hasClass(ABOVE_CLASS) || element.hasClass(BELOW_CLASS));
+}
+
+// The only place that knows Obsidian's editor and reading-view DOM.
+function findSizer(view: MarkdownView, mode: ViewMode): HTMLElement | null {
+  const selector =
+    mode === "preview"
+      ? ".markdown-reading-view .markdown-preview-sizer"
+      : ".markdown-source-view .cm-sizer";
+  return view.contentEl.querySelector<HTMLElement>(selector);
+}
+
+function childWithClass(parent: HTMLElement, className: string): HTMLElement | null {
+  return parent.querySelector<HTMLElement>(`:scope > .${className}`);
+}
+
+function placeAbove(sizer: HTMLElement, element: HTMLElement): void {
+  const anchor =
+    childWithClass(sizer, "inline-title") ??
+    Array.from(sizer.children).find((child) => !isAtlasContainer(child)) ??
+    null;
+  if (element.parentElement === sizer && element.nextElementSibling === anchor) return;
+  sizer.insertBefore(element, anchor);
+}
+
+function placeBelow(sizer: HTMLElement, mode: ViewMode, element: HTMLElement): void {
+  // Obsidian puts embedded backlinks after the editor; the page goes in front of them.
+  const anchor =
+    mode === "preview"
+      ? childWithClass(sizer, "mod-footer")
+      : childWithClass(sizer, "cm-contentContainer");
+  if (mode === "source" && anchor) {
+    if (element.parentElement === sizer && element.previousElementSibling === anchor) return;
+    anchor.after(element);
+    return;
+  }
+  if (element.parentElement === sizer && element.nextElementSibling === anchor) return;
+  sizer.insertBefore(element, anchor);
+}
+
+function changesOnlyAtlasNodes(records: MutationRecord[]): boolean {
+  return records.every((record) =>
+    [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)].every(
+      (node) => node instanceof Element && isAtlasContainer(node),
+    ),
+  );
+}
+
+/** Puts an object page above and below the note body of every open markdown view whose note is an object. */
+export class PageMounter {
+  private readonly pages = new Map<MarkdownView, MountedPage>();
+  private readonly retries = new Map<MarkdownView, number>();
+  private refreshTimer: number | null = null;
+
+  constructor(
+    private readonly app: App,
+    private readonly objects: ObjectIndex,
+    private readonly graph: ObjectGraph,
+    private readonly actions: PageActions,
+    private readonly bodies: ExpandedBodies,
+    private readonly noteLines: NoteLines,
+  ) {}
+
+  scheduleRefresh(): void {
+    if (this.refreshTimer !== null) return;
+    this.refreshTimer = window.setTimeout(() => {
+      this.refreshTimer = null;
+      this.refreshAll();
+    }, REFRESH_DELAY_MS);
+  }
+
+  unmountAll(): void {
+    if (this.refreshTimer !== null) window.clearTimeout(this.refreshTimer);
+    this.refreshTimer = null;
+    for (const view of this.pages.keys()) this.unmount(view);
+    this.retries.clear();
+  }
+
+  private refreshAll(): void {
+    const open = new Set<MarkdownView>();
+    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
+      if (!(leaf.view instanceof MarkdownView)) continue;
+      open.add(leaf.view);
+      this.mount(leaf.view, true);
+    }
+    for (const view of this.pages.keys()) if (!open.has(view)) this.unmount(view);
+  }
+
+  /** `rerender` false only puts the existing page back where it belongs. */
+  private mount(view: MarkdownView, rerender: boolean): void {
+    const object = view.file ? this.objects.get(view.file.path) : null;
+    if (!object) {
+      this.unmount(view);
+      return;
+    }
+    const mode: ViewMode = view.getMode() === "preview" ? "preview" : "source";
+    const sizer = findSizer(view, mode);
+    if (!sizer) {
+      this.retryWhenRendered(view);
+      return;
+    }
+    this.retries.delete(view);
+
+    const existing = this.pages.get(view);
+    const page = existing ?? this.createPage(view, object, mode);
+    const moved = !existing || existing.path !== object.path || existing.mode !== mode;
+    if (rerender || moved) {
+      const layout = layoutFor(object.type);
+      const prepared = layout.prepare({
+        object,
+        graph: this.graph,
+        lines: layout.readsNote ? this.noteLines.get(object.path) : null,
+      });
+      if (moved || prepared.key !== page.key) {
+        if (!moved && this.isEditingInside(page)) {
+          this.rerenderAfterEditing(page);
+          return;
+        }
+        this.render(view, page, object, mode, layout, prepared);
+      }
+    }
+
+    placeAbove(sizer, page.above);
+    placeBelow(sizer, mode, page.below);
+    this.observe(view, page, sizer);
+  }
+
+  private createPage(view: MarkdownView, object: AtlasObject, mode: ViewMode): MountedPage {
+    const page: MountedPage = {
+      path: object.path,
+      mode,
+      key: "",
+      above: createDiv({ cls: ABOVE_CLASS }),
+      below: createDiv({ cls: BELOW_CLASS }),
+      rootClasses: [],
+      cleanup: createCleanupRegistry(),
+      observers: [],
+      refreshDeferred: false,
+    };
+    this.pages.set(view, page);
+    return page;
+  }
+
+  private render(
+    view: MarkdownView,
+    page: MountedPage,
+    object: AtlasObject,
+    mode: ViewMode,
+    layout: AtlasLayout,
+    prepared: PreparedPage,
+  ): void {
+    page.path = object.path;
+    page.mode = mode;
+    page.key = prepared.key;
+    page.cleanup.run();
+    page.above.empty();
+    page.below.empty();
+
+    const applyBodyState = (expanded: boolean) =>
+      this.setRootClasses(view, page, object, layout.collapseBody === true && !expanded);
+    const expanded = this.bodies.has(object.path);
+    applyBodyState(expanded);
+
+    const ctx: LayoutContext = {
+      object,
+      schema: TYPE_SCHEMAS[object.type],
+      actions: this.actions,
+      cleanup: page.cleanup,
+      body: {
+        expanded,
+        setExpanded: (next: boolean) => {
+          this.bodies.set(object.path, next);
+          applyBodyState(next);
+        },
+      },
+    };
+    prepared.above(ctx, page.above);
+    prepared.below(ctx, page.below);
+  }
+
+  private setRootClasses(
+    view: MarkdownView,
+    page: MountedPage,
+    object: AtlasObject,
+    bodyCollapsed: boolean,
+  ): void {
+    view.contentEl.removeClasses(page.rootClasses);
+    page.rootClasses = rootClasses(object.type, bodyCollapsed);
+    view.contentEl.addClasses(page.rootClasses);
+  }
+
+  /** Re-rendering under a focused input would drop the user's caret; wait until it loses focus. */
+  private isEditingInside(page: MountedPage): boolean {
+    const active = document.activeElement;
+    return (
+      active instanceof HTMLElement &&
+      (page.above.contains(active) || page.below.contains(active)) &&
+      ["INPUT", "SELECT", "TEXTAREA"].includes(active.tagName)
+    );
+  }
+
+  private rerenderAfterEditing(page: MountedPage): void {
+    if (page.refreshDeferred) return;
+    page.refreshDeferred = true;
+    const onFocusOut = () => {
+      page.refreshDeferred = false;
+      this.scheduleRefresh();
+    };
+    page.above.addEventListener("focusout", onFocusOut, { once: true });
+    page.below.addEventListener("focusout", onFocusOut, { once: true });
+  }
+
+  /** The sizer is rebuilt on mode switches and reading mode appends sections; keep the page in place. */
+  private observe(view: MarkdownView, page: MountedPage, sizer: HTMLElement): void {
+    for (const observer of page.observers) observer.disconnect();
+    const onMutation = (records: MutationRecord[]) => {
+      if (!changesOnlyAtlasNodes(records)) this.mount(view, false);
+    };
+    const sizerObserver = new MutationObserver(onMutation);
+    sizerObserver.observe(sizer, { childList: true });
+    const contentObserver = new MutationObserver(onMutation);
+    contentObserver.observe(view.contentEl, { childList: true });
+    page.observers = [sizerObserver, contentObserver];
+  }
+
+  private retryWhenRendered(view: MarkdownView): void {
+    const attempts = (this.retries.get(view) ?? 0) + 1;
+    if (attempts > MAX_MISSING_SIZER_RETRIES) {
+      this.retries.delete(view);
+      return;
+    }
+    this.retries.set(view, attempts);
+    this.scheduleRefresh();
+  }
+
+  private unmount(view: MarkdownView): void {
+    const page = this.pages.get(view);
+    this.retries.delete(view);
+    if (!page) return;
+    for (const observer of page.observers) observer.disconnect();
+    page.cleanup.run();
+    page.above.remove();
+    page.below.remove();
+    view.contentEl.removeClasses(page.rootClasses);
+    this.pages.delete(view);
+  }
+}

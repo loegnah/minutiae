@@ -1,4 +1,5 @@
-import { resolveEntityColorHex } from "./entityColors";
+import { resolveEntityColorHex } from "@minutiae/shared/entityColors";
+
 import {
   type Area,
   type EntityType,

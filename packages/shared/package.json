@@ -7,6 +7,7 @@
   "exports": {
     "./package.json": "./package.json",
     ".": "./src/index.ts",
+    "./entityColors": "./src/entityColors.ts",
     "./frontmatterKeys": "./src/frontmatterKeys.ts",
     "./objectFolders": "./src/objectFolders.ts",
     "./objectIds": "./src/objectIds.ts",

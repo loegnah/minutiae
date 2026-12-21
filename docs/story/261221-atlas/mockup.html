@@ -1,0 +1,1495 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Atlas 타입별 뷰 목업</title>
+    <style>
+      :root {
+        --accent: #7c5cff;
+        --bg: #d3d5da;
+        --bg-side: #e6e7eb;
+        --surface: #f7f7f9;
+        --elev: #ecedf0;
+        --well: #fff;
+        --fill: rgba(20,22,28,.05);
+        --hover: rgba(20,22,28,.08);
+        --b: #5b5f69;
+        --b-mid: #8d919b;
+        --b-sub: #b0b3bb;
+        --b-strong: #23252b;
+        --t: #2b2d34;
+        --t-strong: #14151a;
+        --t-muted: #41444d;
+        --t-faint: #5c606a;
+        --cast: rgba(20,22,28,.38);
+        --inv-bg: #2b2d34;
+        --inv-t: #f7f7f9;
+        --progress: #a87700;
+        --red: #b3122a;
+        --green: #05603f;
+        --blue: #1d4ed8;
+        --amber: #8f4a00;
+        --sky: #075985;
+        --paused: #66583f;
+        --accent-ink: color-mix(in oklab,var(--accent) 70%,black);
+        --accent-soft: color-mix(in srgb,var(--accent) 13%,transparent);
+        --r-sm: 0;
+        --r: 0;
+        --r-lg: 0;
+        --r-win: 0;
+        --mono: ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+        --sans:
+          -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Segoe UI",sans-serif;
+      }
+      .dark {
+        --bg: #131416;
+        --bg-side: #191a1d;
+        --surface: #232428;
+        --elev: #1f2024;
+        --well: #101113;
+        --fill: rgba(255,255,255,.05);
+        --hover: rgba(255,255,255,.07);
+        --b: #747883;
+        --b-mid: #50535c;
+        --b-sub: #3f4148;
+        --b-strong: #a9adb7;
+        --t: #d6d8de;
+        --t-strong: #f3f4f6;
+        --t-muted: #c6c9d1;
+        --t-faint: #9da1aa;
+        --cast: rgba(0,0,0,.72);
+        --inv-bg: #dcdee3;
+        --inv-t: #1b1c1f;
+        --progress: #e2ac1c;
+        --red: #ff9b93;
+        --green: #5ad6a4;
+        --blue: #8dbbff;
+        --amber: #f7c352;
+        --sky: #6cc8f7;
+        --paused: #cdbfa3;
+        --accent-ink: color-mix(in oklab,var(--accent) 55%,white);
+      }
+      @supports (corner-shape: notch) {
+        :root {
+          --r-sm: 2px;
+          --r: 3px;
+          --r-lg: 4px;
+          --r-win: 6px;
+        }
+        .notch,
+        .win,
+        .panel,
+        .btn,
+        .card,
+        .chip,
+        .idtag,
+        .badge,
+        .avatar,
+        .banner,
+        .typebtn {
+          corner-shape: notch;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+      }
+      body {
+        background: var(--bg);
+        color: var(--t);
+        font: 13px/1.5 var(--sans);
+        -webkit-font-smoothing: antialiased;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+      }
+      a {
+        color: inherit;
+      }
+
+      /* App chrome */
+      .app {
+        display: grid;
+        grid-template-columns: 216px 1fr;
+        height: 100vh;
+      }
+      .side {
+        background: var(--bg-side);
+        border-right: 2px solid var(--b);
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--b-sub);
+      }
+      .brand b {
+        font-family: var(--mono);
+        letter-spacing: 0.06em;
+        font-size: 13px;
+        color: var(--t-strong);
+      }
+      .brand .stripes {
+        flex: 1;
+        height: 10px;
+        background: repeating-linear-gradient(to bottom, var(--b-sub) 0 1px, transparent 1px 3px);
+      }
+      .navgroup {
+        padding: 10px 10px 4px;
+      }
+      .navlabel {
+        font: 600 10.5px/1 var(--mono);
+        letter-spacing: 0.12em;
+        color: var(--t-faint);
+        text-transform: uppercase;
+        padding: 0 4px 6px;
+      }
+      .typebtn {
+        display: flex;
+        width: 100%;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 8px;
+        margin-bottom: 3px;
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: var(--r);
+        cursor: pointer;
+        text-align: left;
+      }
+      .typebtn:hover {
+        background: var(--hover);
+      }
+      .typebtn[aria-current="true"] {
+        background: var(--surface);
+        border-color: var(--b);
+        box-shadow: 1.5px 1.5px 0 0 var(--b);
+        color: var(--t-strong);
+        font-weight: 600;
+      }
+      .typebtn .g {
+        width: 20px;
+        text-align: center;
+        font-family: var(--mono);
+      }
+      .typebtn .n {
+        flex: 1;
+      }
+      .typebtn .k {
+        font: 10.5px var(--mono);
+        color: var(--t-faint);
+      }
+      .sidefoot {
+        margin-top: auto;
+        padding: 10px;
+        border-top: 1px solid var(--b-sub);
+        display: flex;
+        gap: 6px;
+      }
+
+      .main {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+      }
+      .tabs {
+        display: flex;
+        align-items: flex-end;
+        gap: 2px;
+        padding: 8px 12px 0;
+        border-bottom: 2px solid var(--b);
+        background: var(--bg);
+      }
+      .tab {
+        padding: 6px 14px;
+        border: 2px solid var(--b);
+        border-bottom: none;
+        background: var(--surface);
+        font-size: 12px;
+        position: relative;
+        top: 2px;
+        border-radius: var(--r) var(--r) 0 0;
+        max-width: 420px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .tab .tid {
+        font-family: var(--mono);
+        color: var(--t-faint);
+        margin-right: 6px;
+      }
+      .tab.ghost {
+        background: transparent;
+        border-color: transparent;
+        color: var(--t-faint);
+      }
+      .leaf {
+        flex: 1;
+        overflow: auto;
+        padding: 26px 28px 60px;
+      }
+      .page {
+        max-width: 920px;
+        margin: 0 auto;
+      }
+
+      /* Building blocks */
+      .win {
+        background: var(--surface);
+        border: 2px solid var(--b);
+        border-radius: var(--r-win);
+        box-shadow: 7px 7px 0 0 var(--cast);
+      }
+      .titlebar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 5px 10px;
+        border-bottom: 2px solid var(--b);
+        font: 600 11px/1.2 var(--mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--t-strong);
+      }
+      .titlebar .stripes {
+        flex: 1;
+        height: 10px;
+        background: repeating-linear-gradient(to bottom, var(--b-sub) 0 1px, transparent 1px 3px);
+      }
+      .titlebar .box {
+        width: 11px;
+        height: 11px;
+        border: 1.5px solid var(--b);
+        background: var(--surface);
+      }
+      .panel {
+        background: var(--surface);
+        border: 1px solid var(--b);
+        border-radius: var(--r-lg);
+        box-shadow: 1.5px 1.5px 0 0 var(--b);
+      }
+      .panel > .ph {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 10px;
+        border-bottom: 1px solid var(--b-sub);
+        font: 600 10.5px/1.2 var(--mono);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--t-muted);
+      }
+      .panel > .ph .stripes {
+        flex: 1;
+        height: 8px;
+        background: repeating-linear-gradient(to bottom, var(--b-sub) 0 1px, transparent 1px 3px);
+      }
+      .panel > .ph .count {
+        font-weight: 500;
+        color: var(--t-faint);
+      }
+      .panel > .pb {
+        padding: 10px;
+      }
+      .grid {
+        display: grid;
+        gap: 14px;
+      }
+      .g2 {
+        grid-template-columns: 1fr 1fr;
+      }
+      .g3 {
+        grid-template-columns: repeat(3, 1fr);
+      }
+      .g-side {
+        grid-template-columns: 1fr 280px;
+      }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .muted {
+        color: var(--t-muted);
+      }
+      .faint {
+        color: var(--t-faint);
+      }
+      .mono {
+        font-family: var(--mono);
+      }
+
+      .objhead {
+        padding: 16px 18px 14px;
+      }
+      .objtype {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font: 600 11px/1 var(--mono);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--t-muted);
+      }
+      .objtitle {
+        font-size: 26px;
+        line-height: 1.2;
+        font-weight: 700;
+        color: var(--t-strong);
+        margin: 8px 0 4px;
+        letter-spacing: -0.01em;
+      }
+      .objdesc {
+        color: var(--t-muted);
+        margin: 0;
+      }
+      .swatch {
+        width: 12px;
+        height: 12px;
+        border: 1.5px solid var(--b-strong);
+        display: inline-block;
+      }
+      .idtag {
+        font: 600 11px/1 var(--mono);
+        padding: 3px 6px;
+        background: var(--inv-bg);
+        color: var(--inv-t);
+        border-radius: var(--r-sm);
+        letter-spacing: 0.04em;
+      }
+      .fields {
+        display: grid;
+        grid-template-columns: 110px 1fr;
+        gap: 6px 12px;
+        margin-top: 14px;
+        padding-top: 12px;
+        border-top: 1px dashed var(--b-sub);
+        font-size: 12.5px;
+      }
+      .fields dt {
+        font: 11px/1.9 var(--mono);
+        color: var(--t-faint);
+        text-transform: lowercase;
+      }
+      .fields dd {
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        min-height: 22px;
+      }
+      .lock {
+        font-size: 10px;
+        color: var(--t-faint);
+        font-family: var(--mono);
+      }
+
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 1px 7px;
+        border: 1px solid color-mix(in srgb, var(--b) 70%, transparent);
+        border-radius: var(--r-sm);
+        font-size: 11.5px;
+        background: var(--surface);
+        white-space: nowrap;
+      }
+      .chip .cid {
+        font: 10.5px var(--mono);
+        color: var(--t-faint);
+      }
+      .chip.link {
+        color: var(--accent-ink);
+        border-color: color-mix(in srgb, var(--accent) 45%, var(--b-sub));
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 2px 8px;
+        font: 600 10.5px/1.3 var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        border: 1.5px solid currentColor;
+        border-radius: var(--r-sm);
+      }
+      .badge::before {
+        content: "";
+        width: 7px;
+        height: 7px;
+        background: currentColor;
+      }
+      .badge.ok {
+        color: var(--green);
+      }
+      .badge.prog {
+        color: var(--progress);
+      }
+      .badge.warn {
+        color: var(--amber);
+      }
+      .badge.dead {
+        color: var(--t-faint);
+      }
+      .badge.dead::before {
+        background: transparent;
+        border: 1.5px solid currentColor;
+        width: 5px;
+        height: 5px;
+      }
+      .badge.blue {
+        color: var(--blue);
+      }
+      .badge.red {
+        color: var(--red);
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        background: var(--surface);
+        border: 1px solid var(--b);
+        border-radius: var(--r);
+        box-shadow: 1.5px 1.5px 0 0 var(--b);
+        cursor: pointer;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .btn:hover {
+        background: var(--well);
+      }
+      .btn:active {
+        transform: translate(1.5px, 1.5px);
+        box-shadow: none;
+      }
+      .btn.primary {
+        background: var(--accent);
+        color: #fff;
+        border-color: var(--b-strong);
+        box-shadow: 1.5px 1.5px 0 0 var(--b-strong);
+      }
+      .track {
+        height: 10px;
+        background: var(--well);
+        border: 1px solid var(--b);
+        position: relative;
+        overflow: hidden;
+      }
+      .track > i {
+        position: absolute;
+        inset: 0 auto 0 0;
+        background: repeating-linear-gradient(
+          90deg,
+          var(--accent) 0 6px,
+          color-mix(in srgb, var(--accent) 70%, black) 6px 7px
+        );
+      }
+      .avatar {
+        width: 30px;
+        height: 30px;
+        display: inline-grid;
+        place-items: center;
+        font: 700 12px var(--mono);
+        border: 1.5px solid var(--b-strong);
+        background: var(--elev);
+        border-radius: var(--r);
+      }
+      .avatar.lg {
+        width: 72px;
+        height: 72px;
+        font-size: 26px;
+        box-shadow: 3px 3px 0 0 var(--cast);
+      }
+
+      .list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .list li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 2px;
+        border-bottom: 1px solid var(--b-sub);
+      }
+      .list li:last-child {
+        border-bottom: none;
+      }
+      .list .lid {
+        font: 11px var(--mono);
+        color: var(--t-faint);
+        min-width: 52px;
+      }
+      .list .lt {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .list .via {
+        font: 10.5px var(--mono);
+        color: var(--t-faint);
+      }
+
+      .card {
+        border: 1px solid var(--b);
+        background: var(--well);
+        padding: 10px 12px;
+        border-radius: var(--r);
+        box-shadow: 1.5px 1.5px 0 0 var(--b);
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+      .card .ct {
+        font-weight: 600;
+        color: var(--t-strong);
+      }
+
+      /* Body editor (Obsidian live preview stand-in) */
+      .editor {
+        background: var(--well);
+        border: 1px solid var(--b);
+        padding: 18px 26px 22px;
+        font-size: 14px;
+        line-height: 1.7;
+      }
+      .editor h2 {
+        font-size: 15px;
+        margin: 18px 0 6px;
+        color: var(--t-strong);
+      }
+      .editor h2:first-child {
+        margin-top: 0;
+      }
+      .editor h2::before {
+        content: "## ";
+        color: var(--t-faint);
+        font-family: var(--mono);
+        font-weight: 400;
+        font-size: 12px;
+      }
+      .editor p {
+        margin: 0 0 8px;
+      }
+      .editor ul {
+        margin: 0 0 8px;
+        padding-left: 20px;
+      }
+      .editor .wl {
+        color: var(--accent-ink);
+        text-decoration: underline;
+        text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+        text-underline-offset: 3px;
+      }
+      .editor .task {
+        list-style: none;
+        margin-left: -20px;
+      }
+      .editor .task::before {
+        content: "";
+        display: inline-block;
+        width: 11px;
+        height: 11px;
+        border: 1.5px solid var(--b);
+        margin-right: 8px;
+        vertical-align: -1px;
+        background: var(--surface);
+      }
+      .editor .task.done::before {
+        background: var(--accent);
+        border-color: var(--b-strong);
+      }
+      .editor .task.done {
+        color: var(--t-faint);
+        text-decoration: line-through;
+      }
+      .edlabel {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0 0 6px;
+        font: 600 10.5px var(--mono);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--t-faint);
+      }
+      .edlabel .stripes {
+        flex: 1;
+        height: 8px;
+        background: repeating-linear-gradient(to bottom, var(--b-sub) 0 1px, transparent 1px 3px);
+      }
+
+      .banner {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 12px;
+        border: 2px solid var(--amber);
+        background: color-mix(in srgb, var(--amber) 10%, var(--surface));
+        color: var(--t-strong);
+        border-radius: var(--r);
+      }
+      .banner .ico {
+        font: 700 14px var(--mono);
+        color: var(--amber);
+      }
+      .collapsed {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        border: 1px dashed var(--b-mid);
+        color: var(--t-muted);
+        cursor: pointer;
+        background: var(--fill);
+      }
+      .stat {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 10px 12px;
+        border: 1px solid var(--b);
+        background: var(--well);
+      }
+      .stat b {
+        font: 700 22px/1 var(--mono);
+        color: var(--t-strong);
+      }
+      .stat span {
+        font: 10.5px var(--mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--t-faint);
+      }
+
+      .chain {
+        display: flex;
+        align-items: stretch;
+        gap: 0;
+        flex-wrap: wrap;
+      }
+      .chain .node {
+        padding: 8px 10px;
+        border: 1px solid var(--b);
+        background: var(--well);
+        min-width: 150px;
+      }
+      .chain .node.cur {
+        border: 2px solid var(--b-strong);
+        background: var(--accent-soft);
+        box-shadow: 3px 3px 0 0 var(--cast);
+      }
+      .chain .arrow {
+        display: grid;
+        place-items: center;
+        padding: 0 8px;
+        font: 700 14px var(--mono);
+        color: var(--t-faint);
+      }
+
+      .timeline {
+        list-style: none;
+        margin: 0;
+        padding: 0 0 0 14px;
+        border-left: 2px solid var(--b);
+      }
+      .timeline li {
+        position: relative;
+        padding: 4px 0 10px 12px;
+      }
+      .timeline li::before {
+        content: "";
+        position: absolute;
+        left: -20px;
+        top: 9px;
+        width: 10px;
+        height: 10px;
+        background: var(--surface);
+        border: 2px solid var(--b);
+      }
+      .timeline li.now::before {
+        background: var(--accent);
+        border-color: var(--b-strong);
+      }
+      .timeline .d {
+        font: 11px var(--mono);
+        color: var(--t-faint);
+      }
+
+      .kanban {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+      }
+      .kcol {
+        background: var(--bg-side);
+        padding: 8px;
+        border: 1px solid var(--b-sub);
+      }
+      .kcol h4 {
+        margin: 0 0 6px;
+        font: 600 10.5px var(--mono);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--t-muted);
+        display: flex;
+        justify-content: space-between;
+      }
+      .kcard {
+        background: var(--well);
+        border: 1px solid var(--b);
+        box-shadow: 1.5px 1.5px 0 0 var(--b);
+        padding: 6px 8px;
+        margin-bottom: 6px;
+        font-size: 12px;
+      }
+      .kcard .mono {
+        font-size: 10.5px;
+        color: var(--t-faint);
+        display: block;
+      }
+
+      .deps {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr auto 1fr;
+        align-items: center;
+        gap: 8px;
+      }
+      .deps .col {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .deps .center {
+        padding: 12px;
+        border: 2px solid var(--b-strong);
+        background: var(--accent-soft);
+        text-align: center;
+        font-weight: 700;
+        box-shadow: 3px 3px 0 0 var(--cast);
+      }
+      .deps .arr {
+        font: 700 16px var(--mono);
+        color: var(--t-faint);
+      }
+      .deps .caption {
+        font: 10.5px var(--mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--t-faint);
+        text-align: center;
+      }
+
+      .note-hint {
+        margin: 18px 0 0;
+        padding: 10px 12px;
+        border: 1px dashed var(--b-mid);
+        font-size: 12px;
+        color: var(--t-muted);
+        background: var(--fill);
+      }
+      .note-hint b {
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--t-strong);
+        margin-right: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <aside class="side">
+        <div class="brand">
+          <b>ATLAS</b><span class="stripes"></span
+          ><span class="mono faint" style="font-size: 10.5px">mockup</span>
+        </div>
+        <div id="nav"></div>
+        <div class="sidefoot"><button class="btn" id="theme">◐ 다크</button></div>
+      </aside>
+      <section class="main">
+        <div class="tabs" id="tabs"></div>
+        <div class="leaf"><div class="page" id="view"></div></div>
+      </section>
+    </div>
+    <script>
+      const TYPES = [
+        { k: "decision", g: "◈", n: "Decision", grp: "doc" },
+        { k: "meeting", g: "◷", n: "Meeting", grp: "doc" },
+        { k: "note", g: "▤", n: "Note", grp: "doc" },
+        { k: "issue", g: "●", n: "Issue", grp: "doc" },
+        { k: "initiative", g: "◆", n: "Initiative", grp: "hub" },
+        { k: "project", g: "▣", n: "Project", grp: "hub" },
+        { k: "person", g: "◉", n: "Person", grp: "hub" },
+        { k: "organization", g: "▦", n: "Organization", grp: "hub" },
+        { k: "component", g: "⬡", n: "Component", grp: "hub" },
+      ];
+      const T = Object.fromEntries(TYPES.map((t) => [t.k, t]));
+      const chip = (id, title, type) =>
+        '<span class="chip link">' +
+        (type ? T[type].g + " " : "") +
+        title +
+        (id ? ' <span class="cid">' + id + "</span>" : "") +
+        "</span>";
+      const panel = (title, body, count, extra = "") =>
+        '<div class="panel"><div class="ph">' +
+        title +
+        (count != null ? ' <span class="count">' + count + "</span>" : "") +
+        '<span class="stripes"></span>' +
+        extra +
+        '</div><div class="pb">' +
+        body +
+        "</div></div>";
+      const head = (type, id, title, opts = {}) =>
+        '<div class="win"><div class="titlebar"><span class="box"></span>' +
+        T[type].g +
+        " " +
+        T[type].n +
+        '<span class="stripes"></span><span class="idtag">' +
+        id +
+        '</span></div><div class="objhead">' +
+        (opts.pre || "") +
+        '<div class="objtitle">' +
+        (opts.swatch
+          ? '<span class="swatch" style="background:' +
+            opts.swatch +
+            ';margin-right:10px;vertical-align:4px"></span>'
+          : "") +
+        title +
+        "</div>" +
+        (opts.desc ? '<p class="objdesc">' + opts.desc + "</p>" : "") +
+        (opts.fields
+          ? '<dl class="fields">' +
+            opts.fields.map(([k, v]) => "<dt>" + k + "</dt><dd>" + v + "</dd>").join("") +
+            "</dl>"
+          : "") +
+        (opts.after || "") +
+        "</div></div>";
+      const editor = (html, label = "본문") =>
+        '<div><div class="edlabel">' +
+        label +
+        '<span class="stripes"></span><span>obsidian editor</span></div><div class="editor">' +
+        html +
+        "</div></div>";
+      const list = (items) =>
+        '<ul class="list">' +
+        items
+          .map(
+            (i) =>
+              "<li>" +
+              (i.g ? "<span>" + i.g + "</span>" : "") +
+              '<span class="lid">' +
+              (i.id || "") +
+              '</span><span class="lt">' +
+              i.t +
+              "</span>" +
+              (i.r || "") +
+              "</li>",
+          )
+          .join("") +
+        "</ul>";
+      const hint = (k, t) => '<p class="note-hint"><b>' + k + "</b>" + t + "</p>";
+      const wl = (t) => '<span class="wl">' + t + "</span>";
+
+      const VIEWS = {
+        decision: {
+          file: ["DEC-3", "모든 객체에 ID 유지"],
+          html: () =>
+            '<div class="stack">' +
+            head("decision", "DEC-3", "모든 객체에 ID 유지", {
+              pre: '<div class="row" style="margin-bottom:10px"><span class="badge ok">Accepted</span><span class="mono faint">2026-12-21</span></div>',
+              fields: [
+                ["initiative", chip("INI-6", "minutiae", "initiative")],
+                [
+                  "component",
+                  chip("CMP-1", "minutiae-tracker", "component") +
+                    chip("CMP-4", "minutiae-atlas", "component"),
+                ],
+                ["supersedes", chip("DEC-2", "트래커 ID 제거", "decision")],
+              ],
+            }) +
+            '<div class="grid g-side">' +
+            editor(
+              "<h2>Context</h2><p>제목이 같은 객체가 생긴다. 볼트에 project " +
+                wl("유지보수") +
+                "가 두 개 있다. ID를 지우면 사용자가 이름을 따로 지어야 한다.</p><h2>Decision</h2><p>트래커와 Atlas의 모든 객체는 파일 이름 <code>&lt;ID&gt; &lt;제목&gt;.md</code>를 쓴다. 접두사는 <code>object.json</code>의 <code>idPrefix</code>에 둔다.</p><h2>Consequences</h2><ul><li>짧은 호칭(ISS-12)과 MCP id 인자를 유지한다.</li><li>타입을 바꾸면 ID도 바뀐다.</li></ul>",
+            ) +
+            '<div class="stack">' +
+            panel(
+              "대체 사슬",
+              '<div class="stack" style="gap:6px"><div class="chain" style="flex-direction:column"><div class="node"><div class="row"><span class="badge dead">Superseded</span></div><div style="margin-top:4px">트래커 ID 제거 <span class="mono faint">DEC-2</span></div></div><div class="arrow">↓</div><div class="node cur"><div class="row"><span class="badge ok">Accepted</span></div><div style="margin-top:4px;font-weight:600">모든 객체에 ID 유지 <span class="mono faint">DEC-3</span></div></div><div class="arrow">↓</div><div class="node" style="border-style:dashed;color:var(--t-faint)">아직 대체되지 않음</div></div><button class="btn">+ 대체 결정 만들기</button></div>',
+            ) +
+            panel(
+              "영향받는 곳",
+              list([
+                { g: "⬡", id: "CMP-1", t: "minutiae-tracker" },
+                { g: "⬡", id: "CMP-4", t: "minutiae-atlas" },
+                {
+                  g: "●",
+                  id: "ISS-21",
+                  t: "기존 minutiae 플러그인 데이터 구조 개편",
+                  r: '<span class="via">body</span>',
+                },
+              ]),
+              3,
+            ) +
+            "</div></div>" +
+            hint(
+              "문서형",
+              '본문(ADR 3단 구성)이 중심이다. 상태 배지와 대체 사슬이 이 타입에만 있다. 대체된 결정을 열면 제목 위에 "DEC-7로 대체됨" 배너가 뜬다.',
+            ) +
+            "</div>",
+        },
+
+        meeting: {
+          file: ["MTG-4", "Atlas 뷰 설계 리뷰"],
+          html: () =>
+            '<div class="stack">' +
+            head("meeting", "MTG-4", "Atlas 뷰 설계 리뷰", {
+              pre: '<div class="row" style="margin-bottom:10px"><span class="mono" style="font-size:15px;font-weight:700;color:var(--t-strong)">2026-12-21 (월) 14:00</span><span class="faint mono">· 45m</span></div>',
+              fields: [
+                [
+                  "attendees",
+                  '<span class="row" style="gap:4px"><span class="avatar" title="김민지">민</span><span class="avatar" title="박도윤">도</span><span class="avatar" title="이서연">서</span></span><span class="muted">김민지, 박도윤, 이서연</span>',
+                ],
+                ["initiative", chip("INI-6", "minutiae", "initiative")],
+              ],
+              after:
+                '<div class="row" style="margin-top:12px"><button class="btn">◀ MTG-3 · 12-14</button><button class="btn" disabled style="opacity:.5">다음 미팅 없음 ▶</button><span style="flex:1"></span><button class="btn primary">+ 다음 미팅 만들기</button></div>',
+            }) +
+            '<div class="grid g-side">' +
+            editor(
+              "<h2>안건</h2><ul><li>타입마다 맞춤 뷰어를 둘지</li><li>문서형과 허브형 구분</li></ul><h2>메모</h2><p>Capacities는 뷰가 다 같아서 아쉽다. " +
+                wl("김민지") +
+                '가 허브형은 본문을 접자고 했다.</p><h2>액션 아이템</h2><ul><li class="task done">트래커 ID 마이그레이션 (' +
+                wl("ISS-21") +
+                ')</li><li class="task">타입별 HTML 목업 만들기</li><li class="task">' +
+                wl("DEC-4") +
+                " 뷰 레이아웃 결정 정리</li></ul>",
+            ) +
+            '<div class="stack">' +
+            panel(
+              "액션 아이템",
+              '<ul class="list"><li><span class="lt" style="text-decoration:line-through;color:var(--t-faint)">☑ 트래커 ID 마이그레이션</span></li><li><span class="lt">☐ 타입별 HTML 목업 만들기</span></li><li><span class="lt">☐ 뷰 레이아웃 결정 정리</span></li></ul><div class="row" style="margin-top:8px"><button class="btn">→ 이슈로 만들기</button></div>',
+              "1/3",
+            ) +
+            panel(
+              "이 미팅에서 나온 것",
+              list([
+                { g: "◈", id: "DEC-4", t: "타입별 레이아웃 모듈" },
+                { g: "●", id: "ISS-22", t: "atlas 디자인 리뷰" },
+              ]),
+              2,
+            ) +
+            "</div></div>" +
+            hint(
+              "문서형",
+              "본문이 중심이다. 날짜·참석자가 크게 보이고 같은 initiative의 이전·다음 미팅으로 이동한다. 본문의 체크박스를 오른쪽에 모은다.",
+            ) +
+            "</div>",
+        },
+
+        note: {
+          file: ["NOTE-7", "frontmatter 링크 동작 메모"],
+          html: () =>
+            '<div class="stack">' +
+            head("note", "NOTE-7", "frontmatter 링크 동작 메모", {
+              fields: [
+                ["initiative", chip("INI-6", "minutiae", "initiative")],
+                ["related", chip("DEC-3", "모든 객체에 ID 유지", "decision")],
+              ],
+            }) +
+            editor(
+              "<p>Obsidian 1.4부터 frontmatter의 wikilink도 링크로 추적한다. <code>CachedMetadata.frontmatterLinks</code>로 읽는다.</p><h2>확인한 것</h2><ul><li><code>alwaysUpdateLinks: true</code>면 이름 변경 때 묻지 않고 고친다.</li><li>별칭 " +
+                wl("INI-6 minutiae|minutiae") +
+                "은 이름이 바뀌어도 별칭 부분은 그대로다.</li></ul><h2>더 볼 것</h2><ul><li><code>resolvedLinks</code>에 frontmatter 링크가 들어가는지</li></ul>",
+            ) +
+            '<div class="panel"><div class="ph">연결 <span class="count">2</span><span class="stripes"></span></div><div class="pb row">' +
+            chip("MTG-4", "Atlas 뷰 설계 리뷰", "meeting") +
+            chip("CMP-4", "minutiae-atlas", "component") +
+            "</div></div>" +
+            hint(
+              "문서형 · 최소",
+              "Obsidian 노트와 거의 같다. 헤더가 얇고 아래에 연결 한 줄만 있다. 일반 문서를 막지 않는 것이 목적이다.",
+            ) +
+            "</div>",
+        },
+
+        issue: {
+          file: ["ISS-22", "atlas 디자인 리뷰"],
+          html: () =>
+            '<div class="stack">' +
+            head("issue", "ISS-22", "atlas 디자인 리뷰", {
+              fields: [
+                [
+                  "status",
+                  '<span class="badge prog">In Progress</span> <span class="lock">🔒 tracker</span>',
+                ],
+                [
+                  "priority",
+                  '<span class="badge red">High</span> <span class="lock">🔒 tracker</span>',
+                ],
+                ["project", chip("PRJ-13", "Atlas 플러그인 개발", "project")],
+                ["labels", '<span class="chip">design</span><span class="chip">atlas</span>'],
+              ],
+              after:
+                '<div class="row" style="margin-top:12px"><span class="muted" style="font-size:12px">트래커 필드는 트래커에서 바꾼다</span><span style="flex:1"></span><button class="btn primary">▣ 트래커에서 열기</button></div>',
+            }) +
+            '<div class="grid g-side">' +
+            editor(
+              "<p>" +
+                wl("MTG-4") +
+                '에서 정한 방향으로 타입별 뷰를 검토한다.</p><h2>체크</h2><ul><li class="task done">문서형/허브형 구분</li><li class="task">initiative 대시보드 밀도</li><li class="task">다크 테마 대비</li></ul>',
+            ) +
+            panel(
+              "연결된 문서",
+              list([
+                { g: "◈", id: "DEC-4", t: "타입별 레이아웃 모듈" },
+                { g: "◷", id: "MTG-4", t: "Atlas 뷰 설계 리뷰" },
+                { g: "▤", id: "NOTE-7", t: "frontmatter 링크 동작 메모" },
+              ]),
+              3,
+            ) +
+            "</div>" +
+            hint(
+              "문서형 · 트래커 소유",
+              "상태·우선순위는 잠겨 있고 트래커가 편집한다. Atlas는 이 이슈와 연결된 결정·미팅·노트를 보여 준다.",
+            ) +
+            "</div>",
+        },
+
+        initiative: {
+          file: ["INI-6", "minutiae"],
+          html: () =>
+            '<div class="stack">' +
+            head("initiative", "INI-6", "minutiae", {
+              swatch: "#7c3aed",
+              desc: "Obsidian 플러그인 모음. 기한 없이 계속 키우는 개인 도구.",
+              after:
+                '<div class="grid" style="grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px"><div class="stat"><b>3</b><span>active projects</span></div><div class="stat"><b>9</b><span>open issues</span></div><div class="stat"><b>4</b><span>decisions</span></div><div class="stat"><b>12-21</b><span>last meeting</span></div></div>',
+            }) +
+            panel(
+              "진행 중 project",
+              '<div class="grid g3" style="gap:10px">' +
+                [
+                  ["PRJ-12", "Tracker UX UI 개선", "prog", "In Progress", 6, 8],
+                  ["PRJ-13", "Atlas 플러그인 개발", "prog", "In Progress", 1, 5],
+                  ["PRJ-14", "MCP 쓰기 도구", "warn", "Paused", 2, 6],
+                ]
+                  .map(
+                    ([id, t, c, s, d, n]) =>
+                      '<div class="card"><div class="row" style="justify-content:space-between"><span class="mono faint" style="font-size:11px">' +
+                      id +
+                      '</span><span class="badge ' +
+                      c +
+                      '">' +
+                      s +
+                      '</span></div><div class="ct">' +
+                      t +
+                      '</div><div class="track"><i style="width:' +
+                      Math.round((d / n) * 100) +
+                      '%"></i></div><div class="mono faint" style="font-size:11px">' +
+                      d +
+                      "/" +
+                      n +
+                      " issues</div></div>",
+                  )
+                  .join("") +
+                "</div>",
+              3,
+              '<button class="btn" style="padding:1px 8px;font-size:11px">+ project</button>',
+            ) +
+            '<div class="grid g2">' +
+            panel(
+              "최근 decision",
+              list([
+                {
+                  g: "◈",
+                  id: "DEC-4",
+                  t: "타입별 레이아웃 모듈",
+                  r: '<span class="badge warn">Proposed</span>',
+                },
+                {
+                  g: "◈",
+                  id: "DEC-3",
+                  t: "모든 객체에 ID 유지",
+                  r: '<span class="badge ok">Accepted</span>',
+                },
+                {
+                  g: "◈",
+                  id: "DEC-2",
+                  t: "트래커 ID 제거",
+                  r: '<span class="badge dead">Superseded</span>',
+                },
+              ]),
+              4,
+            ) +
+            panel(
+              "component",
+              '<div class="grid g2" style="gap:8px">' +
+                [
+                  ["CMP-1", "minutiae-tracker"],
+                  ["CMP-2", "minutiae-mcp"],
+                  ["CMP-3", "shared"],
+                  ["CMP-4", "minutiae-atlas"],
+                ]
+                  .map(
+                    ([i, t]) =>
+                      '<div class="card" style="padding:7px 9px;gap:2px"><span class="mono faint" style="font-size:10.5px">⬡ ' +
+                      i +
+                      '</span><span class="ct" style="font-size:12.5px">' +
+                      t +
+                      "</span></div>",
+                  )
+                  .join("") +
+                "</div>",
+              4,
+            ) +
+            "</div>" +
+            '<div class="grid g2">' +
+            panel(
+              "최근 meeting",
+              '<ul class="timeline"><li class="now"><div class="d">2026-12-21</div>Atlas 뷰 설계 리뷰 <span class="mono faint">MTG-4</span></li><li><div class="d">2026-12-14</div>트래커 데이터 구조 회의 <span class="mono faint">MTG-3</span></li><li><div class="d">2026-12-02</div>MCP 범위 정리 <span class="mono faint">MTG-2</span></li></ul>',
+              3,
+            ) +
+            panel(
+              "관련 사람",
+              '<div class="stack" style="gap:8px">' +
+                [
+                  ["민", "김민지", "미팅 3"],
+                  ["도", "박도윤", "미팅 2"],
+                  ["서", "이서연", "미팅 1"],
+                ]
+                  .map(
+                    ([a, n, c]) =>
+                      '<div class="row"><span class="avatar">' +
+                      a +
+                      '</span><span style="flex:1">' +
+                      n +
+                      '</span><span class="mono faint" style="font-size:11px">' +
+                      c +
+                      "</span></div>",
+                  )
+                  .join("") +
+                '<span class="faint" style="font-size:11px">미팅 참석자에서 계산</span></div>',
+              3,
+            ) +
+            "</div>" +
+            '<div class="collapsed">▸ 메모 (본문 에디터) <span class="faint">— 펼치면 Obsidian 에디터</span></div>' +
+            hint(
+              "허브형",
+              "연결된 객체가 중심이다. project 진행률은 트래커 이슈 상태에서 계산한다. 본문은 접힌 메모로 아래에 있다.",
+            ) +
+            "</div>",
+        },
+
+        project: {
+          file: ["PRJ-12", "Tracker UX UI 개선"],
+          html: () =>
+            '<div class="stack">' +
+            head("project", "PRJ-12", "Tracker UX UI 개선", {
+              swatch: "#0284c7",
+              pre: '<div class="row" style="margin-bottom:6px"><span class="badge prog">In Progress</span><span class="lock">🔒 tracker</span></div>',
+              fields: [["initiative", chip("INI-6", "minutiae", "initiative")]],
+              after:
+                '<div class="row" style="margin-top:12px;gap:12px"><div style="flex:1"><div class="track" style="height:14px"><i style="width:75%"></i></div></div><span class="mono" style="font-weight:700">6/8</span><button class="btn primary">▣ 트래커에서 열기</button></div>',
+            }) +
+            panel(
+              "issue",
+              '<div class="kanban">' +
+                '<div class="kcol"><h4>Todo <span>1</span></h4><div class="kcard"><span class="mono">ISS-6</span>UI 개선 추가 검토</div></div>' +
+                '<div class="kcol"><h4>In Progress <span>1</span></h4><div class="kcard"><span class="mono">ISS-17</span>사이드바 UI 개선</div></div>' +
+                '<div class="kcol"><h4>Done <span>6</span></h4><div class="kcard"><span class="mono">ISS-16</span>앞 뒤로가기 추가</div><div class="kcard"><span class="mono">ISS-15</span>트랙커 자체에 탭 기능 추가</div><div class="faint mono" style="font-size:11px">+4 more</div></div>' +
+                "</div>",
+              8,
+              '<span class="lock">read-only</span>',
+            ) +
+            '<div class="grid g2">' +
+            panel(
+              "decision",
+              list([
+                {
+                  g: "◈",
+                  id: "DEC-1",
+                  t: "레트로 플래티넘 디자인 언어",
+                  r: '<span class="badge ok">Accepted</span>',
+                },
+              ]),
+              1,
+            ) +
+            panel(
+              "meeting",
+              list([
+                {
+                  g: "◷",
+                  id: "MTG-3",
+                  t: "트래커 데이터 구조 회의",
+                  r: '<span class="via">12-14</span>',
+                },
+              ]),
+              1,
+            ) +
+            "</div>" +
+            '<div class="collapsed">▸ 메모 (본문 에디터)</div>' +
+            hint(
+              "허브형 · 트래커 소유",
+              "진행률과 이슈 묶음은 트래커 데이터를 읽기만 한다. 편집은 트래커로 넘긴다. Atlas만 아는 decision·meeting 연결을 덧붙인다.",
+            ) +
+            "</div>",
+        },
+
+        person: {
+          file: ["PER-3", "김민지"],
+          html: () =>
+            '<div class="stack">' +
+            '<div class="win"><div class="titlebar"><span class="box"></span>◉ Person<span class="stripes"></span><span class="idtag">PER-3</span></div>' +
+            '<div class="objhead" style="display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:center"><span class="avatar lg">민</span>' +
+            '<div><div class="objtitle" style="margin-top:0">김민지</div><div class="row muted">프론트엔드 리드 · ' +
+            chip("ORG-2", "Acme Studio", "organization") +
+            '</div><div class="mono faint" style="margin-top:4px;font-size:12px">minji@acme.example</div></div>' +
+            '<div class="stack" style="gap:6px"><button class="btn primary">+ 이 사람과 미팅</button><button class="btn">✉ 메일</button></div></div></div>' +
+            '<div class="grid g-side">' +
+            panel(
+              "함께한 미팅",
+              '<ul class="timeline"><li class="now"><div class="d">2026-12-21 · MTG-4</div>Atlas 뷰 설계 리뷰<div class="faint" style="font-size:12px">액션 아이템 1개 남음</div></li><li><div class="d">2026-12-14 · MTG-3</div>트래커 데이터 구조 회의</li><li><div class="d">2026-11-30 · MTG-1</div>킥오프</li></ul>',
+              3,
+            ) +
+            '<div class="stack">' +
+            panel("담당 component", list([{ g: "⬡", id: "CMP-4", t: "minutiae-atlas" }]), 1) +
+            panel(
+              "관련 decision",
+              list([
+                {
+                  g: "◈",
+                  id: "DEC-4",
+                  t: "타입별 레이아웃 모듈",
+                  r: '<span class="via">mention</span>',
+                },
+              ]),
+              1,
+            ) +
+            "</div></div>" +
+            '<div class="collapsed">▸ 메모 (본문 에디터) <span class="faint">— 선호, 연락 메모</span></div>' +
+            hint(
+              "허브형",
+              "프로필 카드가 위에 있다. 미팅 이력은 meeting의 attendees에서 거꾸로 계산한다.",
+            ) +
+            "</div>",
+        },
+
+        organization: {
+          file: ["ORG-2", "Acme Studio"],
+          html: () =>
+            '<div class="stack">' +
+            head("organization", "ORG-2", "Acme Studio", {
+              desc: "외부 협력사. 디자인 시스템과 프론트엔드를 맡는다.",
+            }) +
+            panel(
+              "사람",
+              '<div class="grid g3" style="gap:10px">' +
+                [
+                  ["민", "김민지", "프론트엔드 리드"],
+                  ["도", "박도윤", "디자이너"],
+                  ["준", "최준호", "PM"],
+                ]
+                  .map(
+                    ([a, n, r]) =>
+                      '<div class="card" style="flex-direction:row;align-items:center;gap:10px"><span class="avatar">' +
+                      a +
+                      '</span><div><div class="ct">' +
+                      n +
+                      '</div><div class="faint" style="font-size:12px">' +
+                      r +
+                      "</div></div></div>",
+                  )
+                  .join("") +
+                "</div>",
+              3,
+              '<button class="btn" style="padding:1px 8px;font-size:11px">+ 사람</button>',
+            ) +
+            '<div class="grid g2">' +
+            panel(
+              "관련 initiative",
+              list([
+                { g: "◆", id: "INI-6", t: "minutiae", r: '<span class="via">via people</span>' },
+              ]),
+              1,
+            ) +
+            panel(
+              "최근 meeting",
+              list([
+                {
+                  g: "◷",
+                  id: "MTG-4",
+                  t: "Atlas 뷰 설계 리뷰",
+                  r: '<span class="via">12-21</span>',
+                },
+                {
+                  g: "◷",
+                  id: "MTG-3",
+                  t: "트래커 데이터 구조 회의",
+                  r: '<span class="via">12-14</span>',
+                },
+              ]),
+              2,
+            ) +
+            "</div>" +
+            '<div class="collapsed">▸ 메모 (본문 에디터)</div>' +
+            hint("허브형", "소속 사람이 중심이다. initiative와 미팅은 사람을 거쳐 계산한다.") +
+            "</div>",
+        },
+
+        component: {
+          file: ["CMP-1", "minutiae-tracker"],
+          html: () =>
+            '<div class="stack">' +
+            head("component", "CMP-1", "minutiae-tracker", {
+              desc: "Linear식 3계층 칸반·리스트 플러그인.",
+              fields: [
+                [
+                  "repo",
+                  '<span class="chip mono">github.com/…/obsidian-plugin-minutiae</span><span class="mono faint">apps/tracker</span>',
+                ],
+                [
+                  "stack",
+                  '<span class="chip">TypeScript</span><span class="chip">Obsidian API</span><span class="chip">Bun</span>',
+                ],
+                ["owner", chip("PER-1", "나", "person")],
+                ["initiative", chip("INI-6", "minutiae", "initiative")],
+              ],
+            }) +
+            panel(
+              "의존 관계",
+              '<div class="deps"><div class="col"><div class="caption">depends on</div>' +
+                chip("CMP-3", "shared", "component") +
+                '</div><div class="arr">→</div><div class="center">⬡ minutiae-tracker<div class="mono faint" style="font-size:10.5px;font-weight:400">CMP-1</div></div><div class="arr">←</div><div class="col"><div class="caption">used by</div>' +
+                chip("CMP-2", "minutiae-mcp", "component") +
+                chip("CMP-4", "minutiae-atlas", "component") +
+                "</div></div>",
+              3,
+            ) +
+            '<div class="grid g2">' +
+            panel(
+              "ADR",
+              list([
+                {
+                  g: "◈",
+                  id: "DEC-3",
+                  t: "모든 객체에 ID 유지",
+                  r: '<span class="badge ok">Accepted</span>',
+                },
+                {
+                  g: "◈",
+                  id: "DEC-1",
+                  t: "레트로 플래티넘 디자인 언어",
+                  r: '<span class="badge ok">Accepted</span>',
+                },
+              ]),
+              2,
+              '<button class="btn" style="padding:1px 8px;font-size:11px">+ decision</button>',
+            ) +
+            panel(
+              "열린 issue",
+              list([
+                {
+                  g: "●",
+                  id: "ISS-17",
+                  t: "사이드바 UI 개선",
+                  r: '<span class="badge prog">Doing</span>',
+                },
+                {
+                  g: "●",
+                  id: "ISS-6",
+                  t: "UI 개선 추가 검토",
+                  r: '<span class="badge dead">Todo</span>',
+                },
+              ]),
+              2,
+            ) +
+            "</div>" +
+            '<div class="collapsed">▸ 메모 (본문 에디터) <span class="faint">— 구조, 배포 메모</span></div>' +
+            hint(
+              "허브형",
+              "의존하는 것과 의존받는 것을 가운데 두고 보인다. 이 컴포넌트에 걸린 ADR과 이슈를 모은다.",
+            ) +
+            "</div>",
+        },
+      };
+
+      let cur = location.hash.slice(1) || "decision";
+      function render() {
+        const grp = (g) =>
+          '<div class="navgroup"><div class="navlabel">' +
+          (g === "doc" ? "문서형 · 본문 중심" : "허브형 · 연결 중심") +
+          "</div>" +
+          TYPES.filter((t) => t.grp === g)
+            .map(
+              (t) =>
+                '<button class="typebtn notch" data-k="' +
+                t.k +
+                '" aria-current="' +
+                (t.k === cur) +
+                '"><span class="g">' +
+                t.g +
+                '</span><span class="n">' +
+                t.n +
+                '</span><span class="k">' +
+                VIEWS[t.k].file[0].split("-")[0] +
+                "</span></button>",
+            )
+            .join("") +
+          "</div>";
+        document.getElementById("nav").innerHTML = grp("doc") + grp("hub");
+        const [id, title] = VIEWS[cur].file;
+        document.getElementById("tabs").innerHTML =
+          '<div class="tab"><span class="tid">' +
+          id +
+          "</span>" +
+          title +
+          '</div><div class="tab ghost">+</div>';
+        document.getElementById("view").innerHTML = VIEWS[cur].html();
+        document.querySelectorAll(".typebtn").forEach(
+          (b) =>
+            (b.onclick = () => {
+              cur = b.dataset.k;
+              location.hash = cur;
+              render();
+              document.querySelector(".leaf").scrollTop = 0;
+            }),
+        );
+      }
+      document.getElementById("theme").onclick = (e) => {
+        document.documentElement.classList.toggle("dark");
+        e.target.textContent = document.documentElement.classList.contains("dark")
+          ? "◑ 라이트"
+          : "◐ 다크";
+      };
+      render();
+    </script>
+  </body>
+</html>

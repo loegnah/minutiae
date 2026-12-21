@@ -1,0 +1,54 @@
+import type { AtlasObject } from "./objectIndex";
+
+/** Longest query that still counts as a mention; a longer text after "@" is prose. */
+const MAX_QUERY_LENGTH = 60;
+/** Suggestions shown at most; the list is a menu, not a table. */
+export const MAX_MENTION_RESULTS = 50;
+
+export interface Mention {
+  /** Column of the "@". */
+  start: number;
+  query: string;
+}
+
+/**
+ * The "@query" that ends at the cursor. The "@" must start the line or follow whitespace, so
+ * "a@b.com" is not a mention; the query may hold spaces but cannot start with one.
+ */
+export function detectMention(line: string, cursor: number): Mention | null {
+  const before = line.slice(0, cursor);
+  const at = before.lastIndexOf("@");
+  if (at < 0) return null;
+  if (at > 0 && !/\s/.test(before[at - 1])) return null;
+  const query = before.slice(at + 1);
+  if (query.length > MAX_QUERY_LENGTH || /^\s/.test(query)) return null;
+  return { start: at, query };
+}
+
+/** Lower is better; null when the object does not match. */
+function rankOf(object: AtlasObject, needle: string): number | null {
+  const id = object.id?.toLowerCase() ?? "";
+  const title = object.title.toLowerCase();
+  if (id.startsWith(needle) || object.basename.toLowerCase().startsWith(needle)) return 0;
+  if (title.startsWith(needle)) return 1;
+  if (title.includes(needle) || id.includes(needle)) return 2;
+  return null;
+}
+
+/** ID prefix first, then title prefix, then contains; ties keep the index order. */
+export function rankMentions(objects: readonly AtlasObject[], query: string): AtlasObject[] {
+  const needle = query.toLowerCase();
+  return objects
+    .flatMap((object, order) => {
+      const rank = rankOf(object, needle);
+      return rank === null ? [] : [{ object, rank, order }];
+    })
+    .sort((a, b) => a.rank - b.rank || a.order - b.order)
+    .slice(0, MAX_MENTION_RESULTS)
+    .map(({ object }) => object);
+}
+
+/** What replaces "@query" in the note. */
+export function mentionLink(linktext: string, title: string): string {
+  return `[[${linktext}|${title}]]`;
+}

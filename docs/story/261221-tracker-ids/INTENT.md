@@ -9,7 +9,7 @@
 - ID 접두사는 코드에 고정된 AREA, INI, PRJ(`apps/tracker/src/store.ts:539`, `:617`, `:760`)와 설정 `issuePrefix`(`apps/tracker/src/settings.ts:17`, 기본값 ISS)다.
 - 관계 값은 `store.ts:663`, `:808`, `:1006`에서 id로 쓴다. 읽기의 `normalizeEntityRef`(`model.ts:327`)는 wikilink의 별칭과 heading을 떼고 `matchesEntityRef`(`query.ts`)는 id, basename, 제목, 경로로 맞춘다.
 - `mnt_related`는 이미 `fileToLinktext`로 wikilink를 쓴다(`apps/tracker/src/modal.ts:309`).
-- 볼트 `/Users/hg/note/brain`의 노트 40개 모두 `mnt_id`가 파일 이름의 ID와 같고 `mnt_title`은 노트마다 하나다. 18개는 `mnt_title`이 파일 이름의 제목 부분과 다르다. 그중 ISS-16은 `/`만 달라서 이름을 바꿀 노트는 17개다(PLAN.md Appendix A).
+- 볼트 `/Users/hg/note/brain`의 트래커 노트 모두 `mnt_id`가 파일 이름의 ID와 같고 `mnt_title`은 노트마다 하나다. 18개는 `mnt_title`이 파일 이름의 제목 부분과 다르다. 그중 ISS-16은 `/`만 달라서 이름을 바꿀 노트는 17개다(PLAN.md Appendix A).
 - 볼트 `.obsidian/app.json`의 `alwaysUpdateLinks`가 `true`다. `app.fileManager.renameFile`이 링크를 묻지 않고 고친다.
 - 네 `object.json`은 모두 `{"usedBy": ["tracker"]}`다.
 

@@ -1,7 +1,11 @@
+import {
+  ENTITY_COLOR_PRESETS,
+  getEntityColorPreset,
+  resolveEntityColorHex,
+} from "@minutiae/shared/entityColors";
 import { AbstractInputSuggest, App, Modal, Notice, type TFile, setIcon } from "obsidian";
 
 import { AutoSaveController, type AutoSaveStatus, mergeAutoSaveStatuses } from "./autosave";
-import { ENTITY_COLOR_PRESETS, getEntityColorPreset, resolveEntityColorHex } from "./entityColors";
 import { bindMarkdownTextarea } from "./markdownTextarea";
 import {
   type Area,

@@ -8,7 +8,7 @@
 - 키 접두사는 `mnt_` 하나이고 플러그인 구분이 없다. 여러 플러그인이 같이 쓰는 키는 `mnt_object`, `mnt_created`, `mnt_description`, `mnt_color`, `mnt_related`다(`packages/shared/src/frontmatterKeys.ts`).
 - 타입마다 폴더가 하나다(`objectTypeFolder`). 폴더의 `object.json`은 그 타입을 쓰는 플러그인을 `usedBy`에 적고 `addObjectManifestUser`가 기존 항목을 지키면서 플러그인을 추가한다(`packages/shared/src/objectFolders.ts`).
 - 트래커는 노트가 타입 폴더 아래(하위 폴더 포함)에 있고 `mnt_object`가 그 타입일 때만 읽는다. `secrets/` 하위 폴더도 똑같이 읽는다(`isInObjectTypeFolder`).
-- 볼트 `/Users/hg/note/brain`은 2026-12-21 마이그레이션 뒤 `minutiae/object/{area,initiative,project,issue}/`에 노트 40개가 있고 네 `object.json` 모두 `{"usedBy": ["tracker"]}`다.
+- 볼트 `/Users/hg/note/brain`은 2026-12-21 마이그레이션 뒤 `minutiae/object/{area,initiative,project,issue}/`에 트래커 노트가 있고 네 `object.json` 모두 `{"usedBy": ["tracker"]}`다.
 - 트래커 관계 키(`mnt_area`, `mnt_initiative`, `mnt_project`)는 `AREA-2` 같은 id를 저장한다. Obsidian 링크 그래프는 이 값을 링크로 보지 않는다. `mnt_related`는 wikilink 목록이고 트래커 모달에서 편집한다.
 - 설치된 `obsidian` 1.13.1 타입 정의에 `Plugin.registerBasesView`가 있다(`node_modules/obsidian/obsidian.d.ts:5009`).
 - Obsidian 속성 타입은 속성 이름마다 볼트 전체에 하나다(볼트의 `.obsidian/types.json`). 새 속성 타입이나 입력 UI를 등록하는 공개 API는 없다(이전 조사 결과이고 이번에 다시 확인하지 않았다).

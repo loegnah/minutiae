@@ -1,6 +1,6 @@
 # Minutiae
 
-Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 플러그인 4개와 공용 패키지 1개를 빌드한다.
+Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 플러그인 5개와 공용 패키지 1개를 빌드한다.
 
 ## 플러그인
 
@@ -12,11 +12,16 @@ Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 �
   - **분할 탐색기 탭**: 왼쪽 사이드바의 별도 탭에서 위에는 폴더만, 가운데에는 선택한 폴더(또는 루트)의 파일만, 아래에는 최근 문서를 보여준다. Obsidian 기본 파일 탐색기는 바꾸지 않는다. 탭은 처음 실행할 때 한 번 추가되고, 닫았다면 명령어 `Minutiae Explorer: Open`으로 다시 연다. 코어 플러그인 `파일`(Files)이 켜져 있어야 한다.
   - **현재 파일 따라가기**: 활성 파일이 바뀌면 분할 탐색기 탭에서 그 파일을 보여준다. `설정 → Minutiae Explorer → Follow active file`에서 켜거나 끌 수 있음(기본 켜짐).
 - **Minutiae Tracker** (`apps/tracker`, id `minutiae-tracker`)
-  - **3계층 작업 관리**: 볼트 마크다운 노트와 frontmatter(`type: initiative | project | issue`)로 이니셔티브, 프로젝트, 이슈를 관리한다. 프로젝트와 이슈는 상위 미지정 상태도 허용한다.
+  - **3계층 작업 관리**: `minutiae/object/<type>/`(area, initiative, project, issue)의 노트로 이니셔티브, 프로젝트, 이슈를 관리한다. 노트는 폴더와 `mnt_object`가 둘 다 맞을 때만 읽는다. 파일 이름 `<ID> <제목>.md`가 ID와 제목을 담고 ID 접두사는 각 타입 폴더 `object.json`의 `idPrefix`다. 관계 키(`mnt_area`, `mnt_initiative`, `mnt_project`)는 wikilink로 저장한다. 프로젝트와 이슈는 상위 미지정 상태도 허용한다.
   - **이슈·프로젝트 칸반·리스트 뷰 & Display**: 이슈(`backlog`, `todo`, `paused`, `progressing`, `done`, `canceled`)와 프로젝트(`planned`, `paused`, `progressing`, `ongoing`, `completed`, `canceled`) 모두 칸반(드래그앤드롭 상태 이동·순서 정렬)과 리스트 뷰를 제공한다. `Display` 팝오버와 컬럼 숨김 버튼으로 상태를 완전히 숨기거나 다시 표시할 수 있다. 이슈 칸반은 기본으로 각 컬럼 안의 이슈를 프로젝트 헤더 아래에 트리 형태로 묶어 보여 주며(그룹별 접기 지원), `Display → Group by project` 스위치로 끌 수 있다.
   - **Linear 스타일 필터 & 커스텀 뷰**: 속성별 `is` / `is not` 다중 필터 칩(`+ Filter`), `Save as view`, 오른쪽 사이드바 `Views` 섹션에서 커스텀 뷰를 생성·편집·조회할 수 있다. 우클릭 컨텍스트 메뉴로 편집·상태/우선순위 변경·삭제를 바로 실행한다.
   - **공개 API**: 다른 플러그인은 `app.plugins.getPlugin("minutiae-tracker").api`로 이슈를 읽는다. 계약 타입은 `@minutiae/shared/trackerApi`의 `TrackerApi`다.
   - **전역 및 뷰 내부 키보드 단축키**: 트래커 화면 밖에서도 `Ctrl+Shift+T`(트래커 열기), `Ctrl+Shift+I`(새 이슈), `Ctrl+Shift+P`(새 프로젝트), `Ctrl+Shift+N`(새 이니셔티브), `Ctrl+Shift+V`(새 뷰), `Ctrl+Shift+B`(사이드바)로 바로 실행할 수 있으며 `설정 → 단축키`에서 스코프 이동 커맨드까지 자유롭게 변경할 수 있다. 트래커 뷰 내부에서는 `C`/`Shift+P`/`Shift+I`/`Shift+V`(생성), `V`(칸반↔리스트), `/`(검색), `F`(필터), `D`(Display), `1`~`3`(스코프 이동), `J`/`K`/`H`/`L`(카드·행 탐색), `Enter`/`E`/`O`/`S`/`P`(열기·편집·노트·상태·우선순위), `?`(단축키 안내)를 지원한다.
+
+- **Minutiae Atlas** (`apps/atlas`, id `minutiae-atlas`)
+  - **타입이 있는 객체**: `minutiae/object/<type>/`의 노트를 객체로 다룬다. 문서형은 decision, meeting, note, issue이고 허브형은 initiative, project, person, organization, component다. initiative, project, issue는 트래커와 같은 노트를 쓴다. 파일 이름과 `object.json` 규칙은 트래커와 같다.
+  - **타입별 화면**: 객체를 열면 에디터 위아래에 그 타입의 화면이 붙는다. 문서형은 본문이 중심이고(decision 대체 사슬, meeting 액션 아이템과 이전·다음 미팅) 허브형은 연결이 중심이며 본문은 접힌 메모다(initiative의 project 진행률, person의 미팅 이력, component의 의존 관계). 속성 이름은 `mnt_`를 뗀 값으로 보이고 트래커 필드는 읽기 전용이다.
+  - **만들기와 링크**: 명령 `New decision` 등(area 제외)으로 객체를 만들고 편집 중이면 커서 위치에 `[[<ID> <제목>|<제목>]]`을 넣는다. 화면의 버튼으로 관계를 미리 채운 객체(대체 결정, 다음 미팅 등)를 만든다. `@`를 입력하면 객체를 ID나 제목으로 찾아 링크한다. `Set object type`은 노트를 새 ID와 함께 타입 폴더로 옮긴다.
 
 - **Minutiae MCP** (`apps/mcp`, id `minutiae-mcp`, 데스크톱 전용)
   - **로컬 MCP 서버**: Obsidian이 켜져 있는 동안 `http://127.0.0.1:44000/mcp`에서 Streamable HTTP MCP 서버를 연다. 모바일에서는 로드되지 않는다.
@@ -50,6 +55,7 @@ Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 �
 apps/pack/         Minutiae Pack 플러그인 (manifest.json · src/ · styles.css · test/)
 apps/explorer/     Minutiae Explorer 플러그인 (manifest.json · src/ · styles.css · test/)
 apps/tracker/      Minutiae Tracker 플러그인 (manifest.json · src/ · styles.css · test/)
+apps/atlas/        Minutiae Atlas 플러그인 (manifest.json · src/ · styles.css · test/)
 apps/mcp/          Minutiae MCP 플러그인 (manifest.json · src/ · styles.css · test/)
 packages/shared/   @minutiae/shared — 설정 로드·토글 공용 헬퍼, 트래커 API 계약 타입 (빌드 때 각 main.js에 번들됨)
 theme/             Minutiae 테마
