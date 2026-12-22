@@ -1,9 +1,0 @@
-{
-  "author": "loegnah",
-  "description": "Local MCP server that lets AI agents read Minutiae Tracker issues while Obsidian runs.",
-  "id": "minutiae-mcp",
-  "isDesktopOnly": true,
-  "minAppVersion": "1.6.6",
-  "name": "Minutiae MCP",
-  "version": "0.1.0"
-}

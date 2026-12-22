@@ -1,12 +1,12 @@
 export const DEFAULT_PORT = 44000;
 export const MCP_SERVER_NAME = "minutiae";
 
-export interface McpSettings {
+export interface ServerSettings {
   port: number;
   token: string;
 }
 
-export const DEFAULT_SETTINGS: McpSettings = { port: DEFAULT_PORT, token: "" };
+export const DEFAULT_SETTINGS: ServerSettings = { port: DEFAULT_PORT, token: "" };
 
 const TOKEN_PATTERN = /^[0-9a-f]{64}$/;
 
@@ -29,7 +29,7 @@ export function parsePort(value: string): number | null {
  * configs and shell lines, so anything but our own hex format is replaced.
  */
 export function normalizeSettings(raw: Record<string, unknown>): {
-  settings: McpSettings;
+  settings: ServerSettings;
   changed: boolean;
 } {
   const port =

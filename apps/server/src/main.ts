@@ -2,10 +2,10 @@ import { join } from "node:path";
 
 import { FileSystemAdapter, Notice, Plugin } from "obsidian";
 
-import { MCP_SERVER_NAME, type McpSettings, generateToken, normalizeSettings } from "./config";
+import { MCP_SERVER_NAME, type ServerSettings, generateToken, normalizeSettings } from "./config";
 import { MCP_PATH, type RpcHandler, type RunningHttpServer, startHttpServer } from "./httpServer";
 import { createRpcHandler } from "./protocol";
-import { McpSettingTab } from "./settings";
+import { ServerSettingTab } from "./settings";
 import { createTrackerTools, findTrackerApi } from "./tools";
 
 type ServerState =
@@ -19,8 +19,8 @@ function describeListenError(error: unknown): string {
   return typeof code === "string" ? code : String(error);
 }
 
-export default class MinutiaeMcpPlugin extends Plugin {
-  settings!: McpSettings;
+export default class MinutiaeServerPlugin extends Plugin {
+  settings!: ServerSettings;
   private server: RunningHttpServer | null = null;
   private serverState: ServerState = { kind: "stopped" };
   /** Starts and stops run one at a time, so a late start cannot outlive a newer stop. */
@@ -33,7 +33,7 @@ export default class MinutiaeMcpPlugin extends Plugin {
     );
     this.settings = settings;
     if (changed) await this.saveData(this.settings);
-    this.addSettingTab(new McpSettingTab(this.app, this));
+    this.addSettingTab(new ServerSettingTab(this.app, this));
     await this.restartServer();
   }
 
@@ -81,7 +81,7 @@ export default class MinutiaeMcpPlugin extends Plugin {
         const reason = describeListenError(error);
         this.serverState = { kind: "failed", port, reason };
         new Notice(
-          `Minutiae MCP: could not open port ${port} (${reason}). Change the port in settings.`,
+          `Minutiae Server: could not open port ${port} (${reason}). Change the port in settings.`,
         );
       }
     });

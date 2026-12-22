@@ -1,12 +1,12 @@
 import { type App, Notice, PluginSettingTab, Setting } from "obsidian";
 
 import { DEFAULT_PORT, parsePort } from "./config";
-import type MinutiaeMcpPlugin from "./main";
+import type MinutiaeServerPlugin from "./main";
 
-export class McpSettingTab extends PluginSettingTab {
+export class ServerSettingTab extends PluginSettingTab {
   constructor(
     app: App,
-    private readonly plugin: MinutiaeMcpPlugin,
+    private readonly plugin: MinutiaeServerPlugin,
   ) {
     super(app, plugin);
   }
@@ -26,7 +26,7 @@ export class McpSettingTab extends PluginSettingTab {
         text.inputEl.addEventListener("change", () => {
           const port = parsePort(text.getValue());
           if (port === null) {
-            new Notice("Minutiae MCP: enter a port between 1024 and 65535.");
+            new Notice("Minutiae Server: enter a port between 1024 and 65535.");
             text.setValue(String(this.plugin.settings.port));
             return;
           }
@@ -60,6 +60,6 @@ export class McpSettingTab extends PluginSettingTab {
 
   private async copyToken(): Promise<void> {
     await navigator.clipboard.writeText(this.plugin.settings.token);
-    new Notice("Minutiae MCP: token copied.");
+    new Notice("Minutiae Server: token copied.");
   }
 }
