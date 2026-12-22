@@ -2332,8 +2332,8 @@
 
 /* Workspace tab: light ink on a solid fill, set through Obsidian's own tab variables so its state rules keep working */
 .workspace .mod-root .workspace-tab-header[data-type="minutiae-atlas-home"] {
-  --ma-tab-fill: oklch(0.5 0.062 182);
-  --ma-tab-ink: oklch(0.94 0.025 182);
+  --ma-tab-fill: oklch(0.46 0.115 48);
+  --ma-tab-ink: oklch(0.94 0.025 48);
   --icon-opacity: 1;
   --icon-opacity-hover: 1;
   --icon-color: var(--ma-tab-ink);
@@ -2346,13 +2346,13 @@
   --tab-text-color-focused-active: var(--ma-tab-ink);
   --tab-text-color-focused-active-current: var(--ma-tab-ink);
   --tab-text-color-focused-highlighted: var(--ma-tab-ink);
-  --tab-background-active: oklch(0.38 0.062 182);
+  --tab-background-active: oklch(0.35 0.09 48);
   color: var(--ma-tab-ink);
 }
 
 .theme-dark .workspace .mod-root .workspace-tab-header[data-type="minutiae-atlas-home"] {
-  --ma-tab-fill: oklch(0.36 0.062 182);
-  --tab-background-active: oklch(0.48 0.062 182);
+  --ma-tab-fill: oklch(0.32 0.08 48);
+  --tab-background-active: oklch(0.42 0.105 48);
 }
 
 .workspace
