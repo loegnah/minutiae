@@ -23,6 +23,7 @@ import {
   groupIssuesByStatus,
   groupIssuesIntoLanes,
   groupProjectsByStatus,
+  groupProjectsIntoAreaLanes,
   pruneIssueFilters,
   resolveInitiativeColor,
   resolveInitiativeForProject,
@@ -527,6 +528,20 @@ describe("areas above initiatives", () => {
       ["AREA-1", ["INI-1"]],
       ["AREA-2", []],
       [null, ["INI-2"]],
+    ]);
+  });
+
+  it("splits projects into lanes by their initiative's area, dropping empty areas, with the rest last", () => {
+    const empty: Area = { ...areas[0], id: "AREA-0", title: "Empty" };
+    const [boardProject, looseProject] = projects;
+    expect(
+      groupProjectsIntoAreaLanes([looseProject, boardProject], {
+        ...snapshot,
+        areas: [empty, ...areas],
+      }).map((lane) => [lane.key, lane.projects.map((project) => project.id)]),
+    ).toEqual([
+      ["project-area:AREA-1", [boardProject.id]],
+      ["project-area:", [looseProject.id]],
     ]);
   });
 

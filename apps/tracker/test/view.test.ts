@@ -1748,6 +1748,36 @@ describe("TrackerWorkspace project grouping on the issue Kanban", () => {
     expect(orderOf("ISS-3")).toBeLessThan(orderOf("ISS-1"));
   });
 
+  it("shows the status and priority glyph in the list selects and the filter options", () => {
+    const { container, workspace } = createWorkspaceHarness();
+    container
+      .querySelector('.minutiae-tracker-toggle-btn[data-view-mode="list"]')!
+      .dispatch("click");
+    const row = container.querySelector('.minutiae-tracker-list-row[data-issue-id="ISS-1"]')!;
+    const selectedGlyph = (label: string) => {
+      const select = row.querySelector(`select[aria-label="${label}"]`)!;
+      return select.querySelectorAll("option").find((option) => option.selected)!.children[0];
+    };
+
+    expect(selectedGlyph("Status for ISS-1").className).toContain("minutiae-tracker-status-dot");
+    expect(selectedGlyph("Priority for ISS-1").className).toContain("is-high");
+
+    container.querySelector('button[data-control="filter"]')!.dispatch("click");
+    container.querySelector('button[data-filter-field="priority"]')!.dispatch("click");
+    const urgent = container.querySelector(
+      'button[data-filter-field="priority"][data-filter-value="urgent"]',
+    )!;
+    expect(urgent.querySelector(".minutiae-tracker-priority-icon.is-urgent")).not.toBeNull();
+
+    workspace.handleKeydown({ key: "Escape", code: "Escape" });
+    workspace.handleKeydown({ key: "j", code: "KeyJ" });
+    const selected = workspace.getSelectedItem();
+    const openPickerOption = { tagName: "OPTION" };
+    for (const key of ["j", "Escape"])
+      expect(workspace.handleKeydown({ key, code: key, target: openPickerOption })).toBe(false);
+    expect(workspace.getSelectedItem()).toEqual(selected);
+  });
+
   it("shows a Linear-style priority icon before every card title, including no priority", () => {
     const { container } = createWorkspaceHarness();
     const iconOf = (id: string) =>
@@ -1757,9 +1787,8 @@ describe("TrackerWorkspace project grouping on the issue Kanban", () => {
 
     expect(iconOf("ISS-4").dataset.priority).toBe("none");
     expect(iconOf("ISS-4").getAttribute("aria-label")).toBe("No priority");
-    expect(iconOf("ISS-4").children).toHaveLength(3);
     expect(iconOf("ISS-1").getAttribute("aria-label")).toBe("Priority: High");
-    expect(iconOf("ISS-3").textContent).toBe("!");
+    expect(iconOf("ISS-3").className).toContain("is-urgent");
   });
 
   it("shows the date for each status right of the priority and moves labels to their own row", async () => {
@@ -2622,6 +2651,114 @@ describe("TrackerWorkspace initiatives overview", () => {
 
     sections[1].querySelector('[data-action="create-initiative-in-area"]')!.dispatch("click");
     expect(created).toEqual(["AREA-2"]);
+  });
+});
+
+describe("TrackerWorkspace project area lanes", () => {
+  const WORK_LANE = "project-area:AREA-1";
+  const NO_AREA_LANE = "project-area:";
+
+  function createLanedProjectsBoard() {
+    const harness = createWorkspaceHarness();
+    linkCoreInitiativeToWorkArea(harness);
+    harness.workspace.setScope({ kind: "projects" });
+    const lane = (key: string) =>
+      harness.container.querySelector(`.minutiae-tracker-lane[data-lane-key="${key}"]`)!;
+    const cell = (key: string, status: string) =>
+      lane(key).querySelector(`.minutiae-tracker-column-body[data-status="${status}"]`)!;
+    const findProject = (id: string) =>
+      harness.store.getSnapshot().projects.find((project) => project.id === id)!;
+    const dragProject = async (id: string, target: MockElement) => {
+      const dataTransfer = {
+        effectAllowed: "",
+        dropEffect: "",
+        setData() {},
+        getData: () => id,
+      };
+      harness.container
+        .querySelector(`.minutiae-tracker-card[data-project-id="${id}"]`)!
+        .dispatch("dragstart", { dataTransfer });
+      target.dispatch("dragover", { clientY: 10, dataTransfer });
+      target.dispatch("drop", { clientY: 10, dataTransfer });
+      await Promise.resolve();
+    };
+    return { ...harness, lane, cell, findProject, dragProject };
+  }
+
+  function projectIdsIn(el: MockElement, selector: string): (string | undefined)[] {
+    return el.querySelectorAll(selector).map((item) => item.dataset.projectId);
+  }
+
+  function selectNextIds(
+    { container, workspace }: ReturnType<typeof createLanedProjectsBoard>,
+    count: number,
+  ): (string | undefined)[] {
+    return Array.from({ length: count }, () => {
+      workspace.handleKeydown({ key: "j", code: "KeyJ" });
+      return container.querySelector(".is-keyboard-selected")?.dataset.projectId;
+    });
+  }
+
+  it("splits the Kanban into area lanes under one shared column header row", () => {
+    const { container, cell } = createLanedProjectsBoard();
+    const lanes = container.querySelectorAll(".minutiae-tracker-lane");
+    expect(lanes.map((lane) => lane.dataset.laneKey)).toEqual([WORK_LANE, NO_AREA_LANE]);
+    expect(
+      container.querySelectorAll(".minutiae-tracker-lane-title").map((el) => el.textContent),
+    ).toEqual(["Work", "No area"]);
+    expect(container.querySelectorAll(".minutiae-tracker-column-header").length).toBe(
+      PROJECT_STATUSES.length,
+    );
+    expect(projectIdsIn(cell(WORK_LANE, "progressing"), ".minutiae-tracker-card")).toEqual([
+      "PRJ-1",
+    ]);
+    expect(projectIdsIn(cell(NO_AREA_LANE, "ongoing"), ".minutiae-tracker-card")).toEqual([
+      "PRJ-2",
+    ]);
+  });
+
+  it("changes status inside a lane and rejects a drop on another lane", async () => {
+    const { cell, dragProject, findProject } = createLanedProjectsBoard();
+    await dragProject("PRJ-1", cell(NO_AREA_LANE, "planned"));
+    expect(findProject("PRJ-1").status).toBe("progressing");
+
+    await dragProject("PRJ-1", cell(WORK_LANE, "planned"));
+    expect(findProject("PRJ-1").status).toBe("planned");
+  });
+
+  it("keeps the order across lanes when a lone card is dropped back into its cell", async () => {
+    const { cell, dragProject, findProject, store } = createLanedProjectsBoard();
+    await store.updateProject("PRJ-1", { status: "ongoing" });
+    const orderBefore = findProject("PRJ-2").order;
+    await dragProject("PRJ-2", cell(NO_AREA_LANE, "ongoing"));
+    expect(findProject("PRJ-2").order).toBe(orderBefore);
+  });
+
+  it("collapses a lane and drops its cards from keyboard navigation", () => {
+    const board = createLanedProjectsBoard();
+    board.lane(WORK_LANE).querySelector('[data-action="toggle-lane"]')!.dispatch("click");
+    expect(projectIdsIn(board.container, ".minutiae-tracker-card")).toEqual(["PRJ-2"]);
+    expect(selectNextIds(board, 1)).toEqual(["PRJ-2"]);
+  });
+
+  it("nests List status groups inside lanes and selects rows in that order", async () => {
+    const board = createLanedProjectsBoard();
+    await board.store.updateProject("PRJ-1", { status: "completed" });
+    board.workspace.setViewMode("list");
+    expect(
+      [WORK_LANE, NO_AREA_LANE].map((key) =>
+        projectIdsIn(board.lane(key), ".minutiae-tracker-list-row"),
+      ),
+    ).toEqual([["PRJ-1"], ["PRJ-2"]]);
+    expect(selectNextIds(board, 2)).toEqual(["PRJ-1", "PRJ-2"]);
+  });
+
+  it("shows no lanes when every project shares one area", () => {
+    const { container, workspace } = createWorkspaceHarness();
+    workspace.setScope({ kind: "projects" });
+    expect(container.querySelector(".minutiae-tracker-lane")).toBeNull();
+    workspace.setViewMode("list");
+    expect(container.querySelector(".minutiae-tracker-lane")).toBeNull();
   });
 });
 

@@ -632,19 +632,34 @@ export function groupIssuesByProject(
 
 export type LaneSubGroup = Exclude<IssueSubGroup, "none">;
 
-export type IssueLane =
-  | { kind: "area"; key: string; entity: Area | null; issues: Issue[] }
-  | { kind: "initiative"; key: string; entity: Initiative | null; issues: Issue[] }
-  | { kind: "project"; key: string; entity: Project | null; issues: Issue[] };
+type AreaLane = { kind: "area"; key: string; entity: Area | null };
 
-export const ISSUE_LANE_FALLBACK_TITLES: Record<LaneSubGroup, string> = {
+export type HierarchyLane =
+  | AreaLane
+  | { kind: "initiative"; key: string; entity: Initiative | null }
+  | { kind: "project"; key: string; entity: Project | null };
+
+export type IssueLane = HierarchyLane & { issues: Issue[] };
+export type ProjectLane = AreaLane & { projects: Project[] };
+
+export const LANE_FALLBACK_TITLES: Record<LaneSubGroup, string> = {
   area: "No area",
   initiative: "No initiative",
   project: "No project",
 };
 
-export function issueLaneTitle(lane: IssueLane): string {
-  return lane.entity?.title ?? ISSUE_LANE_FALLBACK_TITLES[lane.kind];
+export function laneTitle(lane: HierarchyLane): string {
+  return lane.entity?.title ?? LANE_FALLBACK_TITLES[lane.kind];
+}
+
+function compareLanes(a: HierarchyLane, b: HierarchyLane): number {
+  if (!a.entity || !b.entity) return a.entity ? -1 : b.entity ? 1 : 0;
+  return (
+    a.entity.title.localeCompare(b.entity.title, undefined, {
+      numeric: true,
+      sensitivity: "base",
+    }) || a.entity.id.localeCompare(b.entity.id, undefined, { numeric: true })
+  );
 }
 
 /** Keeps each issue's input order; lanes run by title with the unassigned lane last. */
@@ -661,15 +676,24 @@ export function groupIssuesIntoLanes(
     if (lane) lane.issues.push(issue);
     else lanes.set(key, { kind: subGroup, key, entity, issues: [issue] } as IssueLane);
   }
-  return [...lanes.values()].sort((a, b) => {
-    if (!a.entity || !b.entity) return a.entity ? -1 : b.entity ? 1 : 0;
-    return (
-      a.entity.title.localeCompare(b.entity.title, undefined, {
-        numeric: true,
-        sensitivity: "base",
-      }) || a.entity.id.localeCompare(b.entity.id, undefined, { numeric: true })
-    );
-  });
+  return [...lanes.values()].sort(compareLanes);
+}
+
+/** Lanes run like issue lanes; their keys differ, so each board collapses its own. */
+export function groupProjectsIntoAreaLanes(
+  projects: readonly Project[],
+  snapshot: HierarchySnapshot,
+): ProjectLane[] {
+  const lanes = new Map<string, ProjectLane>();
+  for (const project of projects) {
+    const initiative = resolveInitiativeForProject(project, snapshot.initiatives);
+    const entity = initiative ? resolveAreaForInitiative(initiative, snapshot.areas) : null;
+    const key = `project-area:${entity?.id ?? ""}`;
+    const lane = lanes.get(key);
+    if (lane) lane.projects.push(project);
+    else lanes.set(key, { kind: "area", key, entity, projects: [project] });
+  }
+  return [...lanes.values()].sort(compareLanes);
 }
 
 export interface AreaInitiativeGroup {

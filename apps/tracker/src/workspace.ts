@@ -1,10 +1,22 @@
 import { type BoardViewSource, createMemoryBoardViewSource } from "./boardView";
 import {
+  type Choice,
+  type ChoiceGlyph,
+  ISSUE_PRIORITY_CHOICES,
+  ISSUE_PRIORITY_SHORT_CHOICES,
+  ISSUE_SORT_CHOICES,
+  ISSUE_STATUS_CHOICES,
+  LABEL_GLYPH,
+  PROJECT_STATUS_CHOICES,
+  hierarchyGlyph,
+  priorityGlyph,
+  statusGlyph,
+} from "./choices";
+import {
   type Area,
   type FilterClause,
   type FilterOperator,
-  INITIATIVE_STATUS_LABELS,
-  ISSUE_PRIORITIES,
+  INITIATIVE_STATUS_META,
   ISSUE_PRIORITY_META,
   ISSUE_STATUSES,
   ISSUE_STATUS_META,
@@ -30,9 +42,11 @@ import {
 import {
   KANBAN_ISSUE_COLUMNS,
   type AreaInitiativeGroup,
+  type HierarchyLane,
   type IssueLane,
   type KanbanIssueColumn,
   type ProjectIssueGroup,
+  type ProjectLane,
   type TrackerScope,
   cloneIssueFilters,
   cloneProjectFilters,
@@ -50,11 +64,12 @@ import {
   getVisibleProjectStatuses,
   getWaitingProjects,
   groupIssuesIntoLanes,
-  issueLaneTitle,
+  laneTitle,
   groupInitiativesByArea,
   groupIssuesByProject,
   groupIssuesByStatus,
   groupProjectsByStatus,
+  groupProjectsIntoAreaLanes,
   hasActiveIssueFilters,
   hasActiveProjectFilters,
   pruneIssueFilters,
@@ -78,6 +93,7 @@ import {
   type TabShortcutAction,
   isEditableTarget,
   isInteractiveControlTarget,
+  isOpenPickerTarget,
   isItemInLayout,
   isSameSelectedItem,
   moveSelection,
@@ -141,6 +157,7 @@ export interface TrackerWorkspaceOptions {
   store: TrackerStore;
   actions: TrackerWorkspaceActions;
   getLabelColors: () => Record<string, string>;
+  renderIcon?: (el: HTMLElement, icon: string) => void;
   getScope?: () => TrackerScope;
   onScopeChange?: (scope: TrackerScope) => void;
   subscribeScope?: (listener: () => void) => () => void;
@@ -207,10 +224,11 @@ type OpenPopover =
   | { kind: "filter"; activeField: string | null; pendingOp?: FilterOperator }
   | null;
 
-interface FilterFieldOption {
-  value: string;
+interface FilterField {
+  key: string;
   label: string;
-  tone?: string;
+  glyph: ChoiceGlyph;
+  options: readonly Choice[];
 }
 
 function projectGroupKey(status: IssueStatus, projectId: string): string {
@@ -274,7 +292,11 @@ function kanbanColumnClass(status: KanbanStatus): string {
     : `minutiae-tracker-column is-tone-${ISSUE_STATUS_META[status].tone}`;
 }
 
-function laneScope(lane: IssueLane): TrackerScope | null {
+function projectColumnClass(status: ProjectStatus): string {
+  return `minutiae-tracker-column is-tone-${PROJECT_STATUS_META[status].tone}`;
+}
+
+function laneScope(lane: HierarchyLane): TrackerScope | null {
   if (lane.kind === "initiative" && lane.entity) {
     return { kind: "initiative", initiativeId: lane.entity.id };
   }
@@ -288,6 +310,7 @@ export class TrackerWorkspace {
   private readonly store: TrackerStore;
   private readonly actions: TrackerWorkspaceActions;
   private readonly getLabelColors: () => Record<string, string>;
+  private readonly renderIcon?: (el: HTMLElement, icon: string) => void;
   private readonly externalGetScope?: () => TrackerScope;
   private readonly externalOnScopeChange?: (scope: TrackerScope) => void;
   private readonly externalSubscribeScope?: (listener: () => void) => () => void;
@@ -331,6 +354,7 @@ export class TrackerWorkspace {
     this.store = options.store;
     this.actions = options.actions;
     this.getLabelColors = options.getLabelColors;
+    this.renderIcon = options.renderIcon;
     this.externalGetScope = options.getScope;
     this.externalOnScopeChange = options.onScopeChange;
     this.externalSubscribeScope = options.subscribeScope;
@@ -559,6 +583,8 @@ export class TrackerWorkspace {
   }
 
   handleKeydown(event: KeyboardEventLike & { preventDefault?: () => void }): boolean {
+    if (isOpenPickerTarget(event.target)) return false;
+
     // Tab shortcuts run before the editable guard so they work from search fields, like a browser.
     const tabAction = resolveTabShortcut(event, this.isMacOS);
     if (tabAction && this.executeTabShortcut(tabAction)) {
@@ -1073,7 +1099,7 @@ export class TrackerWorkspace {
         this.el(
           "span",
           `minutiae-tracker-entity-status is-${ini.status}`,
-          INITIATIVE_STATUS_LABELS[ini.status],
+          INITIATIVE_STATUS_META[ini.status].label,
         ),
       );
       const editBtn = this.el("button", "minutiae-tracker-ghost-btn", "Edit");
@@ -1225,18 +1251,8 @@ export class TrackerWorkspace {
       popover.appendChild(head);
 
       const list = this.el("div", "minutiae-tracker-popover-list");
-      const items =
-        boardKind === "projects"
-          ? PROJECT_STATUSES.map((s) => ({
-              value: s,
-              label: PROJECT_STATUS_META[s].label,
-              tone: PROJECT_STATUS_META[s].tone,
-            }))
-          : ISSUE_STATUSES.map((s) => ({
-              value: s,
-              label: ISSUE_STATUS_META[s].label,
-              tone: ISSUE_STATUS_META[s].tone,
-            }));
+      const items: readonly Choice[] =
+        boardKind === "projects" ? PROJECT_STATUS_CHOICES : ISSUE_STATUS_CHOICES;
 
       for (const item of items) {
         const visible = !hidden.has(item.value);
@@ -1248,8 +1264,7 @@ export class TrackerWorkspace {
         rowBtn.dataset.toggleStatus = item.value;
 
         const left = this.el("span", "minutiae-tracker-popover-item-left");
-        left.appendChild(this.el("span", `minutiae-tracker-status-dot is-tone-${item.tone}`));
-        left.appendChild(this.el("span", undefined, item.label));
+        this.appendChoiceContent(left, item);
         rowBtn.appendChild(left);
         rowBtn.appendChild(this.el("span", "minutiae-tracker-popover-check", visible ? "✓" : ""));
 
@@ -1401,18 +1416,12 @@ export class TrackerWorkspace {
 
     if (!isProjects && this.getEffectiveViewMode() === "list") {
       const currentSort = this.getEffectiveSortField();
-      const sortSelect = this.el("select", "minutiae-tracker-filter-select");
-      sortSelect.setAttribute("aria-label", "Sort issues");
-      sortSelect.appendChild(
-        this.option("manual", "Sort: Status & manual", currentSort === "manual"),
-      );
-      sortSelect.appendChild(this.option("priority", "Sort: Priority", currentSort === "priority"));
-      sortSelect.appendChild(this.option("title", "Sort: Title", currentSort === "title"));
-      sortSelect.appendChild(
-        this.option("updated", "Sort: Recently updated", currentSort === "updated"),
-      );
-      sortSelect.addEventListener("change", () => {
-        this.updateActiveView({ sortField: sortSelect.value as IssueSortField }, "keep-toolbar");
+      const sortSelect = this.createChoiceSelect({
+        className: "minutiae-tracker-filter-select",
+        ariaLabel: "Sort issues",
+        choices: ISSUE_SORT_CHOICES,
+        selected: currentSort,
+        onChange: (sortField) => this.updateActiveView({ sortField }, "keep-toolbar"),
       });
       this.toolbarEl.appendChild(sortSelect);
     }
@@ -1481,64 +1490,70 @@ export class TrackerWorkspace {
   private getFilterFieldDefinitions(
     snapshot: TrackerSnapshot,
     boardKind: "issues" | "projects",
-  ): { key: string; label: string; options: FilterFieldOption[] }[] {
-    const initiativeOptions: FilterFieldOption[] = [
-      { value: "unassigned", label: "No initiative" },
-      ...snapshot.initiatives.map((i) => ({ value: i.id, label: i.title })),
-    ];
-    const areaField = {
+  ): FilterField[] {
+    const initiativeField: FilterField = {
+      key: "initiative",
+      label: "Initiative",
+      glyph: hierarchyGlyph("initiative"),
+      options: [
+        { value: "unassigned", label: "No initiative", glyph: hierarchyGlyph("none") },
+        ...snapshot.initiatives.map((initiative) => ({
+          value: initiative.id,
+          label: initiative.title,
+          glyph: hierarchyGlyph("initiative"),
+          color: resolveInitiativeColor(initiative),
+        })),
+      ],
+    };
+    const areaField: FilterField = {
       key: "area",
       label: "Area",
+      glyph: hierarchyGlyph("area"),
       options: [
-        { value: "unassigned", label: "No area" },
-        ...snapshot.areas.map((a) => ({ value: a.id, label: a.title })),
+        { value: "unassigned", label: "No area", glyph: hierarchyGlyph("none") },
+        ...snapshot.areas.map((area) => ({
+          value: area.id,
+          label: area.title,
+          glyph: hierarchyGlyph("area"),
+        })),
       ],
     };
 
     if (boardKind === "projects") {
-      const statusField = {
+      const statusField: FilterField = {
         key: "status",
         label: "Status",
-        options: PROJECT_STATUSES.map((s) => ({
-          value: s,
-          label: PROJECT_STATUS_META[s].label,
-          tone: PROJECT_STATUS_META[s].tone,
-        })),
+        glyph: statusGlyph("accent"),
+        options: PROJECT_STATUS_CHOICES,
       };
-      if (this.scope.kind === "initiative") return [statusField];
-      return [
-        statusField,
-        {
-          key: "initiative",
-          label: "Initiative",
-          options: initiativeOptions,
-        },
-        areaField,
-      ];
+      return this.scope.kind === "initiative"
+        ? [statusField]
+        : [statusField, initiativeField, areaField];
     }
 
-    const fields: { key: string; label: string; options: FilterFieldOption[] }[] = [
+    const fields: FilterField[] = [
       {
         key: "status",
         label: "Status",
-        options: ISSUE_STATUSES.map((s) => ({
-          value: s,
-          label: ISSUE_STATUS_META[s].label,
-          tone: ISSUE_STATUS_META[s].tone,
-        })),
+        glyph: statusGlyph("accent"),
+        options: ISSUE_STATUS_CHOICES,
       },
       {
         key: "priority",
         label: "Priority",
-        options: ISSUE_PRIORITIES.map((p) => ({
-          value: p,
-          label: ISSUE_PRIORITY_META[p].label,
-        })),
+        glyph: priorityGlyph("high"),
+        options: ISSUE_PRIORITY_CHOICES,
       },
       {
         key: "labels",
         label: "Label",
-        options: collectAllLabels(snapshot.issues).map((l) => ({ value: l, label: l })),
+        glyph: LABEL_GLYPH,
+        options: collectAllLabels(snapshot.issues).map((label) => ({
+          value: label,
+          label,
+          glyph: LABEL_GLYPH,
+          color: getLabelColor(label, this.getLabelColors()),
+        })),
       },
     ];
 
@@ -1547,20 +1562,18 @@ export class TrackerWorkspace {
       fields.push({
         key: "project",
         label: "Project",
+        glyph: hierarchyGlyph("project"),
         options: [
-          { value: "unassigned", label: "No project" },
-          ...snapshot.projects.map((p) => ({ value: p.id, label: p.title })),
+          { value: "unassigned", label: "No project", glyph: hierarchyGlyph("none") },
+          ...snapshot.projects.map((project) => ({
+            value: project.id,
+            label: project.title,
+            glyph: statusGlyph(PROJECT_STATUS_META[project.status].tone),
+          })),
         ],
       });
     }
-
-    if (applicable.has("initiative")) {
-      fields.push({
-        key: "initiative",
-        label: "Initiative",
-        options: initiativeOptions,
-      });
-    }
+    if (applicable.has("initiative")) fields.push(initiativeField);
     if (applicable.has("area")) fields.push(areaField);
 
     return fields;
@@ -1644,7 +1657,9 @@ export class TrackerWorkspace {
           const itemBtn = this.el("button", "minutiae-tracker-popover-item");
           itemBtn.type = "button";
           itemBtn.dataset.filterField = field.key;
-          itemBtn.appendChild(this.el("span", undefined, field.label));
+          const left = this.el("span", "minutiae-tracker-popover-item-left");
+          this.appendChoiceContent(left, field);
+          itemBtn.appendChild(left);
           if (existing && existing.values.length > 0) {
             itemBtn.appendChild(
               this.el("span", "minutiae-tracker-column-count", String(existing.values.length)),
@@ -1710,12 +1725,7 @@ export class TrackerWorkspace {
             optBtn.dataset.filterValue = option.value;
 
             const left = this.el("span", "minutiae-tracker-popover-item-left");
-            if (option.tone) {
-              left.appendChild(
-                this.el("span", `minutiae-tracker-status-dot is-tone-${option.tone}`),
-              );
-            }
-            left.appendChild(this.el("span", undefined, option.label));
+            this.appendChoiceContent(left, option);
             optBtn.appendChild(left);
             optBtn.appendChild(
               this.el("span", "minutiae-tracker-popover-check", isSelected ? "✓" : ""),
@@ -1892,11 +1902,46 @@ export class TrackerWorkspace {
     return chip;
   }
 
-  private option(value: string, text: string, selected: boolean): HTMLOptionElement {
-    const opt = this.el("option", undefined, text);
-    opt.value = value;
-    opt.selected = selected;
-    return opt;
+  private createGlyph({ className, icon }: ChoiceGlyph, color: string | null = null): HTMLElement {
+    const el = this.el("span", className);
+    if (icon) this.renderIcon?.(el, icon);
+    applyEntityColor(el, color);
+    return el;
+  }
+
+  private appendChoiceContent(
+    parent: HTMLElement,
+    { label, glyph, color }: Pick<Choice, "label" | "glyph" | "color">,
+  ): void {
+    if (glyph) parent.appendChild(this.createGlyph(glyph, color));
+    parent.appendChild(this.el("span", "minutiae-tracker-choice-label", label));
+  }
+
+  /** Without customizable-select support the options fall back to their plain text. */
+  private createChoiceSelect<T extends string>(options: {
+    className: string;
+    ariaLabel: string;
+    choices: readonly Choice<T>[];
+    selected: T;
+    onChange: (value: T) => void;
+  }): HTMLSelectElement {
+    const select = this.el("select", options.className);
+    select.setAttribute("aria-label", options.ariaLabel);
+    // The browser mirrors the picked option into <selectedcontent>, but only from a leading button.
+    const face = this.el("button");
+    face.type = "button";
+    face.appendChild(this.el("selectedcontent" as keyof HTMLElementTagNameMap));
+    select.appendChild(face);
+    for (const choice of options.choices) {
+      const option = this.el("option");
+      option.value = choice.value;
+      option.selected = choice.value === options.selected;
+      this.appendChoiceContent(option, choice);
+      select.appendChild(option);
+    }
+    select.addEventListener("click", (event) => event.stopPropagation());
+    select.addEventListener("change", () => options.onChange(select.value as T));
+    return select;
   }
 
   private renderBody(snapshot: TrackerSnapshot): void {
@@ -1933,7 +1978,7 @@ export class TrackerWorkspace {
     if (boardKind === "initiatives") {
       this.renderInitiativesOverview(snapshot);
     } else if (boardKind === "projects") {
-      this.renderProjectsView(snapshot, prevKanbanScroll.left, prevColumnScrollTops);
+      this.renderProjectsView(snapshot, prevKanbanScroll, prevColumnScrollTops);
       this.bodyEl.scrollLeft = prevScrollLeft;
       this.bodyEl.scrollTop = prevScrollTop;
     } else {
@@ -2094,7 +2139,7 @@ export class TrackerWorkspace {
       this.el(
         "span",
         `minutiae-tracker-entity-status is-${initiative.status}`,
-        INITIATIVE_STATUS_LABELS[initiative.status],
+        INITIATIVE_STATUS_META[initiative.status].label,
       ),
     );
     card.appendChild(top);
@@ -2145,7 +2190,7 @@ export class TrackerWorkspace {
 
   private renderProjectsView(
     snapshot: TrackerSnapshot,
-    prevScrollLeft = 0,
+    prevScroll: { left: number; top: number } = { left: 0, top: 0 },
     prevColumnScrollTops?: Map<string, number>,
   ): void {
     const filters = this.getEffectiveProjectFilters();
@@ -2156,13 +2201,7 @@ export class TrackerWorkspace {
     const projects = filterProjects(scopedProjects, snapshot, filters);
     const nestedIssues = this.collectNestedIssues(snapshot, projects);
     if (this.getEffectiveViewMode() === "kanban") {
-      this.renderProjectsKanban(
-        snapshot,
-        projects,
-        nestedIssues,
-        prevScrollLeft,
-        prevColumnScrollTops,
-      );
+      this.renderProjectsKanban(snapshot, projects, nestedIssues, prevScroll, prevColumnScrollTops);
     } else {
       this.renderProjectsList(snapshot, projects, nestedIssues);
     }
@@ -2257,7 +2296,7 @@ export class TrackerWorkspace {
     snapshot: TrackerSnapshot,
     projects: readonly Project[],
     nestedIssues: NestedIssues,
-    prevScrollLeft = 0,
+    prevScroll: { left: number; top: number } = { left: 0, top: 0 },
     prevColumnScrollTops?: Map<string, number>,
   ): void {
     const visibleStatuses = getVisibleProjectStatuses(this.getEffectiveHiddenStatuses());
@@ -2267,13 +2306,115 @@ export class TrackerWorkspace {
     }
 
     const grouped = groupProjectsByStatus(projects);
-    this.selectionLayout = {
-      kind: "columns",
-      columns: visibleStatuses.map((status) =>
-        projectSelectionItems(grouped[status], nestedIssues),
-      ),
-    };
-    const board = this.el("div", "minutiae-tracker-kanban");
+    const lanes = this.resolveProjectLanes(
+      snapshot,
+      visibleStatuses.flatMap((status) => grouped[status]),
+    );
+    const board = this.el("div", `minutiae-tracker-kanban${lanes ? " is-laned" : ""}`);
+    const columnScrollRestores: { el: HTMLElement; top: number }[] = [];
+
+    if (lanes) {
+      const headerRow = this.el("div", "minutiae-tracker-lane-columns");
+      for (const status of visibleStatuses) {
+        headerRow.appendChild(this.createProjectKanbanColumn(status, grouped[status].length));
+      }
+      board.appendChild(headerRow);
+
+      const laneSelections: SelectedTrackerItem[][][] = [];
+      for (const lane of lanes) {
+        const collapsed = this.collapsedLanes.has(lane.key);
+        const laneEl = this.el(
+          "section",
+          `minutiae-tracker-lane${collapsed ? " is-collapsed" : ""}`,
+        );
+        laneEl.dataset.laneKey = lane.key;
+        laneEl.appendChild(this.createLaneHeader(snapshot, lane, lane.projects.length, collapsed));
+        if (!collapsed) {
+          const laneGrouped = groupProjectsByStatus(lane.projects);
+          const row = this.el("div", "minutiae-tracker-lane-row");
+          for (const status of visibleStatuses) {
+            const cell = this.el("div", `${projectColumnClass(status)} minutiae-tracker-lane-cell`);
+            cell.appendChild(
+              this.createProjectColumnBody(
+                snapshot,
+                laneGrouped[status],
+                status,
+                nestedIssues,
+                lane.key,
+              ),
+            );
+            row.appendChild(cell);
+          }
+          laneEl.appendChild(row);
+          laneSelections.push(
+            visibleStatuses.map((status) =>
+              projectSelectionItems(laneGrouped[status], nestedIssues),
+            ),
+          );
+        }
+        board.appendChild(laneEl);
+      }
+      this.selectionLayout = { kind: "lanes", lanes: laneSelections };
+    } else {
+      for (const status of visibleStatuses) {
+        const body = this.createProjectColumnBody(snapshot, grouped[status], status, nestedIssues);
+        board.appendChild(this.createProjectKanbanColumn(status, grouped[status].length, body));
+        const savedColumnTop = prevColumnScrollTops?.get(status);
+        if (savedColumnTop !== undefined) {
+          columnScrollRestores.push({ el: body, top: savedColumnTop });
+        }
+      }
+      this.selectionLayout = {
+        kind: "columns",
+        columns: visibleStatuses.map((status) =>
+          projectSelectionItems(grouped[status], nestedIssues),
+        ),
+      };
+    }
+
+    this.bodyEl.appendChild(board);
+    board.scrollLeft = prevScroll.left;
+    board.scrollTop = prevScroll.top;
+    for (const entry of columnScrollRestores) {
+      entry.el.scrollTop = entry.top;
+    }
+  }
+
+  /** Null when every project lands in one lane, so a lone header never shows. */
+  private resolveProjectLanes(
+    snapshot: TrackerSnapshot,
+    projects: readonly Project[],
+  ): ProjectLane[] | null {
+    const lanes = groupProjectsIntoAreaLanes(projects, snapshot);
+    return lanes.length > 1 ? lanes : null;
+  }
+
+  /** A column header plus, outside lanes, its body; in lanes each row carries its own bodies. */
+  private createProjectKanbanColumn(
+    status: ProjectStatus,
+    projectCount: number,
+    body?: HTMLElement,
+  ): HTMLElement {
+    const meta = PROJECT_STATUS_META[status];
+    const column = this.el("section", projectColumnClass(status));
+    column.dataset.status = status;
+
+    const header = this.el("div", "minutiae-tracker-column-header");
+    const titleWrap = this.el("div", "minutiae-tracker-column-title-wrap");
+    titleWrap.appendChild(this.el("span", `minutiae-tracker-status-dot is-tone-${meta.tone}`));
+    titleWrap.appendChild(this.el("span", "minutiae-tracker-column-title", meta.label));
+    titleWrap.appendChild(this.el("span", "minutiae-tracker-column-count", String(projectCount)));
+    header.appendChild(titleWrap);
+
+    const headerActions = this.el("div", "minutiae-tracker-column-actions");
+    const hideBtn = this.el("button", "minutiae-tracker-icon-btn minutiae-tracker-col-hide", "−");
+    hideBtn.type = "button";
+    hideBtn.title = `Hide ${meta.label}`;
+    hideBtn.setAttribute("aria-label", `Hide ${meta.label}`);
+    hideBtn.dataset.hideStatus = status;
+    hideBtn.addEventListener("click", () => this.toggleStatusVisibility("projects", status));
+    headerActions.appendChild(hideBtn);
+
     const initClause = this.getEffectiveProjectFilters().initiative;
     const filteredInitiativeId =
       initClause?.operator === "is" &&
@@ -2281,73 +2422,43 @@ export class TrackerWorkspace {
       initClause.values[0] !== "unassigned"
         ? initClause.values[0]
         : null;
-    const projectDefaults = {
-      initiativeId: filteredInitiativeId,
-      ...this.scopedProjectDefaults(),
-    };
-    const columnScrollRestores: { el: HTMLElement; top: number }[] = [];
+    const addBtn = this.el("button", "minutiae-tracker-icon-btn", "+");
+    addBtn.type = "button";
+    addBtn.title = `Add project to ${meta.label}`;
+    addBtn.addEventListener("click", () =>
+      this.actions.onCreateProject({
+        initiativeId: filteredInitiativeId,
+        ...this.scopedProjectDefaults(),
+        status,
+      }),
+    );
+    headerActions.appendChild(addBtn);
+    header.appendChild(headerActions);
+    column.appendChild(header);
+    if (body) column.appendChild(body);
+    return column;
+  }
 
-    for (const status of visibleStatuses) {
-      const columnProjects = grouped[status];
-      const meta = PROJECT_STATUS_META[status];
-      const column = this.el("section", `minutiae-tracker-column is-tone-${meta.tone}`);
-      column.dataset.status = status;
-
-      const header = this.el("div", "minutiae-tracker-column-header");
-      const titleWrap = this.el("div", "minutiae-tracker-column-title-wrap");
-      titleWrap.appendChild(this.el("span", `minutiae-tracker-status-dot is-tone-${meta.tone}`));
-      titleWrap.appendChild(this.el("span", "minutiae-tracker-column-title", meta.label));
-      titleWrap.appendChild(
-        this.el("span", "minutiae-tracker-column-count", String(columnProjects.length)),
-      );
-      header.appendChild(titleWrap);
-
-      const headerActions = this.el("div", "minutiae-tracker-column-actions");
-      const hideBtn = this.el("button", "minutiae-tracker-icon-btn minutiae-tracker-col-hide", "−");
-      hideBtn.type = "button";
-      hideBtn.title = `Hide ${meta.label}`;
-      hideBtn.setAttribute("aria-label", `Hide ${meta.label}`);
-      hideBtn.dataset.hideStatus = status;
-      hideBtn.addEventListener("click", () => this.toggleStatusVisibility("projects", status));
-      headerActions.appendChild(hideBtn);
-
-      const addBtn = this.el("button", "minutiae-tracker-icon-btn", "+");
-      addBtn.type = "button";
-      addBtn.title = `Add project to ${meta.label}`;
-      addBtn.addEventListener("click", () =>
-        this.actions.onCreateProject({ ...projectDefaults, status }),
-      );
-      headerActions.appendChild(addBtn);
-      header.appendChild(headerActions);
-      column.appendChild(header);
-
-      const body = this.el("div", "minutiae-tracker-column-body");
-      body.dataset.status = status;
-      this.bindProjectColumnDropZone(body, status);
-
-      for (const project of columnProjects) {
-        body.appendChild(
-          this.createProjectKanbanCard(snapshot, project, nestedIssues.get(project.id)),
-        );
-      }
-
-      if (columnProjects.length === 0) {
-        body.appendChild(this.el("div", "minutiae-tracker-column-empty", "Drop project here"));
-      }
-
-      column.appendChild(body);
-      board.appendChild(column);
-      const savedColumnTop = prevColumnScrollTops?.get(status);
-      if (savedColumnTop !== undefined) {
-        columnScrollRestores.push({ el: body, top: savedColumnTop });
-      }
+  private createProjectColumnBody(
+    snapshot: TrackerSnapshot,
+    projects: readonly Project[],
+    status: ProjectStatus,
+    nestedIssues: NestedIssues,
+    laneKey?: string,
+  ): HTMLElement {
+    const body = this.el("div", "minutiae-tracker-column-body");
+    body.dataset.status = status;
+    if (laneKey) body.dataset.laneKey = laneKey;
+    this.bindProjectColumnDropZone(body, status);
+    for (const project of projects) {
+      const card = this.createProjectKanbanCard(snapshot, project, nestedIssues.get(project.id));
+      if (laneKey) card.dataset.laneKey = laneKey;
+      body.appendChild(card);
     }
-
-    this.bodyEl.appendChild(board);
-    board.scrollLeft = prevScrollLeft;
-    for (const entry of columnScrollRestores) {
-      entry.el.scrollTop = entry.top;
+    if (projects.length === 0 && !laneKey) {
+      body.appendChild(this.el("div", "minutiae-tracker-column-empty", "Drop project here"));
     }
+    return body;
   }
 
   private createProjectKanbanCard(
@@ -2364,7 +2475,11 @@ export class TrackerWorkspace {
     applyEntityColor(card, resolveProjectColor(project, snapshot.initiatives));
 
     card.addEventListener("dragstart", (event) => {
-      this.draggingItem = { kind: "project", id: project.id };
+      this.draggingItem = {
+        kind: "project",
+        id: project.id,
+        laneKey: card.dataset.laneKey,
+      };
       card.classList.add("is-dragging");
       if (event.dataTransfer) {
         event.dataTransfer.effectAllowed = "move";
@@ -2441,6 +2556,7 @@ export class TrackerWorkspace {
 
   private bindProjectColumnDropZone(columnBody: HTMLElement, status: ProjectStatus): void {
     columnBody.addEventListener("dragover", (event) => {
+      if (!this.isInDraggedLane(columnBody)) return;
       event.preventDefault();
       if (event.dataTransfer) {
         event.dataTransfer.dropEffect = "move";
@@ -2461,6 +2577,12 @@ export class TrackerWorkspace {
 
     columnBody.addEventListener("drop", (event) => {
       event.preventDefault();
+      if (!this.isInDraggedLane(columnBody)) {
+        this.draggingItem = null;
+        this.dropIndicator = null;
+        this.clearDropHighlights();
+        return;
+      }
       const draggedId =
         (this.draggingItem?.kind === "project" ? this.draggingItem.id : null) ??
         event.dataTransfer?.getData("text/plain")?.trim() ??
@@ -2477,6 +2599,16 @@ export class TrackerWorkspace {
       this.clearDropHighlights();
 
       if (!draggedId) return;
+      const hasNoLaneNeighbor = columnBody.dataset.laneKey !== undefined && visibleIds.length === 0;
+      if (hasNoLaneNeighbor) {
+        const currentStatus = this.store
+          .getSnapshot()
+          .projects.find((project) => project.id === draggedId)?.status;
+        if (currentStatus !== status) {
+          this.runAsync(() => this.store.moveProject(draggedId, status));
+        }
+        return;
+      }
       const beforeProjectId = targetIndex < visibleIds.length ? visibleIds[targetIndex] : null;
       const afterProjectId =
         !beforeProjectId && visibleIds.length > 0 ? visibleIds[visibleIds.length - 1] : null;
@@ -2529,13 +2661,60 @@ export class TrackerWorkspace {
       return;
     }
 
-    const grouped = groupProjectsByStatus(visibleProjects);
+    const lanes = this.resolveProjectLanes(snapshot, visibleProjects);
+    const ordered: Project[] = [];
+    if (!lanes) {
+      ordered.push(
+        ...this.appendListProjects(
+          listWrap,
+          snapshot,
+          visibleProjects,
+          visibleStatuses,
+          nestedIssues,
+        ),
+      );
+    } else {
+      for (const lane of lanes) {
+        const collapsed = this.collapsedLanes.has(lane.key);
+        const laneEl = this.el(
+          "section",
+          `minutiae-tracker-lane minutiae-tracker-list-lane${collapsed ? " is-collapsed" : ""}`,
+        );
+        laneEl.dataset.laneKey = lane.key;
+        laneEl.appendChild(this.createLaneHeader(snapshot, lane, lane.projects.length, collapsed));
+        if (!collapsed) {
+          const laneBody = this.el("div", "minutiae-tracker-list-lane-body");
+          ordered.push(
+            ...this.appendListProjects(
+              laneBody,
+              snapshot,
+              lane.projects,
+              visibleStatuses,
+              nestedIssues,
+            ),
+          );
+          laneEl.appendChild(laneBody);
+        }
+        listWrap.appendChild(laneEl);
+      }
+    }
     this.selectionLayout = {
       kind: "list",
-      items: visibleStatuses.flatMap((status) =>
-        projectSelectionItems(grouped[status], nestedIssues),
-      ),
+      items: projectSelectionItems(ordered, nestedIssues),
     };
+
+    this.bodyEl.appendChild(listWrap);
+  }
+
+  /** Returns the projects in the order they were rendered. */
+  private appendListProjects(
+    parent: HTMLElement,
+    snapshot: TrackerSnapshot,
+    projects: readonly Project[],
+    visibleStatuses: readonly ProjectStatus[],
+    nestedIssues: NestedIssues,
+  ): Project[] {
+    const grouped = groupProjectsByStatus(projects);
     for (const status of visibleStatuses) {
       const groupProjects = grouped[status];
       if (groupProjects.length === 0) continue;
@@ -2566,10 +2745,9 @@ export class TrackerWorkspace {
         section.appendChild(this.createProjectListRow(snapshot, project, issues !== undefined));
         if (issues && issues.length > 0) section.appendChild(this.createProjectIssueList(issues));
       }
-      listWrap.appendChild(section);
+      parent.appendChild(section);
     }
-
-    this.bodyEl.appendChild(listWrap);
+    return visibleStatuses.flatMap((status) => grouped[status]);
   }
 
   private createProjectListRow(
@@ -2583,18 +2761,12 @@ export class TrackerWorkspace {
     this.bindSelectable(row, { kind: "project", id: project.id });
     applyEntityColor(row, resolveProjectColor(project, snapshot.initiatives));
 
-    const statusSelect = this.el("select", "minutiae-tracker-inline-select");
-    statusSelect.setAttribute("aria-label", `Status for ${project.id}`);
-    for (const status of PROJECT_STATUSES) {
-      statusSelect.appendChild(
-        this.option(status, PROJECT_STATUS_META[status].label, status === project.status),
-      );
-    }
-    statusSelect.addEventListener("click", (event) => event.stopPropagation());
-    statusSelect.addEventListener("change", () => {
-      this.runAsync(() =>
-        this.store.updateProject(project.id, { status: statusSelect.value as ProjectStatus }),
-      );
+    const statusSelect = this.createChoiceSelect({
+      className: "minutiae-tracker-inline-select",
+      ariaLabel: `Status for ${project.id}`,
+      choices: PROJECT_STATUS_CHOICES,
+      selected: project.status,
+      onChange: (status) => this.runAsync(() => this.store.updateProject(project.id, { status })),
     });
     row.appendChild(statusSelect);
 
@@ -2722,7 +2894,7 @@ export class TrackerWorkspace {
           `minutiae-tracker-lane${collapsed ? " is-collapsed" : ""}`,
         );
         laneEl.dataset.laneKey = lane.key;
-        laneEl.appendChild(this.createLaneHeader(snapshot, lane, collapsed));
+        laneEl.appendChild(this.createLaneHeader(snapshot, lane, lane.issues.length, collapsed));
         if (cells) {
           const row = this.el("div", "minutiae-tracker-lane-row");
           for (const cell of cells) {
@@ -2914,10 +3086,11 @@ export class TrackerWorkspace {
 
   private createLaneHeader(
     snapshot: TrackerSnapshot,
-    lane: IssueLane,
+    lane: HierarchyLane,
+    itemCount: number,
     collapsed: boolean,
   ): HTMLElement {
-    const title = issueLaneTitle(lane);
+    const title = laneTitle(lane);
     const header = this.el("div", "minutiae-tracker-lane-header");
     if (lane.kind === "initiative" && lane.entity) {
       applyEntityColor(header, resolveInitiativeColor(lane.entity));
@@ -2958,15 +3131,13 @@ export class TrackerWorkspace {
     } else {
       header.appendChild(this.el("span", "minutiae-tracker-lane-title", title));
     }
-    header.appendChild(
-      this.el("span", "minutiae-tracker-column-count", String(lane.issues.length)),
-    );
+    header.appendChild(this.el("span", "minutiae-tracker-column-count", String(itemCount)));
 
     this.bindContextMenu(header, this.laneContextMenuHandler(lane));
     return header;
   }
 
-  private laneContextMenuHandler(lane: IssueLane): ((event: MouseEvent) => void) | undefined {
+  private laneContextMenuHandler(lane: HierarchyLane): ((event: MouseEvent) => void) | undefined {
     if (lane.kind === "area" && lane.entity && this.actions.onContextMenuArea) {
       const area = lane.entity;
       return (event) => this.actions.onContextMenuArea?.(area, event);
@@ -3416,16 +3587,11 @@ export class TrackerWorkspace {
       issue.priority === "none"
         ? ISSUE_PRIORITY_META.none.label
         : `Priority: ${ISSUE_PRIORITY_META[issue.priority].label}`;
-    const icon = this.el("span", `minutiae-tracker-priority-icon is-${issue.priority}`);
+    const icon = this.createGlyph(priorityGlyph(issue.priority));
     icon.dataset.priority = issue.priority;
     icon.setAttribute("role", "img");
     icon.setAttribute("aria-label", label);
     icon.title = label;
-    if (issue.priority === "urgent") {
-      icon.textContent = "!";
-    } else {
-      for (let i = 0; i < 3; i += 1) icon.appendChild(this.el("span"));
-    }
     if (this.actions.onQuickPriorityMenu) {
       icon.classList.add("is-clickable");
       icon.addEventListener("click", (event) => {
@@ -3559,7 +3725,7 @@ export class TrackerWorkspace {
           `minutiae-tracker-lane minutiae-tracker-list-lane${collapsed ? " is-collapsed" : ""}`,
         );
         laneEl.dataset.laneKey = lane.key;
-        laneEl.appendChild(this.createLaneHeader(snapshot, lane, collapsed));
+        laneEl.appendChild(this.createLaneHeader(snapshot, lane, lane.issues.length, collapsed));
         if (!collapsed) {
           const laneBody = this.el("div", "minutiae-tracker-list-lane-body");
           ordered.push(
@@ -3641,18 +3807,12 @@ export class TrackerWorkspace {
     const row = this.el("div", "minutiae-tracker-list-row");
     this.bindSelectable(row, { kind: "issue", id: issue.id });
 
-    const statusSelect = this.el("select", "minutiae-tracker-inline-select");
-    statusSelect.setAttribute("aria-label", `Status for ${issue.id}`);
-    for (const status of ISSUE_STATUSES) {
-      statusSelect.appendChild(
-        this.option(status, ISSUE_STATUS_META[status].label, status === issue.status),
-      );
-    }
-    statusSelect.addEventListener("click", (event) => event.stopPropagation());
-    statusSelect.addEventListener("change", () => {
-      this.runAsync(() =>
-        this.store.updateIssue(issue.id, { status: statusSelect.value as IssueStatus }),
-      );
+    const statusSelect = this.createChoiceSelect({
+      className: "minutiae-tracker-inline-select",
+      ariaLabel: `Status for ${issue.id}`,
+      choices: ISSUE_STATUS_CHOICES,
+      selected: issue.status,
+      onChange: (status) => this.runAsync(() => this.store.updateIssue(issue.id, { status })),
     });
     row.appendChild(statusSelect);
 
@@ -3668,25 +3828,12 @@ export class TrackerWorkspace {
       metaWrap.appendChild(this.createProjectRef(project, snapshot));
     }
 
-    const prioritySelect = this.el(
-      "select",
-      `minutiae-tracker-inline-select is-priority-${issue.priority}`,
-    );
-    prioritySelect.setAttribute("aria-label", `Priority for ${issue.id}`);
-    for (const priority of ISSUE_PRIORITIES) {
-      prioritySelect.appendChild(
-        this.option(
-          priority,
-          ISSUE_PRIORITY_META[priority].shortLabel,
-          priority === issue.priority,
-        ),
-      );
-    }
-    prioritySelect.addEventListener("click", (event) => event.stopPropagation());
-    prioritySelect.addEventListener("change", () => {
-      this.runAsync(() =>
-        this.store.updateIssue(issue.id, { priority: prioritySelect.value as IssuePriority }),
-      );
+    const prioritySelect = this.createChoiceSelect({
+      className: `minutiae-tracker-inline-select is-priority-${issue.priority}`,
+      ariaLabel: `Priority for ${issue.id}`,
+      choices: ISSUE_PRIORITY_SHORT_CHOICES,
+      selected: issue.priority,
+      onChange: (priority) => this.runAsync(() => this.store.updateIssue(issue.id, { priority })),
     });
     metaWrap.appendChild(prioritySelect);
     row.appendChild(metaWrap);

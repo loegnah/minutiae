@@ -167,11 +167,16 @@ export const PROJECT_STATUS_META: Record<ProjectStatus, ProjectStatusMeta> = {
   canceled: { label: "Canceled", tone: "danger" },
 };
 
-export const INITIATIVE_STATUS_LABELS: Record<InitiativeStatus, string> = {
-  planned: "Planned",
-  active: "Active",
-  completed: "Completed",
-  canceled: "Canceled",
+export interface InitiativeStatusMeta {
+  label: string;
+  tone: StatusTone;
+}
+
+export const INITIATIVE_STATUS_META: Record<InitiativeStatus, InitiativeStatusMeta> = {
+  planned: { label: "Planned", tone: "muted" },
+  active: { label: "Active", tone: "accent" },
+  completed: { label: "Completed", tone: "success" },
+  canceled: { label: "Canceled", tone: "danger" },
 };
 
 export interface TrackerEntityBase {

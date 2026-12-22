@@ -6,6 +6,18 @@ import {
 import { AbstractInputSuggest, App, Modal, Notice, type TFile, setIcon } from "obsidian";
 
 import { AutoSaveController, type AutoSaveStatus, mergeAutoSaveStatuses } from "./autosave";
+import { ChoiceModal, appendGlyph, createChoiceSelect, setEntityColor } from "./choiceDom";
+import {
+  type Choice,
+  INITIATIVE_STATUS_CHOICES,
+  ISSUE_PRIORITY_CHOICES,
+  ISSUE_STATUS_CHOICES,
+  LABEL_GLYPH,
+  PROJECT_STATUS_CHOICES,
+  hierarchyGlyph,
+  iconGlyph,
+  statusGlyph,
+} from "./choices";
 import { bindMarkdownTextarea } from "./markdownTextarea";
 import {
   type Area,
@@ -13,8 +25,6 @@ import {
   type BoardViewTarget,
   type FilterClause,
   type FilterOperator,
-  INITIATIVE_STATUSES,
-  INITIATIVE_STATUS_LABELS,
   ISSUE_PRIORITIES,
   ISSUE_PRIORITY_META,
   ISSUE_STATUSES,
@@ -62,16 +72,15 @@ import {
 import type { TrackerStore, UpdateIssuePatch } from "./store";
 import type { IssueArchiveRequest } from "./workspace";
 
-function setEntityColor(el: HTMLElement, hex: string | null): void {
-  el.toggleClass("has-entity-color", hex !== null);
-  // An empty value removes the property, so a colorless pick drops the previous color.
-  el.style.setProperty("--mt-entity-color", hex ?? "");
-}
-
 function createField(container: HTMLElement, labelText: string): HTMLElement {
   const field = container.createDiv({ cls: "minutiae-tracker-field" });
   field.createEl("label", { cls: "minutiae-tracker-field-label", text: labelText });
   return field;
+}
+
+/** Keeps a link whose target is missing selectable, so saving does not drop it. */
+function unlinkedChoices(ref: string | null): Choice[] {
+  return ref ? [{ value: ref, label: `${ref} (unlinked)`, glyph: hierarchyGlyph("none") }] : [];
 }
 
 function createSummaryInput(container: HTMLElement, value = ""): HTMLTextAreaElement {
@@ -300,11 +309,12 @@ class RelatedNoteSuggest extends AbstractInputSuggest<TFile> {
   }
 
   renderSuggestion(file: TFile, el: HTMLElement): void {
-    el.addClass("minutiae-tracker-related-option");
-    el.createDiv({ cls: "minutiae-tracker-related-option-title", text: file.basename });
+    el.addClass("minutiae-tracker-suggestion");
+    appendGlyph(el, iconGlyph("file-text"));
+    el.createSpan({ cls: "minutiae-tracker-choice-label", text: file.basename });
     const folder = file.parent?.path;
     if (folder && folder !== "/") {
-      el.createDiv({ cls: "minutiae-tracker-related-option-path", text: folder });
+      el.createSpan({ cls: "minutiae-tracker-suggestion-path", text: folder });
     }
   }
 
@@ -497,7 +507,7 @@ export class AreaModal extends Modal {
   }
 }
 
-export class InitiativeModal extends Modal {
+export class InitiativeModal extends ChoiceModal {
   private readonly existing: Initiative | null;
   private readonly store: TrackerStore;
   private readonly defaultAreaId: string | null;
@@ -534,14 +544,11 @@ export class InitiativeModal extends Modal {
     const row = contentEl.createDiv({ cls: "minutiae-tracker-field-row" });
 
     const statusField = createField(row, "Status");
-    const statusSelect = statusField.createEl("select", { cls: "minutiae-tracker-select" });
-    for (const status of INITIATIVE_STATUSES) {
-      const option = statusSelect.createEl("option", {
-        value: status,
-        text: INITIATIVE_STATUS_LABELS[status],
-      });
-      if (status === (this.existing?.status ?? "active")) option.selected = true;
-    }
+    const statusSelect = createChoiceSelect(
+      statusField,
+      INITIATIVE_STATUS_CHOICES,
+      this.existing?.status ?? "active",
+    );
 
     const snapshot = this.store.getSnapshot();
     const resolvedArea = this.existing
@@ -553,19 +560,19 @@ export class InitiativeModal extends Modal {
       ? (resolvedArea?.id ?? unresolvedAreaRef ?? "")
       : (this.defaultAreaId ?? "");
     const areaField = createField(row, "Area");
-    const areaSelect = areaField.createEl("select", { cls: "minutiae-tracker-select" });
-    areaSelect.createEl("option", { value: "", text: "No area" });
-    if (unresolvedAreaRef) {
-      const preserved = areaSelect.createEl("option", {
-        value: unresolvedAreaRef,
-        text: `${unresolvedAreaRef} (unlinked)`,
-      });
-      preserved.selected = true;
-    }
-    for (const area of snapshot.areas) {
-      const option = areaSelect.createEl("option", { value: area.id, text: area.title });
-      if (area.id === currentAreaId) option.selected = true;
-    }
+    const areaSelect = createChoiceSelect(
+      areaField,
+      [
+        { value: "", label: "No area", glyph: hierarchyGlyph("none") },
+        ...unlinkedChoices(unresolvedAreaRef),
+        ...snapshot.areas.map((area) => ({
+          value: area.id,
+          label: area.title,
+          glyph: hierarchyGlyph("area"),
+        })),
+      ],
+      currentAreaId,
+    );
 
     const colorPicker = createColorPickerField(contentEl, {
       initialColor: this.existing?.color ?? null,
@@ -668,7 +675,7 @@ export interface ProjectModalOptions {
   defaultStatus?: ProjectStatus;
 }
 
-export class ProjectModal extends Modal {
+export class ProjectModal extends ChoiceModal {
   private readonly store: TrackerStore;
   private readonly existing: Project | null;
   private readonly defaultInitiativeId: string | null;
@@ -713,37 +720,30 @@ export class ProjectModal extends Modal {
     const row = contentEl.createDiv({ cls: "minutiae-tracker-field-row" });
 
     const statusField = createField(row, "Status");
-    const statusSelect = statusField.createEl("select", { cls: "minutiae-tracker-select" });
-    for (const status of PROJECT_STATUSES) {
-      const option = statusSelect.createEl("option", {
-        value: status,
-        text: PROJECT_STATUS_META[status].label,
-      });
-      if (status === (this.existing?.status ?? this.defaultStatus)) option.selected = true;
-    }
+    const statusSelect = createChoiceSelect(
+      statusField,
+      PROJECT_STATUS_CHOICES,
+      this.existing?.status ?? this.defaultStatus,
+    );
 
     const initiativeField = createField(row, "Initiative");
-    const initiativeSelect = initiativeField.createEl("select", { cls: "minutiae-tracker-select" });
-    const noneOption = initiativeSelect.createEl("option", { value: "", text: "No initiative" });
-    if (!selectedInitiativeId) noneOption.selected = true;
-    if (unresolvedInitiativeRef) {
-      const preserved = initiativeSelect.createEl("option", {
-        value: unresolvedInitiativeRef,
-        text: `${unresolvedInitiativeRef} (unlinked)`,
-      });
-      preserved.selected = true;
-    }
-    const initiativeColors = new Map<string, string | null>();
-    for (const initiative of snapshot.initiatives) {
-      const option = initiativeSelect.createEl("option", {
-        value: initiative.id,
-        text: initiative.title,
-      });
-      const color = resolveInitiativeColor(initiative);
-      initiativeColors.set(initiative.id, color);
-      setEntityColor(option, color);
-      if (initiative.id === selectedInitiativeId) option.selected = true;
-    }
+    const initiativeColors = new Map(
+      snapshot.initiatives.map((initiative) => [initiative.id, resolveInitiativeColor(initiative)]),
+    );
+    const initiativeSelect = createChoiceSelect(
+      initiativeField,
+      [
+        { value: "", label: "No initiative", glyph: hierarchyGlyph("none") },
+        ...unlinkedChoices(unresolvedInitiativeRef),
+        ...snapshot.initiatives.map((initiative) => ({
+          value: initiative.id,
+          label: initiative.title,
+          glyph: hierarchyGlyph("initiative"),
+          color: initiativeColors.get(initiative.id),
+        })),
+      ],
+      selectedInitiativeId,
+    );
     const paintSelectedInitiative = () =>
       setEntityColor(initiativeSelect, initiativeColors.get(initiativeSelect.value) ?? null);
     paintSelectedInitiative();
@@ -918,25 +918,20 @@ function filterProjectPickerOptions(
 }
 
 function renderProjectPickerOption(option: ProjectPickerOption, el: HTMLElement): void {
-  el.addClass("minutiae-tracker-project-option");
-  const main = el.createDiv({ cls: "minutiae-tracker-project-option-main" });
-  if (option.id === null) {
-    main.createSpan({ cls: "minutiae-tracker-project-option-title", text: NO_PROJECT_LABEL });
-    return;
-  }
+  el.addClass("minutiae-tracker-suggestion");
   const { project } = option;
-  setEntityColor(el, option.color);
   if (project) {
-    main.createSpan({
-      cls: `minutiae-tracker-status-dot is-tone-${PROJECT_STATUS_META[project.status].tone}`,
-    });
+    const { label, tone } = PROJECT_STATUS_META[project.status];
+    const dot = appendGlyph(el, statusGlyph(tone));
+    dot.setAttribute("role", "img");
+    dot.setAttribute("aria-label", label);
+  } else {
+    appendGlyph(el, hierarchyGlyph("none"));
   }
-  main.createSpan({ cls: "minutiae-tracker-project-option-title", text: option.label });
-
-  const meta = el.createDiv({ cls: "minutiae-tracker-project-option-meta" });
-  meta.createSpan({
-    cls: "minutiae-tracker-project-option-status",
-    text: project ? PROJECT_STATUS_META[project.status].label : "Not found in tracker",
+  setEntityColor(el, option.color);
+  el.createSpan({
+    cls: "minutiae-tracker-choice-label",
+    text: option.id === null ? NO_PROJECT_LABEL : option.label,
   });
 }
 
@@ -990,6 +985,50 @@ class ProjectPickerSuggest extends AbstractInputSuggest<ProjectPickerOption> {
     this.showPick();
     this.close();
     if (changed) this.onPick();
+  }
+}
+
+interface LabelOption {
+  label: string;
+  isNew: boolean;
+}
+
+/** The typed text always comes first, so Enter adds exactly what was typed. */
+class LabelSuggest extends AbstractInputSuggest<LabelOption> {
+  constructor(
+    app: App,
+    inputEl: HTMLInputElement,
+    private readonly knownLabels: readonly string[],
+    private readonly getColor: (label: string) => string,
+    private readonly onPick: (label: string) => void,
+  ) {
+    super(app, inputEl);
+  }
+
+  protected getSuggestions(query: string): LabelOption[] {
+    const typed = query.trim();
+    const needle = typed.toLowerCase();
+    const isTyped = (label: string) => label.toLowerCase() === needle;
+    const matches = this.knownLabels
+      .filter((label) => label.toLowerCase().includes(needle))
+      .sort((a, b) => Number(isTyped(b)) - Number(isTyped(a)))
+      .map((label) => ({ label, isNew: false }));
+    if (!typed || this.knownLabels.some(isTyped)) return matches;
+    return [{ label: typed, isNew: true }, ...matches];
+  }
+
+  renderSuggestion({ label, isNew }: LabelOption, el: HTMLElement): void {
+    el.addClass("minutiae-tracker-suggestion");
+    appendGlyph(el, LABEL_GLYPH, this.getColor(label));
+    el.createSpan({
+      cls: "minutiae-tracker-choice-label",
+      text: isNew ? `Add "${label}"` : label,
+    });
+  }
+
+  selectSuggestion({ label }: LabelOption): void {
+    this.onPick(label);
+    this.close();
   }
 }
 
@@ -1078,7 +1117,7 @@ function renderAutoSaveBadge(badge: HTMLElement, status: AutoSaveStatus): void {
   badge.createSpan({ text: "Saved" });
 }
 
-export class IssueModal extends Modal {
+export class IssueModal extends ChoiceModal {
   private readonly store: TrackerStore;
   private readonly existing: Issue | null;
   private readonly defaultStatus: IssueStatus;
@@ -1131,24 +1170,18 @@ export class IssueModal extends Modal {
     const row = contentEl.createDiv({ cls: "minutiae-tracker-field-row" });
 
     const statusField = createField(row, "Status");
-    const statusSelect = statusField.createEl("select", { cls: "minutiae-tracker-select" });
-    for (const status of ISSUE_STATUSES) {
-      const option = statusSelect.createEl("option", {
-        value: status,
-        text: ISSUE_STATUS_META[status].label,
-      });
-      if (status === (this.existing?.status ?? this.defaultStatus)) option.selected = true;
-    }
+    const statusSelect = createChoiceSelect(
+      statusField,
+      ISSUE_STATUS_CHOICES,
+      this.existing?.status ?? this.defaultStatus,
+    );
 
     const priorityField = createField(row, "Priority");
-    const prioritySelect = priorityField.createEl("select", { cls: "minutiae-tracker-select" });
-    for (const priority of ISSUE_PRIORITIES) {
-      const option = prioritySelect.createEl("option", {
-        value: priority,
-        text: ISSUE_PRIORITY_META[priority].label,
-      });
-      if (priority === (this.existing?.priority ?? "none")) option.selected = true;
-    }
+    const prioritySelect = createChoiceSelect(
+      priorityField,
+      ISSUE_PRIORITY_CHOICES,
+      this.existing?.priority ?? "none",
+    );
 
     const projectField = createField(contentEl, "Project");
     const projectInput = projectField.createEl("input", {
@@ -1169,17 +1202,11 @@ export class IssueModal extends Modal {
     let currentLabels = [...(this.existing?.labels ?? [])];
     const chipsEl = labelsField.createDiv({ cls: "minutiae-tracker-label-chips" });
     const labelInputRow = labelsField.createDiv({ cls: "minutiae-tracker-label-input-row" });
-    const datalistId = `minutiae-tracker-labels-${Date.now()}`;
     const labelInput = labelInputRow.createEl("input", {
       type: "text",
       cls: "minutiae-tracker-input",
       placeholder: "Add label and press Enter",
-      attr: { list: datalistId },
     });
-    const datalist = labelsField.createEl("datalist", { attr: { id: datalistId } });
-    for (const knownLabel of collectAllLabels(snapshot.issues)) {
-      datalist.createEl("option", { attr: { value: knownLabel } });
-    }
     const addLabelBtn = labelInputRow.createEl("button", {
       text: "Add",
       attr: { type: "button" },
@@ -1206,13 +1233,24 @@ export class IssueModal extends Modal {
       }
     };
 
-    const commitPendingLabels = () => {
-      const raw = labelInput.value.trim();
-      if (!raw) return;
+    const addLabels = (raw: string) => {
       currentLabels = normalizeLabels([...currentLabels, ...raw.split(",")]);
       labelInput.value = "";
       renderChips();
       onDraftMutated();
+    };
+    const labelSuggest = new LabelSuggest(
+      this.app,
+      labelInput,
+      collectAllLabels(snapshot.issues),
+      (label) => getLabelColor(label, this.labelColors),
+      addLabels,
+    );
+    const commitPendingLabels = () => {
+      const raw = labelInput.value.trim();
+      if (!raw) return;
+      addLabels(raw);
+      labelSuggest.close();
     };
 
     addLabelBtn.addEventListener("click", commitPendingLabels);
@@ -1620,7 +1658,7 @@ export interface CustomViewModalOptions {
   onDelete?: (viewId: string) => Promise<void>;
 }
 
-export class CustomViewModal extends Modal {
+export class CustomViewModal extends ChoiceModal {
   private readonly store: TrackerStore;
   private readonly options: CustomViewModalOptions;
 
@@ -1667,24 +1705,24 @@ export class CustomViewModal extends Modal {
     const topRow = contentEl.createDiv({ cls: "minutiae-tracker-field-row" });
 
     const targetField = createField(topRow, "Target");
-    const targetSelect = targetField.createEl("select", { cls: "minutiae-tracker-select" });
-    for (const [val, label] of [
-      ["issues", "Issues"],
-      ["projects", "Projects"],
-    ] as const) {
-      const opt = targetSelect.createEl("option", { value: val, text: label });
-      if (val === target) opt.selected = true;
-    }
+    const targetSelect = createChoiceSelect<BoardViewTarget>(
+      targetField,
+      [
+        { value: "issues", label: "Issues", glyph: iconGlyph("circle-dot") },
+        { value: "projects", label: "Projects", glyph: hierarchyGlyph("project") },
+      ],
+      target,
+    );
 
     const layoutField = createField(topRow, "Layout");
-    const layoutSelect = layoutField.createEl("select", { cls: "minutiae-tracker-select" });
-    for (const [val, label] of [
-      ["kanban", "Kanban"],
-      ["list", "List"],
-    ] as const) {
-      const opt = layoutSelect.createEl("option", { value: val, text: label });
-      if (val === viewMode) opt.selected = true;
-    }
+    const layoutSelect = createChoiceSelect<ViewMode>(
+      layoutField,
+      [
+        { value: "kanban", label: "Kanban", glyph: iconGlyph("square-kanban") },
+        { value: "list", label: "List", glyph: iconGlyph("list") },
+      ],
+      viewMode,
+    );
     layoutSelect.addEventListener("change", () => {
       viewMode = layoutSelect.value as ViewMode;
     });
@@ -1703,14 +1741,15 @@ export class CustomViewModal extends Modal {
       header.createSpan({ cls: "minutiae-tracker-field-label", text: label });
 
       const current = getClause();
-      const opSelect = header.createEl("select", { cls: "minutiae-tracker-inline-select" });
-      for (const [opVal, opLabel] of [
-        ["is", "is"],
-        ["is_not", "is not"],
-      ] as const) {
-        const opt = opSelect.createEl("option", { value: opVal, text: opLabel });
-        if ((current?.operator ?? "is") === opVal) opt.selected = true;
-      }
+      const opSelect = createChoiceSelect<FilterOperator>(
+        header,
+        [
+          { value: "is", label: "is", glyph: iconGlyph("equal") },
+          { value: "is_not", label: "is not", glyph: iconGlyph("equal-not") },
+        ],
+        current?.operator ?? "is",
+        "minutiae-tracker-inline-select",
+      );
 
       const selected = new Set<T>(current?.values ?? []);
       const syncClause = () => {

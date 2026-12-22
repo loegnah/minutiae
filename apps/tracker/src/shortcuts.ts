@@ -280,6 +280,11 @@ export function isEditableTarget(target: unknown): boolean {
   return false;
 }
 
+/** Focus moves onto an option only while its select's picker is open. */
+export function isOpenPickerTarget(target: unknown): boolean {
+  return (target as { tagName?: unknown } | null)?.tagName === "OPTION";
+}
+
 export function isInteractiveControlTarget(target: unknown): boolean {
   if (!target || typeof target !== "object") return false;
   const el = target as { tagName?: unknown };

@@ -11,20 +11,20 @@ import {
   setIcon,
 } from "obsidian";
 
+import { appendChoiceContent } from "./choiceDom";
+import {
+  type Choice,
+  INITIATIVE_STATUS_CHOICES,
+  ISSUE_PRIORITY_CHOICES,
+  ISSUE_STATUS_CHOICES,
+  PROJECT_STATUS_CHOICES,
+} from "./choices";
 import type MinutiaeTrackerPlugin from "./main";
 import { AreaModal, InitiativeModal, IssueArchiveModal, IssueModal, ProjectModal } from "./modal";
 import {
   type Area,
-  INITIATIVE_STATUSES,
-  INITIATIVE_STATUS_LABELS,
-  ISSUE_PRIORITIES,
-  ISSUE_PRIORITY_META,
-  ISSUE_STATUSES,
-  ISSUE_STATUS_META,
   type Initiative,
   type Issue,
-  PROJECT_STATUSES,
-  PROJECT_STATUS_META,
   type Project,
   type BoardView,
   type StatusEntity,
@@ -42,21 +42,36 @@ function runSafely(task: () => Promise<unknown>, fallbackError: string): void {
   });
 }
 
-function appendIssueStatusMenuItems(menu: Menu, plugin: MinutiaeTrackerPlugin, issue: Issue): void {
-  for (const status of ISSUE_STATUSES) {
+/** macOS native menus drop colored glyphs, so tracker menus always render as DOM. */
+function createTrackerMenu(): Menu {
+  return new Menu().setUseNativeMenu(false);
+}
+
+function appendChoiceMenuItems<T extends string>(
+  menu: Menu,
+  choices: readonly Choice<T>[],
+  current: T,
+  onPick: (value: T) => void,
+): void {
+  for (const choice of choices) {
+    const title = createFragment((fragment) =>
+      appendChoiceContent(fragment.createSpan({ cls: "minutiae-tracker-menu-choice" }), choice),
+    );
     menu.addItem((item) =>
       item
-        .setTitle(ISSUE_STATUS_META[status].label)
-        .setChecked(issue.status === status)
+        .setTitle(title)
+        .setChecked(choice.value === current)
         .onClick(() => {
-          if (issue.status === status) return;
-          runSafely(
-            () => plugin.store.moveIssue(issue.id, status),
-            "Failed to update issue status.",
-          );
+          if (choice.value !== current) onPick(choice.value);
         }),
     );
   }
+}
+
+function appendIssueStatusMenuItems(menu: Menu, plugin: MinutiaeTrackerPlugin, issue: Issue): void {
+  appendChoiceMenuItems(menu, ISSUE_STATUS_CHOICES, issue.status, (status) =>
+    runSafely(() => plugin.store.moveIssue(issue.id, status), "Failed to update issue status."),
+  );
 }
 
 function appendIssuePriorityMenuItems(
@@ -64,20 +79,12 @@ function appendIssuePriorityMenuItems(
   plugin: MinutiaeTrackerPlugin,
   issue: Issue,
 ): void {
-  for (const priority of ISSUE_PRIORITIES) {
-    menu.addItem((item) =>
-      item
-        .setTitle(ISSUE_PRIORITY_META[priority].label)
-        .setChecked(issue.priority === priority)
-        .onClick(() => {
-          if (issue.priority === priority) return;
-          runSafely(
-            () => plugin.store.updateIssue(issue.id, { priority }),
-            "Failed to update issue priority.",
-          );
-        }),
-    );
-  }
+  appendChoiceMenuItems(menu, ISSUE_PRIORITY_CHOICES, issue.priority, (priority) =>
+    runSafely(
+      () => plugin.store.updateIssue(issue.id, { priority }),
+      "Failed to update issue priority.",
+    ),
+  );
 }
 
 function appendProjectStatusMenuItems(
@@ -85,20 +92,12 @@ function appendProjectStatusMenuItems(
   plugin: MinutiaeTrackerPlugin,
   project: Project,
 ): void {
-  for (const status of PROJECT_STATUSES) {
-    menu.addItem((item) =>
-      item
-        .setTitle(PROJECT_STATUS_META[status].label)
-        .setChecked(project.status === status)
-        .onClick(() => {
-          if (project.status === status) return;
-          runSafely(
-            () => plugin.store.moveProject(project.id, status),
-            "Failed to update project status.",
-          );
-        }),
-    );
-  }
+  appendChoiceMenuItems(menu, PROJECT_STATUS_CHOICES, project.status, (status) =>
+    runSafely(
+      () => plugin.store.moveProject(project.id, status),
+      "Failed to update project status.",
+    ),
+  );
 }
 
 function appendInitiativeStatusMenuItems(
@@ -106,20 +105,12 @@ function appendInitiativeStatusMenuItems(
   plugin: MinutiaeTrackerPlugin,
   initiative: Initiative,
 ): void {
-  for (const status of INITIATIVE_STATUSES) {
-    menu.addItem((item) =>
-      item
-        .setTitle(INITIATIVE_STATUS_LABELS[status])
-        .setChecked(initiative.status === status)
-        .onClick(() => {
-          if (initiative.status === status) return;
-          runSafely(
-            () => plugin.store.updateInitiative(initiative.id, { status }),
-            "Failed to update initiative status.",
-          );
-        }),
-    );
-  }
+  appendChoiceMenuItems(menu, INITIATIVE_STATUS_CHOICES, initiative.status, (status) =>
+    runSafely(
+      () => plugin.store.updateInitiative(initiative.id, { status }),
+      "Failed to update initiative status.",
+    ),
+  );
 }
 
 function anchorPosition(anchorEl: HTMLElement): { x: number; y: number } {
@@ -132,7 +123,7 @@ function showQuickStatusMenu(
   entity: StatusEntity,
   anchorEl: HTMLElement,
 ): void {
-  const menu = new Menu();
+  const menu = createTrackerMenu();
   const label = entity.type === "issue" ? "Status" : `Status · ${entity.id}`;
   menu.addItem((item) => item.setTitle(label).setIsLabel(true));
   if (entity.type === "issue") {
@@ -150,7 +141,7 @@ function showQuickPriorityMenu(
   issue: Issue,
   anchorEl: HTMLElement,
 ): void {
-  const menu = new Menu();
+  const menu = createTrackerMenu();
   menu.addItem((item) => item.setTitle("Priority").setIsLabel(true));
   appendIssuePriorityMenuItems(menu, plugin, issue);
   menu.showAtPosition(anchorPosition(anchorEl), anchorEl.ownerDocument);
@@ -161,7 +152,7 @@ function showViewContextMenu(
   view: BoardView,
   event: MouseEvent,
 ): void {
-  const menu = new Menu();
+  const menu = createTrackerMenu();
 
   menu.addItem((item) =>
     item
@@ -221,7 +212,7 @@ function showIssueContextMenu(
   issue: Issue,
   event: MouseEvent,
 ): void {
-  const menu = new Menu();
+  const menu = createTrackerMenu();
 
   menu.addItem((item) =>
     item
@@ -277,7 +268,7 @@ function showProjectContextMenu(
   project: Project,
   event: MouseEvent,
 ): void {
-  const menu = new Menu();
+  const menu = createTrackerMenu();
 
   menu.addItem((item) =>
     item
@@ -352,7 +343,7 @@ function showProjectContextMenu(
 }
 
 function showAreaContextMenu(plugin: MinutiaeTrackerPlugin, area: Area, event: MouseEvent): void {
-  const menu = new Menu();
+  const menu = createTrackerMenu();
 
   menu.addItem((item) =>
     item
@@ -406,7 +397,7 @@ function showInitiativeContextMenu(
   initiative: Initiative,
   event: MouseEvent,
 ): void {
-  const menu = new Menu();
+  const menu = createTrackerMenu();
 
   menu.addItem((item) =>
     item
@@ -514,7 +505,7 @@ export class TrackerView extends ItemView {
       subscribe: (listener) => tabs.subscribe(listener),
       renderIcon: setIcon,
       showContextMenu: (event, items) => {
-        const menu = new Menu();
+        const menu = createTrackerMenu();
         for (const { title, icon, onClick } of items) {
           menu.addItem((item) => item.setTitle(title).setIcon(icon).onClick(onClick));
         }
@@ -543,6 +534,7 @@ export class TrackerView extends ItemView {
       onTabHistory: (direction) => tabs.step(direction),
       isMacOS: Platform.isMacOS,
       viewSource: this.plugin.viewSource,
+      renderIcon: setIcon,
       renderMarkdown: (target, markdown, sourcePath) =>
         this.renderMarkdown(target, markdown, sourcePath),
       onError: (error) => {

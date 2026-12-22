@@ -102,6 +102,10 @@ class FakeElement {
     for (const listener of this.listeners.get(type) ?? []) listener({});
   }
 
+  get shownText(): string {
+    return this.text + this.children.map((child) => child.shownText).join("");
+  }
+
   findAll(predicate: (el: FakeElement) => boolean): FakeElement[] {
     const found: FakeElement[] = [];
     for (const child of this.children) {
@@ -124,6 +128,16 @@ interface ProjectSuggestLike {
 
 let createdSuggests: ProjectSuggestLike[] = [];
 
+type KeyHandler = (event: { target: { tagName: string } }) => boolean | undefined;
+
+class FakeScope {
+  readonly handlers: KeyHandler[] = [];
+  constructor(readonly parent?: FakeScope) {}
+  register(_modifiers: unknown, _key: unknown, handler: KeyHandler): void {
+    this.handlers.push(handler);
+  }
+}
+
 void mock.module("obsidian", () => ({
   AbstractInputSuggest: class {
     constructor(
@@ -141,12 +155,14 @@ void mock.module("obsidian", () => ({
     close(): void {}
   },
   Modal: class {
+    readonly containerEl = new FakeElement("div");
     readonly contentEl = new FakeElement("div");
-    readonly scope = { register() {} };
+    scope = new FakeScope();
     constructor(readonly app: unknown) {}
     close(): void {}
   },
   Notice: class {},
+  Scope: FakeScope,
   setIcon: () => {},
 }));
 
@@ -303,18 +319,18 @@ describe("IssueModal project picker", () => {
     expect(picker.getSuggestions("zzz")).toEqual([]);
   });
 
-  it("shows initiative and title in the project color, then status, without the id", () => {
+  it("shows initiative and title on one row in the project color, with the status as a glyph", () => {
     const { picker } = openProjectPicker({});
     const [, alpha, beta] = picker.getSuggestions("");
 
     const alphaView = renderCandidate(picker, alpha);
-    expect(alphaView.texts).toEqual(["Growth · Alpha site", "Progressing"]);
+    expect(alphaView.texts).toEqual(["Growth · Alpha site"]);
     expect(alphaView.classes).toContain("is-tone-accent");
     expect(alphaView.root.classes).toContain("has-entity-color");
     expect(alphaView.root.styleProps.get("--mt-entity-color")).toBe("#112233");
 
     const betaView = renderCandidate(picker, beta);
-    expect(betaView.texts).toEqual(["Beta launch", "Planned"]);
+    expect(betaView.texts).toEqual(["Beta launch"]);
     expect(betaView.classes).toContain("is-tone-muted");
     expect(betaView.root.classes).not.toContain("has-entity-color");
   });
@@ -425,7 +441,7 @@ describe("IssueModal project picker", () => {
       "PRJ-2",
       "PRJ-3",
     ]);
-    expect(renderCandidate(picker, options[1]).texts).toContain("Not found in tracker");
+    expect(renderCandidate(picker, options[1]).classes).toContain("is-kind-none");
 
     picker.selectSuggestion(options[2]);
     modal.onClose();
@@ -446,7 +462,7 @@ describe("ProjectModal initiative field", () => {
     const root = modal.contentEl as unknown as FakeElement;
     const initiativeSelect = root
       .findAll((el) => el.tag === "select")
-      .find((select) => select.children.some((option) => option.text === "No initiative"))!;
+      .find((select) => select.children.some((option) => option.shownText === "No initiative"))!;
     return { initiativeSelect };
   }
 
@@ -454,10 +470,11 @@ describe("ProjectModal initiative field", () => {
     const { initiativeSelect } = openProjectModal();
     const growth = initiativeSelect.children.find((option) => option.value === "INI-1")!;
 
-    expect(initiativeSelect.children.map((option) => option.text)).toEqual([
-      "No initiative",
-      "Growth",
-    ]);
+    expect(
+      initiativeSelect.children
+        .filter((child) => child.tag === "option")
+        .map((option) => option.shownText),
+    ).toEqual(["No initiative", "Growth"]);
     expect(growth.classes).toContain("has-entity-color");
     expect(growth.styleProps.get("--mt-entity-color")).toBe("#112233");
   });
@@ -469,6 +486,77 @@ describe("ProjectModal initiative field", () => {
     initiativeSelect.value = "";
     initiativeSelect.dispatch("change");
     expect(initiativeSelect.classes).not.toContain("has-entity-color");
+  });
+});
+
+describe("IssueModal choice fields", () => {
+  it("puts the status and priority glyph inside every option", () => {
+    const { root } = openProjectPicker({});
+    const [statusSelect, prioritySelect] = root.findAll((el) => el.tag === "select");
+    const glyphsOf = (select: FakeElement) =>
+      select.children
+        .filter((child) => child.tag === "option")
+        .map((option) => option.children[0].classes.at(-1));
+
+    expect(glyphsOf(statusSelect)).toEqual([
+      "is-tone-muted",
+      "is-tone-default",
+      "is-tone-warning",
+      "is-tone-accent",
+      "is-tone-success",
+      "is-tone-danger",
+    ]);
+    expect(glyphsOf(prioritySelect)).toEqual([
+      "is-none",
+      "is-urgent",
+      "is-high",
+      "is-medium",
+      "is-low",
+    ]);
+  });
+
+  it("offers the typed label first, then known labels, and adds the picked one", () => {
+    const labeled = {
+      type: "issue",
+      id: "ISS-1",
+      title: "Labeled",
+      status: "todo",
+      priority: "none",
+      labels: ["bug", "backend"],
+      projectRef: null,
+      order: null,
+      createdAt: null,
+      startedAt: null,
+      completedAt: null,
+      filePath: "ISS-1.md",
+      basename: "ISS-1",
+      mtime: 0,
+      related: [],
+    } satisfies Issue;
+    const { root } = openProjectPicker({
+      getSnapshot: () => ({ ...pickerSnapshot, issues: [labeled] }),
+    });
+    const labelSuggest = createdSuggests[1] as unknown as {
+      getSuggestions(query: string): { label: string }[];
+      selectSuggestion(option: { label: string }): void;
+    };
+    const suggested = (query: string) =>
+      labelSuggest.getSuggestions(query).map((option) => option.label);
+
+    expect(suggested("b").at(0)).toBe("b");
+    expect(suggested("b").slice(1).sort()).toEqual(["backend", "bug"]);
+    expect(suggested("BUG")).toEqual(["bug"]);
+
+    labelSuggest.selectSuggestion({ label: "bug" });
+    expect(root.findAll((el) => el.text === "bug")).toHaveLength(1);
+  });
+
+  it("leaves keys pressed in an open select picker to the browser", () => {
+    const { modal } = openProjectPicker({});
+    const [guard] = (modal.scope as unknown as FakeScope).handlers;
+
+    expect(guard({ target: { tagName: "OPTION" } })).toBe(true);
+    expect(guard({ target: { tagName: "INPUT" } })).toBeUndefined();
   });
 });
 
@@ -575,7 +663,7 @@ describe("Related links field", () => {
     modal.onOpen();
     const root = modal.contentEl as unknown as FakeElement;
     root.findAll((el) => el.tag === "input")[0].value = "Pay invoices";
-    const noteSuggest = createdSuggests[1] as unknown as NoteSuggestLike;
+    const noteSuggest = createdSuggests[2] as unknown as NoteSuggestLike;
     noteSuggest.selectSuggestion(noteFiles[0]);
 
     root.findAll((el) => el.tag === "button" && el.text === "Create")[0].dispatch("click");
@@ -620,7 +708,7 @@ describe("Related links field", () => {
     );
     modal.onOpen();
     const root = modal.contentEl as unknown as FakeElement;
-    const noteSuggest = createdSuggests[1] as unknown as NoteSuggestLike;
+    const noteSuggest = createdSuggests[2] as unknown as NoteSuggestLike;
     noteSuggest.selectSuggestion(noteFiles[2]);
     removeLink(root, "A");
 
