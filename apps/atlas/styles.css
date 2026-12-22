@@ -2329,3 +2329,59 @@
 .minutiae-atlas-sidebar-view .minutiae-atlas-nav-count.is-zero {
   opacity: 0.5;
 }
+
+/* Workspace tab: light ink on a solid fill, set through Obsidian's own tab variables so its state rules keep working */
+.workspace .mod-root .workspace-tab-header[data-type="minutiae-atlas-home"] {
+  --ma-tab-fill: oklch(0.5 0.062 182);
+  --ma-tab-ink: oklch(0.94 0.025 182);
+  --icon-opacity: 1;
+  --icon-opacity-hover: 1;
+  --icon-color: var(--ma-tab-ink);
+  --icon-color-hover: var(--ma-tab-ink);
+  --text-accent: var(--ma-tab-ink);
+  --tab-font-weight: var(--font-semibold);
+  --tab-text-color: var(--ma-tab-ink);
+  --tab-text-color-active: var(--ma-tab-ink);
+  --tab-text-color-focused: var(--ma-tab-ink);
+  --tab-text-color-focused-active: var(--ma-tab-ink);
+  --tab-text-color-focused-active-current: var(--ma-tab-ink);
+  --tab-text-color-focused-highlighted: var(--ma-tab-ink);
+  --tab-background-active: oklch(0.38 0.062 182);
+  color: var(--ma-tab-ink);
+}
+
+.theme-dark .workspace .mod-root .workspace-tab-header[data-type="minutiae-atlas-home"] {
+  --ma-tab-fill: oklch(0.36 0.062 182);
+  --tab-background-active: oklch(0.48 0.062 182);
+}
+
+.workspace
+  .mod-root
+  .workspace-tabs:not(.mod-stacked)
+  .workspace-tab-header[data-type="minutiae-atlas-home"]:not(.is-active)
+  .workspace-tab-header-inner {
+  background-color: var(--ma-tab-fill);
+}
+
+.workspace
+  .mod-root
+  .workspace-tabs:not(.mod-stacked)
+  .workspace-tab-header[data-type="minutiae-atlas-home"]:not(.is-active):hover
+  .workspace-tab-header-inner {
+  background-color: color-mix(in srgb, var(--tab-background-active) 40%, var(--ma-tab-fill));
+}
+
+.workspace
+  .mod-root
+  .workspace-tab-header[data-type="minutiae-atlas-home"]:focus-visible
+  .workspace-tab-header-inner {
+  box-shadow: inset 0 0 0 2px var(--ma-tab-ink);
+}
+
+.workspace
+  .mod-root
+  .workspace-tabs.mod-stacked
+  .workspace-tab-container
+  .workspace-tab-header[data-type="minutiae-atlas-home"] {
+  background-color: var(--ma-tab-fill);
+}

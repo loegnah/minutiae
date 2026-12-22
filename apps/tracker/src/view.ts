@@ -480,7 +480,7 @@ export class TrackerView extends ItemView {
   }
 
   getDisplayText(): string {
-    return "Minutiae Tracker";
+    return "Tracker";
   }
 
   getIcon(): string {
