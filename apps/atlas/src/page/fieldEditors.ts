@@ -257,7 +257,7 @@ function renderPlainInput(
   toChange: (raw: string) => FieldChange,
   env: FieldEditorEnv,
 ): void {
-  const input = parent.createEl("input", { cls: "atlas-input", type, value });
+  const input = parent.createEl("input", { cls: "atlas-input", type, value, placeholder: "—" });
   input.addEventListener("change", () => {
     const change = toChange(input.value);
     if (change.kind === "invalid") input.value = value;

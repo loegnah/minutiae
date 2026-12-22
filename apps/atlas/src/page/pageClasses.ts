@@ -2,6 +2,7 @@ import type { ObjectType } from "../schema";
 
 export const PAGE_ROOT_CLASS = "minutiae-atlas-page";
 export const BODY_COLLAPSED_CLASS = "minutiae-atlas-body-collapsed";
+export const WIDE_PAGE_CLASS = "minutiae-atlas-wide";
 export const ABOVE_CLASS = "minutiae-atlas-above";
 export const BELOW_CLASS = "minutiae-atlas-below";
 

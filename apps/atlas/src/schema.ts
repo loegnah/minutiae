@@ -163,7 +163,9 @@ export function fieldsOfType(type: ObjectType): readonly FieldSpec[] {
   return [...COMMON_FIELDS, ...TYPE_SCHEMAS[type].fields];
 }
 
-/** The label shown for a key: the `mnt_` prefix is dropped. */
+/** The label shown for a key: without the `mnt_` prefix, underscores as spaces. */
 export function fieldLabel(key: string): string {
-  return key.startsWith(FRONTMATTER_KEY_PREFIX) ? key.slice(FRONTMATTER_KEY_PREFIX.length) : key;
+  return key.startsWith(FRONTMATTER_KEY_PREFIX)
+    ? key.slice(FRONTMATTER_KEY_PREFIX.length).replace(/_/g, " ")
+    : key;
 }

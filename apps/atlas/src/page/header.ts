@@ -34,13 +34,12 @@ export function objectSwatch(frontmatter: Record<string, unknown>): string | nul
 function renderTitleBar(parent: HTMLElement, ctx: LayoutContext): void {
   const look = TYPE_LOOKS[ctx.object.type];
   const bar = parent.createDiv({ cls: "atlas-titlebar" });
-  bar.createSpan({ cls: "atlas-titlebar-box" });
   bar.createSpan({ cls: "atlas-type-glyph", text: look.glyph });
   const name = bar.createSpan({ cls: "atlas-type-name", text: look.label });
   name.setAttr("aria-label", `Atlas에서 ${look.label} 인덱스 열기`);
   makeOpenable(name, () => ctx.actions.openTypeIndex(ctx.object.type));
-  bar.createSpan({ cls: "atlas-stripes" });
   if (ctx.object.id) bar.createSpan({ cls: "atlas-idtag", text: ctx.object.id });
+  ctx.renderWidthToggle(bar);
 }
 
 function renderTitle(parent: HTMLElement, ctx: LayoutContext): void {
@@ -101,20 +100,20 @@ function renderFields(
   }
 }
 
-/** The framed header every object page starts with: title bar, title, description, fields. */
+/** The header every object page starts with: breadcrumb, title, description, fields. */
 export function objectHeader(
   parent: HTMLElement,
   ctx: LayoutContext,
   options: HeaderOptions = {},
 ): HTMLElement {
-  const win = parent.createDiv({ cls: "atlas-win" });
-  renderTitleBar(win, ctx);
-  const head = win.createDiv({ cls: "atlas-objhead" });
+  const header = parent.createDiv({ cls: "atlas-page-header" });
+  renderTitleBar(header, ctx);
+  const head = header.createDiv({ cls: "atlas-objhead" });
   if (options.before) options.before(head.createDiv({ cls: "atlas-head-before" }));
   renderTitle(head, ctx);
   renderDescription(head, ctx);
   const hidden = new Set([...HIDDEN_HEADER_KEYS, ...(options.hiddenKeys ?? [])]);
   renderFields(head, buildFieldRows(ctx.object, hidden), ctx, options.cells);
   if (options.after) options.after(head.createDiv({ cls: "atlas-head-after" }));
-  return win;
+  return header;
 }

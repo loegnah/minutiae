@@ -73,11 +73,11 @@ function neighborButton(
   const label =
     direction === "previous"
       ? link
-        ? `◀ ${name}`
-        : "◀ 이전 미팅 없음"
+        ? `← ${name}`
+        : "← 이전 미팅 없음"
       : link
-        ? `${name} ▶`
-        : "다음 미팅 없음 ▶";
+        ? `${name} →`
+        : "다음 미팅 없음 →";
   actionButton(parent, {
     label,
     disabled: link === null,

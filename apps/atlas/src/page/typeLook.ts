@@ -4,18 +4,20 @@ import type { ObjectType } from "../schema";
 
 export interface TypeLook {
   glyph: string;
+  /** The Lucide icon the sidebar shows. */
+  icon: string;
   label: string;
   color: EntityColorPresetId;
 }
 
 export const TYPE_LOOKS: Record<ObjectType, TypeLook> = {
-  decision: { glyph: "◈", label: "Decision", color: "violet" },
-  meeting: { glyph: "◷", label: "Meeting", color: "sky" },
-  note: { glyph: "▤", label: "Note", color: "amber" },
-  issue: { glyph: "●", label: "Issue", color: "coral" },
-  initiative: { glyph: "◆", label: "Initiative", color: "gold" },
-  project: { glyph: "▣", label: "Project", color: "orange" },
-  person: { glyph: "◉", label: "Person", color: "emerald" },
-  organization: { glyph: "▦", label: "Organization", color: "teal" },
-  component: { glyph: "⬡", label: "Component", color: "indigo" },
+  decision: { glyph: "◈", icon: "scale", label: "Decision", color: "violet" },
+  meeting: { glyph: "◷", icon: "calendar", label: "Meeting", color: "sky" },
+  note: { glyph: "▤", icon: "file-text", label: "Note", color: "amber" },
+  issue: { glyph: "●", icon: "circle-dot", label: "Issue", color: "coral" },
+  initiative: { glyph: "◆", icon: "target", label: "Initiative", color: "gold" },
+  project: { glyph: "▣", icon: "folder", label: "Project", color: "orange" },
+  person: { glyph: "◉", icon: "user", label: "Person", color: "emerald" },
+  organization: { glyph: "▦", icon: "building-2", label: "Organization", color: "teal" },
+  component: { glyph: "⬡", icon: "puzzle", label: "Component", color: "indigo" },
 };

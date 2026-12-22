@@ -189,8 +189,8 @@ describe("meeting page", () => {
     expect(above.find("atlas-figure").text).toBe("· 45m");
     expect(above.findAll("atlas-avatar").map((element) => element.text)).toEqual(["K", "L"]);
     const [previous, next] = buttons(above.find("atlas-head-after") ?? above);
-    expect(previous.text).toBe("◀ MTG-1 · 12-14");
-    expect(next.text).toBe("MTG-3 · 12-28 ▶");
+    expect(previous.text).toBe("← MTG-1 · 12-14");
+    expect(next.text).toBe("MTG-3 · 12-28 →");
     click(previous);
     expect(opened).toEqual([[mtg1.path, false]]);
     expect(below.findAll("atlas-panel-count").map((element) => element.text)).toEqual(["1/2", "2"]);
@@ -203,7 +203,7 @@ describe("meeting page", () => {
     const above = fakeRoot();
     meetingLayout.prepare(env).above(ctx, above);
     const [previous, next] = buttons(above);
-    expect(previous.text).toBe("◀ 이전 미팅 없음");
+    expect(previous.text).toBe("← 이전 미팅 없음");
     expect(previous.disabled).toBe(true);
     expect(next.disabled).toBe(false);
   });
@@ -222,8 +222,8 @@ describe("meeting page", () => {
     ]);
     expect(above.findAll("atlas-when")).toHaveLength(0);
     expect(buttons(above).map((button) => button.text)).toEqual([
-      "◀ 이전 미팅 없음",
-      "다음 미팅 없음 ▶",
+      "← 이전 미팅 없음",
+      "다음 미팅 없음 →",
       "+ 다음 미팅 만들기",
     ]);
   });

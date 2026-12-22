@@ -1,6 +1,6 @@
 # Atlas 객체 기반 노트 플러그인 `minutiae-atlas` 추가
 
-- **Goal**: 새 플러그인 `minutiae-atlas`(`apps/atlas`)가 `minutiae/object/<type>/`의 노트를 타입이 있는 객체로 다룬다. 객체를 열면 타입마다 다른 화면이 나온다. 문서형(decision, meeting, note, issue)은 본문이 중심이고 허브형(initiative, project, person, organization, component)은 연결된 객체가 중심이고 본문은 접힌 메모다. 화면은 트래커와 같은 레트로 디자인 언어를 쓰고 [mockup.html](./mockup.html)이 타입별 화면의 기준이다. 편집 중에는 `/`로 새 객체를 만들고 `@`로 기존 객체를 링크한다. Atlas 객체도 트래커와 같은 규칙으로 ID를 가진다(파일 이름 `<ID> <제목>.md`, 접두사는 `object.json`의 `idPrefix`).
+- **Goal**: 새 플러그인 `minutiae-atlas`(`apps/atlas`)가 `minutiae/object/<type>/`의 노트를 타입이 있는 객체로 다룬다. 객체를 열면 타입마다 다른 화면이 나온다. 문서형(decision, meeting, note, issue)은 본문이 중심이고 허브형(initiative, project, person, organization, component)은 연결된 객체가 중심이고 본문은 접힌 메모다. 화면은 Atlas 홈처럼 테두리와 그림자 없이 간격과 얇은 선으로 구역을 나눈다. [mockup.html](./mockup.html)은 타입별 화면에 무엇을 보일지의 기준이고 레트로 장식은 2026-12-22에 뺐다. 편집 중에는 `/`로 새 객체를 만들고 `@`로 기존 객체를 링크한다. Atlas 객체도 트래커와 같은 규칙으로 ID를 가진다(파일 이름 `<ID> <제목>.md`, 접두사는 `object.json`의 `idPrefix`).
 - **Success criteria**:
   - `bun run build`가 `dist/minutiae-atlas/`를 만들고 `bun run lint`, `bun run typecheck`, `bun test`가 통과한다.
   - Atlas를 켜면 `minutiae/object/{initiative,project,issue}/object.json`의 `usedBy`에 `atlas`가 추가되고 `tracker`와 `idPrefix`는 남는다.
@@ -235,7 +235,7 @@ See [INTENT.md](./INTENT.md). 트래커 ID 규칙의 대안은 [`261221-tracker-
 
 - **모든 타입이 같은 화면(제목, 속성, 본문, 백링크)** — 사용자가 Capacities에서 불편했던 점이다. 타입마다 중심(본문 또는 연결), 계산 정보, 동작이 다르다.
 - **화면 전체를 커스텀 ItemView로 그리기** — 본문을 Obsidian 에디터로 편집할 수 없다. 레이아웃이 MarkdownView 위아래를 채운다.
-- **Atlas 전용 디자인** — 트래커와 같은 플러그인 묶음으로 보이도록 트래커의 레트로 디자인 언어를 쓴다.
+- **트래커와 같은 레트로 디자인** — 처음에 골랐다가 2026-12-22에 바꿨다. 메타데이터와 연결 영역이 박스로 나뉘어 본문과 따로 놀았다.
 - **decision 대체 관계를 이전 결정에 저장(`mnt_superseded_by`)** — 대체 결정을 만들 때 새 결정에 `mnt_supersedes`를 쓰는 것이 자연스럽고 반대 방향은 역방향 링크로 계산한다.
 - **Atlas 객체는 ID 없이 제목 = 파일 이름** — 제목이 같은 객체를 구분할 수 없고 트래커와 생성 규칙이 갈라진다.
 - **Atlas 화면에서 트래커 필드 편집** — 상태와 우선순위 선택지가 트래커 코드에 있다. 읽기 전용으로 보이고 `트래커에서 열기`로 넘긴다.

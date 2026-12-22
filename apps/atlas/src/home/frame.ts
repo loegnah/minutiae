@@ -19,7 +19,7 @@ export interface FrameSpec {
 }
 
 /**
- * The framed top of a screen. The search box lives here and is built once, so a typing user
+ * The top of a screen. The search box lives here and is built once, so a typing user
  * keeps focus and an input method keeps its composition while the content below is redrawn.
  */
 export interface ScreenFrame {
@@ -45,9 +45,8 @@ export function buildFrame(
   handlers: FrameHandlers,
 ): ScreenFrame {
   const page = parent.createDiv({ cls: "atlas-home-page" });
-  const win = page.createDiv({ cls: "atlas-win" });
-  const bar = win.createDiv({ cls: "atlas-titlebar" });
-  bar.createSpan({ cls: "atlas-titlebar-box" });
+  const header = page.createDiv({ cls: "atlas-page-header" });
+  const bar = header.createDiv({ cls: "atlas-titlebar" });
   if (spec.onHome) {
     const home = bar.createEl("button", {
       cls: "atlas-titlebar-home",
@@ -57,10 +56,9 @@ export function buildFrame(
     bar.createSpan({ cls: "atlas-titlebar-sep", text: "/" });
   }
   bar.createSpan({ text: `${spec.glyph} ${spec.barTitle}` });
-  bar.createSpan({ cls: "atlas-stripes" });
   const tag = bar.createSpan({ cls: "atlas-idtag" });
 
-  const head = win.createDiv({ cls: "atlas-objhead atlas-home-head" });
+  const head = header.createDiv({ cls: "atlas-objhead atlas-home-head" });
   const top = head.createDiv({ cls: "atlas-home-headrow" });
   const heading = top.createDiv({ cls: "atlas-home-heading" });
   heading.createDiv({ cls: "atlas-home-title", text: spec.title });
@@ -92,7 +90,7 @@ export function buildFrame(
   }
   if (spec.quick) spec.quick(head.createDiv({ cls: "atlas-home-quick" }));
 
-  const toolbar = win.createDiv({ cls: "atlas-toolbar" });
+  const toolbar = header.createDiv({ cls: "atlas-toolbar" });
   const body = page.createDiv({ cls: "atlas-home-body" });
   return { page, tag, description, search, toolbar, body };
 }

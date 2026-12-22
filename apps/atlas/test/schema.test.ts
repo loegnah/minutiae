@@ -147,7 +147,7 @@ describe("helpers", () => {
   });
 
   it("drops the mnt_ prefix from a label", () => {
-    expect(fieldLabel("mnt_depends_on")).toBe("depends_on");
+    expect(fieldLabel("mnt_depends_on")).toBe("depends on");
     expect(fieldLabel("tags")).toBe("tags");
   });
 });

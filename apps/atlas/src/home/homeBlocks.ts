@@ -41,12 +41,11 @@ export function dataTable(
   return table;
 }
 
-/** A label with a count and a striped rule, as the mockup groups rows. */
+/** A label with a count above a group of rows. */
 export function groupHead(parent: HTMLElement, label: string, count?: number): HTMLElement {
   const head = parent.createDiv({ cls: "atlas-grouphead" });
   head.createSpan({ text: label });
   if (count !== undefined) head.createSpan({ cls: "atlas-grouphead-count", text: String(count) });
-  head.createSpan({ cls: "atlas-stripes" });
   return head;
 }
 

@@ -24,6 +24,10 @@ describe("atlasNav", () => {
     expect(items.map((item) => item.screen).slice(0, 2)).toEqual(["home", "decision"]);
   });
 
+  it("gives every entry its own icon", () => {
+    expect(new Set(items.map((item) => item.icon)).size).toBe(items.length);
+  });
+
   it("counts the objects of each type and leaves home without a count", () => {
     expect(items.map((item) => item.count)).toEqual([null, 3, 2, 2, 4, 2, 3, 3, 1, 2]);
   });

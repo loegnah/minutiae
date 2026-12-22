@@ -52,7 +52,7 @@ describe("creation buttons per layout", () => {
       "meeting",
       [note("meeting", "MTG-1 M")],
       "MTG-1 M",
-      ["◀ 이전 미팅 없음", "다음 미팅 없음 ▶", "+ 다음 미팅 만들기"],
+      ["← 이전 미팅 없음", "다음 미팅 없음 →", "+ 다음 미팅 만들기"],
     ],
     ["note", [note("note", "NOTE-1 N")], "NOTE-1 N", []],
     ["issue", [note("issue", "ISS-1 I")], "ISS-1 I", ["▣ 트래커에서 열기"]],

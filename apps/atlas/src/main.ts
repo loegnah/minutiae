@@ -27,6 +27,7 @@ import { ExpandedBodies, expandedBodiesData, parseExpandedBodies } from "./page/
 import { PageMounter } from "./page/mount";
 import { NoteLines } from "./page/noteLines";
 import { createPageActions } from "./page/pageActions";
+import { PageWidth, parseWidePages, widePagesData } from "./page/pageWidth";
 import { AtlasSidebarView } from "./sidebar";
 import {
   ATLAS_SIDEBAR_VIEW_TYPE,
@@ -69,16 +70,34 @@ export default class MinutiaeAtlasPlugin extends Plugin {
 
   async onload(): Promise<void> {
     const { metadataCache, vault, workspace } = this.app;
-    const bodies = new ExpandedBodies(parseExpandedBodies(await this.loadData()), (paths) => {
-      void this.saveData(expandedBodiesData(paths));
-    });
+    const loaded: unknown = await this.loadData();
+    const expandedPaths = parseExpandedBodies(loaded);
+    const widePages = parseWidePages(loaded);
+    let saved: Record<string, unknown> = {
+      ...expandedBodiesData(expandedPaths),
+      ...widePagesData(widePages),
+    };
+    const save = (part: Record<string, unknown>) => {
+      saved = { ...saved, ...part };
+      void this.saveData(saved);
+    };
+    const bodies = new ExpandedBodies(expandedPaths, (paths) => save(expandedBodiesData(paths)));
+    const pageWidth = new PageWidth(widePages, (wide) => save(widePagesData(wide)));
     const noteLines = new NoteLines(createNoteSource(this.app));
     const actions = createPageActions(this.app, this.objects, (type) => {
       void this.openAtlasView(type, {
         reuseObjectLeaf: (leaf) => isAtlasObjectLeaf(leaf, this.objects),
       });
     });
-    const pages = new PageMounter(this.app, this.objects, this.graph, actions, bodies, noteLines);
+    const pages = new PageMounter(
+      this.app,
+      this.objects,
+      this.graph,
+      actions,
+      bodies,
+      noteLines,
+      pageWidth,
+    );
 
     this.registerEvent(
       metadataCache.on("changed", (file) => {

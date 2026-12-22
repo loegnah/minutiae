@@ -58,6 +58,8 @@ export interface LayoutContext {
   cleanup: CleanupRegistry;
   /** For layouts with `collapseBody`: whether the note body is shown now. */
   body: { expanded: boolean; setExpanded(expanded: boolean): void };
+  /** Adds the button that switches pages between the normal and the full width. */
+  renderWidthToggle(parent: HTMLElement): void;
 }
 
 /** What a layout reads to decide what its page shows. */

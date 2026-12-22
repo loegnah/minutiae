@@ -3,11 +3,12 @@ import { resolveEntityColorHex } from "@minutiae/shared/entityColors";
 import type { ObjectIndexReader } from "../objectGraph";
 import { TYPE_LOOKS } from "../page/typeLook";
 import { OBJECT_TYPES, TYPE_SCHEMAS } from "../schema";
-import { type AtlasScreen, HOME_GLYPH, HOME_SCREEN, TYPE_PLURALS } from "./types";
+import { type AtlasScreen, HOME_SCREEN, TYPE_PLURALS } from "./types";
 
 export interface AtlasNavItem {
   screen: AtlasScreen;
-  glyph: string;
+  /** A Lucide icon name. */
+  icon: string;
   label: string;
   color: string | null;
   count: number | null;
@@ -26,7 +27,7 @@ const NAV_GROUPS = [
 export function atlasNav(index: ObjectIndexReader): AtlasNavGroup[] {
   const home: AtlasNavItem = {
     screen: HOME_SCREEN,
-    glyph: HOME_GLYPH,
+    icon: "house",
     label: "Home",
     color: null,
     count: null,
@@ -37,7 +38,7 @@ export function atlasNav(index: ObjectIndexReader): AtlasNavGroup[] {
       label,
       items: OBJECT_TYPES.filter((type) => TYPE_SCHEMAS[type].group === group).map((type) => ({
         screen: type,
-        glyph: TYPE_LOOKS[type].glyph,
+        icon: TYPE_LOOKS[type].icon,
         label: TYPE_PLURALS[type],
         color: resolveEntityColorHex(TYPE_LOOKS[type].color),
         count: index.list(type).length,

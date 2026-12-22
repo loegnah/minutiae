@@ -195,7 +195,7 @@ export interface PanelParts {
   body: HTMLElement;
 }
 
-/** A framed section with a striped header; `count` and `actions` sit on the header. */
+/** A section with a ruled heading; `count` and `actions` sit on the header. */
 export function panel(
   parent: HTMLElement,
   options: { title: string; count?: number | string; actions?: (header: HTMLElement) => void },
@@ -206,7 +206,6 @@ export function panel(
   if (options.count !== undefined) {
     header.createSpan({ cls: "atlas-panel-count", text: String(options.count) });
   }
-  header.createSpan({ cls: "atlas-stripes" });
   options.actions?.(header);
   return { panel: element, header, body: element.createDiv({ cls: "atlas-panel-body" }) };
 }
@@ -320,7 +319,7 @@ export function timeline(parent: HTMLElement, items: readonly TimelineItem[]): H
   return list;
 }
 
-/** A dashed bar that shows or hides the note body of a hub; the caller keeps the state. */
+/** A text toggle that shows or hides the note body of a hub; the caller keeps the state. */
 export function collapsedMemo(
   parent: HTMLElement,
   options: { expanded: boolean; onToggle: (expanded: boolean) => void },
@@ -425,7 +424,7 @@ export interface ChainNode {
   current: boolean;
 }
 
-/** Nodes in a column joined by arrows; `tail` adds a dashed last node. */
+/** Nodes in a column joined by arrows; `tail` adds a plain last line. */
 export function chain(
   parent: HTMLElement,
   nodes: readonly ChainNode[],

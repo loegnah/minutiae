@@ -1,4 +1,4 @@
-import { ItemView, type WorkspaceLeaf } from "obsidian";
+import { ItemView, type WorkspaceLeaf, setIcon } from "obsidian";
 
 import { type AtlasNavGroup, atlasNav } from "./home/nav";
 import type { AtlasScreen } from "./home/types";
@@ -35,10 +35,6 @@ export function renderAtlasNav(
   pane.setAttribute("data-minutiae-sig", sig);
   pane.replaceChildren();
 
-  const brand = createEl(pane, "div", "minutiae-atlas-brand");
-  createEl(brand, "span", "minutiae-atlas-brand-mark", "A");
-  createEl(brand, "span", "minutiae-atlas-brand-title", "Atlas");
-
   for (const group of groups) {
     const section = createEl(pane, "div", "minutiae-atlas-nav-section");
     if (group.label) createEl(section, "div", "minutiae-atlas-nav-heading", group.label);
@@ -53,7 +49,7 @@ export function renderAtlasNav(
       button.dataset.screen = item.screen;
       if (isActive) button.setAttribute("aria-current", "page");
       if (item.color) button.style.setProperty("--atlas-type-color", item.color);
-      createEl(button, "span", "minutiae-atlas-nav-glyph", item.glyph);
+      setIcon(createEl(button, "span", "minutiae-atlas-nav-icon"), item.icon);
       createEl(button, "span", "minutiae-atlas-nav-label", item.label);
       if (item.count !== null) {
         const count = createEl(button, "span", "minutiae-atlas-nav-count", String(item.count));

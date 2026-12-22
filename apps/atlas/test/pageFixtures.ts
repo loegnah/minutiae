@@ -66,6 +66,7 @@ export function makeContext(object: AtlasObject, options: ContextOptions = {}) {
         expansions.push(expanded);
       },
     },
+    renderWidthToggle: () => {},
   };
   return { ctx, writes, renames, opened, expansions, tracker, plans, pickerChoices, typeIndexes };
 }

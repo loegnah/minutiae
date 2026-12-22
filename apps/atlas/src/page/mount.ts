@@ -14,7 +14,9 @@ import {
 import type { ExpandedBodies } from "./expandedBodies";
 import { layoutFor } from "./layouts";
 import type { NoteLines } from "./noteLines";
-import { ABOVE_CLASS, BELOW_CLASS, rootClasses } from "./pageClasses";
+import { ABOVE_CLASS, BELOW_CLASS, WIDE_PAGE_CLASS, rootClasses } from "./pageClasses";
+import type { PageWidth } from "./pageWidth";
+import { createWidthToggle, syncWidthToggle } from "./widthToggle";
 
 type ViewMode = "source" | "preview";
 
@@ -30,6 +32,7 @@ interface MountedPage {
   above: HTMLElement;
   below: HTMLElement;
   rootClasses: string[];
+  widthToggle: HTMLElement | null;
   cleanup: ReturnType<typeof createCleanupRegistry>;
   observers: MutationObserver[];
   /** A refresh is waiting for the focused input inside the page to lose focus. */
@@ -98,6 +101,7 @@ export class PageMounter {
     private readonly actions: PageActions,
     private readonly bodies: ExpandedBodies,
     private readonly noteLines: NoteLines,
+    private readonly width: PageWidth,
   ) {}
 
   scheduleRefresh(): void {
@@ -172,6 +176,7 @@ export class PageMounter {
       above: createDiv({ cls: ABOVE_CLASS }),
       below: createDiv({ cls: BELOW_CLASS }),
       rootClasses: [],
+      widthToggle: null,
       cleanup: createCleanupRegistry(),
       observers: [],
       refreshDeferred: false,
@@ -199,6 +204,7 @@ export class PageMounter {
       this.setRootClasses(view, page, object, layout.collapseBody === true && !expanded);
     const expanded = this.bodies.has(object.path);
     applyBodyState(expanded);
+    view.contentEl.toggleClass(WIDE_PAGE_CLASS, this.width.isWide());
 
     const ctx: LayoutContext = {
       object,
@@ -212,9 +218,21 @@ export class PageMounter {
           applyBodyState(next);
         },
       },
+      renderWidthToggle: (parent) => {
+        page.widthToggle = createWidthToggle(parent, this.width.isWide(), () => this.toggleWidth());
+      },
     };
     prepared.above(ctx, page.above);
     prepared.below(ctx, page.below);
+  }
+
+  private toggleWidth(): void {
+    this.width.toggle();
+    const wide = this.width.isWide();
+    for (const [view, page] of this.pages) {
+      view.contentEl.toggleClass(WIDE_PAGE_CLASS, wide);
+      if (page.widthToggle) syncWidthToggle(page.widthToggle, wide);
+    }
   }
 
   private setRootClasses(
@@ -280,7 +298,7 @@ export class PageMounter {
     page.cleanup.run();
     page.above.remove();
     page.below.remove();
-    view.contentEl.removeClasses(page.rootClasses);
+    view.contentEl.removeClasses([...page.rootClasses, WIDE_PAGE_CLASS]);
     this.pages.delete(view);
   }
 }
