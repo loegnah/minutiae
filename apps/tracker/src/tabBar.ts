@@ -1,3 +1,4 @@
+import { bindMiddleClick } from "./middleClick";
 import type { BoardView } from "./model";
 import type { TrackerScope } from "./query";
 import type { TrackerStore } from "./store";
@@ -34,8 +35,6 @@ export interface TrackerTabBarOptions {
   showContextMenu?: (event: MouseEvent, items: readonly TrackerTabMenuItem[]) => void;
   doc?: Document;
 }
-
-const MIDDLE_MOUSE_BUTTON = 1;
 
 function scopeIcon(scope: TrackerScope): string {
   if (scope.kind === "all") return "layers";
@@ -113,14 +112,7 @@ export class TrackerTabBar {
       tabEl.classList.toggle("is-active", active);
       tabEl.classList.toggle("is-pinned", Boolean(tab.pinned));
       tabEl.dataset.tabId = tab.id;
-      tabEl.addEventListener("mousedown", (event) => {
-        if (event.button === MIDDLE_MOUSE_BUTTON) event.preventDefault();
-      });
-      tabEl.addEventListener("auxclick", (event) => {
-        if (event.button !== MIDDLE_MOUSE_BUTTON) return;
-        event.preventDefault();
-        this.actions.onClose(tab.id);
-      });
+      bindMiddleClick(tabEl, () => this.actions.onClose(tab.id));
       if (this.showContextMenu) {
         tabEl.addEventListener("contextmenu", (event) => {
           event.preventDefault();

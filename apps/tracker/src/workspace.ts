@@ -12,6 +12,7 @@ import {
   priorityGlyph,
   statusGlyph,
 } from "./choices";
+import { bindMiddleClick } from "./middleClick";
 import {
   type Area,
   type FilterClause,
@@ -22,6 +23,9 @@ import {
   ISSUE_STATUS_META,
   ISSUE_SUB_GROUPS,
   ISSUE_SUB_GROUP_LABELS,
+  NEXT_INITIATIVE_STATUS,
+  NEXT_ISSUE_STATUS,
+  NEXT_PROJECT_STATUS,
   type Initiative,
   type Issue,
   type IssueFilterState,
@@ -992,6 +996,26 @@ export class TrackerWorkspace {
       event.stopPropagation();
       handler(event);
     });
+  }
+
+  private bindStatusAdvance(el: HTMLElement, entity: StatusEntity): void {
+    bindMiddleClick(el, (event) => {
+      event.stopPropagation();
+      this.advanceStatus(entity);
+    });
+  }
+
+  private advanceStatus(entity: StatusEntity): void {
+    if (entity.type === "issue") {
+      const next = NEXT_ISSUE_STATUS[entity.status];
+      if (next) this.runAsync(() => this.store.moveIssue(entity.id, next));
+    } else if (entity.type === "project") {
+      const next = NEXT_PROJECT_STATUS[entity.status];
+      if (next) this.runAsync(() => this.store.moveProject(entity.id, next));
+    } else {
+      const next = NEXT_INITIATIVE_STATUS[entity.status];
+      if (next) this.runAsync(() => this.store.updateInitiative(entity.id, { status: next }));
+    }
   }
 
   private renderHeader(snapshot: TrackerSnapshot): void {
@@ -2133,6 +2157,7 @@ export class TrackerWorkspace {
     const stats = getInitiativeStats(initiative, snapshot);
     const card = this.el("div", "minutiae-tracker-overview-card");
     this.bindSelectable(card, { kind: "initiative", id: initiative.id });
+    this.bindStatusAdvance(card, initiative);
     applyEntityColor(card, resolveInitiativeColor(initiative));
 
     const top = this.el("div", "minutiae-tracker-overview-card-top");
@@ -2233,6 +2258,7 @@ export class TrackerWorkspace {
   private createProjectIssueCard(issue: Issue): HTMLElement {
     const card = this.el("div", "minutiae-tracker-project-issue");
     this.bindSelectable(card, { kind: "issue", id: issue.id });
+    this.bindStatusAdvance(card, issue);
     card.dataset.status = issue.status;
 
     const meta = ISSUE_STATUS_META[issue.status];
@@ -2473,6 +2499,7 @@ export class TrackerWorkspace {
     const card = this.el("article", "minutiae-tracker-card minutiae-tracker-project-card");
     card.draggable = true;
     this.bindSelectable(card, { kind: "project", id: project.id });
+    this.bindStatusAdvance(card, project);
     card.dataset.status = project.status;
     applyEntityColor(card, resolveProjectColor(project, snapshot.initiatives));
 
@@ -2761,6 +2788,7 @@ export class TrackerWorkspace {
     const parentInitiative = this.resolveShownInitiative(snapshot, project);
     const row = this.el("div", "minutiae-tracker-list-row");
     this.bindSelectable(row, { kind: "project", id: project.id });
+    this.bindStatusAdvance(row, project);
     applyEntityColor(row, resolveProjectColor(project, snapshot.initiatives));
 
     const statusSelect = this.createChoiceSelect({
@@ -3365,6 +3393,7 @@ export class TrackerWorkspace {
     const card = this.el("article", "minutiae-tracker-card");
     card.draggable = true;
     this.bindSelectable(card, { kind: "issue", id: issue.id });
+    this.bindStatusAdvance(card, issue);
     card.dataset.status = issue.status;
 
     card.addEventListener("dragstart", (event) => {
@@ -3808,6 +3837,7 @@ export class TrackerWorkspace {
   private createListRow(snapshot: TrackerSnapshot, issue: Issue): HTMLElement {
     const row = this.el("div", "minutiae-tracker-list-row");
     this.bindSelectable(row, { kind: "issue", id: issue.id });
+    this.bindStatusAdvance(row, issue);
 
     const statusSelect = this.createChoiceSelect({
       className: "minutiae-tracker-inline-select",

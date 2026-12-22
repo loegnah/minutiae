@@ -144,6 +144,7 @@ export const WORKSPACE_SHORTCUT_HELP: readonly WorkspaceShortcutHelpEntry[] = [
   { keys: "O", description: "Open selected item's markdown note", category: "item" },
   { keys: "S", description: "Change selected item's status", category: "item" },
   { keys: "P", description: "Change selected issue's priority", category: "item" },
+  { keys: "Middle-click", description: "Move card or row to its next status", category: "item" },
   { keys: "Ctrl+Shift+Backspace", description: "Delete selected issue", category: "item" },
 ];
 

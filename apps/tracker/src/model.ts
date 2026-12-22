@@ -66,6 +66,32 @@ export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 export const INITIATIVE_STATUSES = ["planned", "active", "completed", "canceled"] as const;
 export type InitiativeStatus = (typeof INITIATIVE_STATUSES)[number];
 
+/** Forward step of each status, null at the end; column order would send work into `paused`. */
+export const NEXT_ISSUE_STATUS: Record<IssueStatus, IssueStatus | null> = {
+  backlog: "todo",
+  todo: "progressing",
+  paused: "progressing",
+  progressing: "done",
+  done: null,
+  canceled: null,
+};
+
+export const NEXT_PROJECT_STATUS: Record<ProjectStatus, ProjectStatus | null> = {
+  planned: "progressing",
+  paused: "progressing",
+  progressing: "completed",
+  ongoing: "completed",
+  completed: null,
+  canceled: null,
+};
+
+export const NEXT_INITIATIVE_STATUS: Record<InitiativeStatus, InitiativeStatus | null> = {
+  planned: "active",
+  active: "completed",
+  completed: null,
+  canceled: null,
+};
+
 export const VIEW_MODES = ["kanban", "list"] as const;
 export type ViewMode = (typeof VIEW_MODES)[number];
 

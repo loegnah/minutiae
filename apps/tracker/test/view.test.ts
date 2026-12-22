@@ -6,7 +6,7 @@ import {
   createDefaultBoardViews,
   createMemoryBoardViewSource,
 } from "../src/boardView";
-import { PROJECT_STATUSES, type BoardView } from "../src/model";
+import { PROJECT_STATUSES, type BoardView, type IssueStatus } from "../src/model";
 import { type TrackerScope, createEmptyIssueFilters } from "../src/query";
 import { type SidebarSectionId, TrackerSidebar } from "../src/sidebar";
 import {
@@ -2565,6 +2565,89 @@ describe("TrackerWorkspace initiative board", () => {
       { initiativeId: "INI-1" },
     ]);
     expect(issues).toEqual([{ projectId: "PRJ-1" }]);
+  });
+});
+
+describe("TrackerWorkspace middle-click status advance", () => {
+  const MIDDLE = { button: 1 };
+  const issueCard = (id: string) => `.minutiae-tracker-card[data-issue-id="${id}"]`;
+  const projectCard = (id: string) => `.minutiae-tracker-project-card[data-project-id="${id}"]`;
+
+  function createAdvanceHarness() {
+    const harness = createWorkspaceHarness();
+    const middleClick = async (selector: string, event: Record<string, unknown> = MIDDLE) => {
+      harness.container.querySelector(selector)!.dispatch("auxclick", event);
+      await Bun.sleep(0);
+    };
+    const statusOf = (id: string) => {
+      const { issues, projects, initiatives } = harness.store.getSnapshot();
+      return [...issues, ...projects, ...initiatives].find((item) => item.id === id)!.status;
+    };
+    return { ...harness, middleClick, statusOf };
+  }
+
+  it("walks an issue card from Backlog to Done and stops there", async () => {
+    const { middleClick, statusOf } = createAdvanceHarness();
+    const steps: IssueStatus[] = ["todo", "progressing", "done", "done"];
+    for (const expected of steps) {
+      await middleClick(issueCard("ISS-4"));
+      expect(statusOf("ISS-4")).toBe(expected);
+    }
+  });
+
+  it("resumes a paused issue from its list row", async () => {
+    const { workspace, store, middleClick, statusOf } = createAdvanceHarness();
+    await store.updateIssue("ISS-1", { status: "paused" });
+    workspace.setViewMode("list");
+    await middleClick('.minutiae-tracker-list-row[data-issue-id="ISS-1"]');
+    expect(statusOf("ISS-1")).toBe("progressing");
+  });
+
+  it("completes progressing and ongoing projects and stops there", async () => {
+    const { workspace, middleClick, statusOf } = createAdvanceHarness();
+    workspace.setScope({ kind: "projects" });
+    await middleClick(projectCard("PRJ-1"));
+    await middleClick(projectCard("PRJ-2"));
+    expect(statusOf("PRJ-1")).toBe("completed");
+    expect(statusOf("PRJ-2")).toBe("completed");
+    await middleClick(projectCard("PRJ-2"));
+    expect(statusOf("PRJ-2")).toBe("completed");
+  });
+
+  it("starts a planned project from its list row", async () => {
+    const { workspace, store, middleClick, statusOf } = createAdvanceHarness();
+    await store.updateProject("PRJ-1", { status: "planned" });
+    workspace.setScope({ kind: "projects" });
+    workspace.setViewMode("list");
+    await middleClick('.minutiae-tracker-list-row[data-project-id="PRJ-1"]');
+    expect(statusOf("PRJ-1")).toBe("progressing");
+  });
+
+  it("completes an active initiative", async () => {
+    const { workspace, middleClick, statusOf } = createAdvanceHarness();
+    workspace.setScope({ kind: "initiatives" });
+    await middleClick('.minutiae-tracker-overview-card[data-initiative-id="INI-1"]');
+    expect(statusOf("INI-1")).toBe("completed");
+  });
+
+  it("keeps a click on a nested issue away from the project card around it", async () => {
+    const { workspace, middleClick, statusOf } = createAdvanceHarness();
+    workspace.setScope({ kind: "initiative", initiativeId: "INI-1" });
+    let propagationStopped = false;
+    await middleClick('.minutiae-tracker-project-issue[data-issue-id="ISS-1"]', {
+      ...MIDDLE,
+      stopPropagation: () => {
+        propagationStopped = true;
+      },
+    });
+    expect(statusOf("ISS-1")).toBe("progressing");
+    expect(propagationStopped).toBe(true);
+  });
+
+  it("ignores the right button", async () => {
+    const { middleClick, statusOf } = createAdvanceHarness();
+    await middleClick(issueCard("ISS-4"), { button: 2 });
+    expect(statusOf("ISS-4")).toBe("backlog");
   });
 });
 
