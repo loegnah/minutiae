@@ -3,11 +3,15 @@ import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { TrackerApi, TrackerEntitySummary } from "@minutiae/shared/trackerApi";
+import {
+  TRACKER_ENTITY_TYPES,
+  type TrackerApi,
+  type TrackerEntitySummary,
+} from "@minutiae/shared/trackerApi";
 
 import { type RunningHttpServer, startHttpServer } from "../../server/src/httpServer";
 import { createRpcHandler } from "../../server/src/protocol";
-import { createTrackerTools } from "../../server/src/tools";
+import { createEntityTools } from "../../server/src/tools";
 
 const MAIN = join(import.meta.dir, "../src/main.ts");
 const TOKEN = "a".repeat(64);
@@ -90,8 +94,8 @@ beforeEach(async () => {
     port: 0,
     getToken: () => TOKEN,
     handle: createRpcHandler({ name: "minutiae", version: "0.1.0" }, () =>
-      createTrackerTools(
-        () => fakeTracker,
+      createEntityTools(
+        [{ pluginName: "Tracker", types: TRACKER_ENTITY_TYPES, lookup: () => fakeTracker }],
         (path) => `/vault/${path}`,
       ),
     ),

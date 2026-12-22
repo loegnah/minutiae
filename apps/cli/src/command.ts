@@ -8,7 +8,9 @@ Usage:
   minutiae delete <type> <id>
   minutiae help [command]
 
-Types: area, initiative, project, issue
+Types:
+  area, initiative, project, issue                             work, kept by Minutiae Tracker
+  decision, meeting, note, person, organization, component     knowledge, kept by Minutiae Atlas
 
 Fields:
   name=text       text value

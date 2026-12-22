@@ -1,6 +1,7 @@
 import { normalizePath } from "obsidian";
 import type { App, CachedMetadata, TFile } from "obsidian";
 
+import type { AtlasApiVault } from "./api";
 import type { ObjectVault } from "./create";
 import type { GraphFile, LinkResolver } from "./objectGraph";
 import type { IndexedFile } from "./objectIndex";
@@ -88,5 +89,26 @@ export function createObjectVault(app: App): ObjectVault {
     async createNote(path, content) {
       await vault.create(path, content);
     },
+  };
+}
+
+export function createAtlasApiVault(app: App): AtlasApiVault {
+  const { vault, fileManager, metadataCache } = app;
+  const requireFile = (path: string): TFile => {
+    const file = vault.getFileByPath(path);
+    if (!file) throw new Error(`"${path}" no longer exists.`);
+    return file;
+  };
+  return {
+    ...createObjectVault(app),
+    readNote: (path) => vault.read(requireFile(path)),
+    async processNote(path, update) {
+      await vault.process(requireFile(path), update);
+    },
+    updateFrontmatter: (path, update) => fileManager.processFrontMatter(requireFile(path), update),
+    renameNote: (path, newPath) => fileManager.renameFile(requireFile(path), newPath),
+    trashNote: (path) => fileManager.trashFile(requireFile(path)),
+    linktext: (targetPath, sourcePath) =>
+      metadataCache.fileToLinktext(requireFile(targetPath), sourcePath),
   };
 }

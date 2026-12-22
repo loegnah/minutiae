@@ -3,6 +3,7 @@ import {
   getEntityColorPreset,
   resolveEntityColorHex,
 } from "@minutiae/shared/entityColors";
+import { normalizeNoteBody } from "@minutiae/shared/noteBody";
 import { AbstractInputSuggest, App, Modal, Notice, type TFile, setIcon } from "obsidian";
 
 import { AutoSaveController, type AutoSaveStatus, mergeAutoSaveStatuses } from "./autosave";
@@ -47,7 +48,6 @@ import {
   normalizeLabels,
   parseDateInputValue,
 } from "./model";
-import { normalizeNoteBody } from "./noteBody";
 import { diffNoteLinks, parseNoteLink } from "./noteLinks";
 import {
   type HierarchySnapshot,

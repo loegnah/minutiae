@@ -23,8 +23,10 @@ export interface ObjectVault extends ManifestStore {
   createNote(path: string, content: string): Promise<void>;
 }
 
+export type FrontmatterValue = string | number | boolean | readonly string[];
+
 /** Frontmatter values a new object starts with besides `mnt_object` and `mnt_created`. */
-export type Prefill = Readonly<Record<string, string | readonly string[]>>;
+export type Prefill = Readonly<Record<string, FrontmatterValue>>;
 
 /** What a new object needs; a missing title means the user is asked. */
 export interface CreatePlan {
@@ -70,12 +72,13 @@ function yamlScalar(value: string): string {
 }
 
 export function serializeObjectNote(
-  frontmatter: Readonly<Record<string, string | readonly string[]>>,
+  frontmatter: Readonly<Record<string, FrontmatterValue>>,
   body: string,
 ): string {
   const lines = ["---"];
   for (const [key, value] of Object.entries(frontmatter)) {
     if (typeof value === "string") lines.push(`${key}: ${yamlScalar(value)}`);
+    else if (typeof value !== "object") lines.push(`${key}: ${value}`);
     else if (value.length === 0) lines.push(`${key}: []`);
     else lines.push(`${key}:`, ...value.map((item) => `  - ${yamlScalar(item)}`));
   }
@@ -84,18 +87,24 @@ export function serializeObjectNote(
   return text ? `${lines.join("\n")}\n\n${text}\n` : `${lines.join("\n")}\n`;
 }
 
-/** The note a new object of `type` starts as: its keys, then the type's default body. */
-export function buildObjectNote(type: ObjectType, createdAt: number, prefill: Prefill): string {
-  const frontmatter: Record<string, string | readonly string[]> = {
+/** The note a new object of `type` starts as: its keys, then `body` or the type's default one. */
+export function buildObjectNote(
+  type: ObjectType,
+  createdAt: number,
+  prefill: Prefill,
+  body: string = TYPE_SCHEMAS[type].defaultBody,
+): string {
+  const frontmatter: Record<string, FrontmatterValue> = {
     [SHARED_FRONTMATTER_KEYS.object]: type,
     [SHARED_FRONTMATTER_KEYS.created]: formatCreatedAt(createdAt),
   };
   for (const [key, value] of Object.entries(prefill)) {
-    if (key.startsWith(FRONTMATTER_KEY_PREFIX) && !(key in frontmatter) && value.length > 0) {
+    const isEmpty = (typeof value === "string" || Array.isArray(value)) && value.length === 0;
+    if (key.startsWith(FRONTMATTER_KEY_PREFIX) && !(key in frontmatter) && !isEmpty) {
       frontmatter[key] = value;
     }
   }
-  return serializeObjectNote(frontmatter, TYPE_SCHEMAS[type].defaultBody);
+  return serializeObjectNote(frontmatter, body);
 }
 
 /**
@@ -132,6 +141,7 @@ export async function createObject(
   title: string,
   prefill: Prefill = {},
   now: number = Date.now(),
+  body?: string,
 ): Promise<CreatedObject> {
   const cleanTitle = sanitizeFileName(title);
   if (!cleanTitle) throw new Error("Title is required.");
@@ -146,7 +156,7 @@ export async function createObject(
       taken.push(id);
       continue;
     }
-    await vault.createNote(path, buildObjectNote(type, now, prefill));
+    await vault.createNote(path, buildObjectNote(type, now, prefill, body));
     const basename = parseBasename(path);
     return { type, path, id, title: cleanTitle, basename };
   }

@@ -1,12 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
-import type { TrackerApi, TrackerEntitySummary } from "@minutiae/shared/trackerApi";
+import { ATLAS_ENTITY_TYPES, type AtlasApi } from "@minutiae/shared/atlasApi";
+import {
+  TRACKER_ENTITY_TYPES,
+  type TrackerApi,
+  type TrackerEntitySummary,
+} from "@minutiae/shared/trackerApi";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
 import { type RunningHttpServer, startHttpServer } from "../src/httpServer";
 import { createRpcHandler } from "../src/protocol";
-import { TRACKER_NOT_ENABLED_MESSAGE, createTrackerTools } from "../src/tools";
+import { createEntityTools, notEnabledMessage } from "../src/tools";
 
 const TOKEN = "client-test-token";
 
@@ -63,19 +68,61 @@ const fakeTracker: TrackerApi = {
   },
 };
 
+const decision = {
+  type: "decision" as const,
+  id: "DEC-1",
+  title: "Use HTTP",
+  filePath: "minutiae/object/decision/DEC-1 Use HTTP.md",
+  createdAt: null,
+};
+const atlasSchema = {
+  title: { kind: "text", description: "Name." },
+  duration: { kind: "number", description: "In minutes." },
+  attendees: { kind: "link[]", target: "person", description: "Replaces all." },
+  related: { kind: "link[]", description: "Replaces all." },
+} as const;
+
+const fakeAtlas: AtlasApi = {
+  version: 1,
+  entitySchemas: {
+    decision: atlasSchema,
+    meeting: atlasSchema,
+    note: atlasSchema,
+    person: atlasSchema,
+    organization: atlasSchema,
+    component: atlasSchema,
+  },
+  listEntities: (type) => {
+    calls.push({ op: "atlas list", type });
+    return [decision];
+  },
+  getEntity: async () => ({ ...decision, body: "Why", linkedFrom: [] }),
+  createEntity: async () => ({ ...decision, body: "", linkedFrom: [] }),
+  updateEntity: async () => null,
+  deleteEntity: async (type, id) => {
+    calls.push({ op: "atlas delete", type, id });
+    return true;
+  },
+};
+
 let tracker: TrackerApi | null = fakeTracker;
+let atlas: AtlasApi | null = fakeAtlas;
 let server: RunningHttpServer;
 let client: Client;
 
 beforeEach(async () => {
   tracker = fakeTracker;
+  atlas = fakeAtlas;
   calls = [];
   server = await startHttpServer({
     port: 0,
     getToken: () => TOKEN,
     handle: createRpcHandler({ name: "minutiae", version: "0.1.0" }, () =>
-      createTrackerTools(
-        () => tracker,
+      createEntityTools(
+        [
+          { pluginName: "Tracker", types: TRACKER_ENTITY_TYPES, lookup: () => tracker },
+          { pluginName: "Atlas", types: ATLAS_ENTITY_TYPES, lookup: () => atlas },
+        ],
         (vaultPath) => `/vault/${vaultPath}`,
       ),
     ),
@@ -111,11 +158,13 @@ describe("MCP server with the official SDK client", () => {
 
     expect(tools.map((tool) => tool.name)).toEqual(["list", "get", "create", "update", "delete"]);
     expect(tools[0].inputSchema.properties?.type).toMatchObject({
-      enum: ["area", "initiative", "project", "issue"],
+      enum: [...TRACKER_ENTITY_TYPES, ...ATLAS_ENTITY_TYPES],
     });
     const create = tools.find((tool) => tool.name === "create")!;
     expect(create.description).toContain("status: todo | progressing. Default: todo.");
     expect(create.description).toContain("project: project id. Id of a project; null unlinks.");
+    expect(create.description).toContain("attendees: array of person ids. Replaces all.");
+    expect(create.description).toContain("related: array of any ids. Replaces all.");
   });
 
   it("lists with the given type and status", async () => {
@@ -162,6 +211,24 @@ describe("MCP server with the official SDK client", () => {
     ]);
   });
 
+  it("sends knowledge types to Atlas", async () => {
+    const list = await client.callTool({ name: "list", arguments: { type: "decision" } });
+    const got = await client.callTool({
+      name: "get",
+      arguments: { type: "decision", id: "DEC-1" },
+    });
+    await client.callTool({ name: "delete", arguments: { type: "decision", id: "DEC-1" } });
+
+    expect(JSON.parse(firstText(list))).toEqual([
+      { ...decision, absolutePath: `/vault/${decision.filePath}` },
+    ]);
+    expect(JSON.parse(firstText(got))).toMatchObject({ body: "Why", linkedFrom: [] });
+    expect(calls).toEqual([
+      { op: "atlas list", type: "decision" },
+      { op: "atlas delete", type: "decision", id: "DEC-1" },
+    ]);
+  });
+
   it("deletes and reports it", async () => {
     const result = await client.callTool({
       name: "delete",
@@ -175,7 +242,7 @@ describe("MCP server with the official SDK client", () => {
 describe("MCP tool errors tell the model how to fix the call", () => {
   it("names the valid types for a wrong type", async () => {
     expect(await callError("list", { type: "task" })).toBe(
-      '"type" must be one of: area, initiative, project, issue (got "task").',
+      '"type" must be one of: area, initiative, project, issue, decision, meeting, note, person, organization, component (got "task").',
     );
     expect(await callError("get", {})).toContain('"type" must be one of:');
   });
@@ -220,9 +287,14 @@ describe("MCP tool errors tell the model how to fix the call", () => {
     );
   });
 
-  it("reports a disabled or mismatched tracker plugin", async () => {
+  it("reports the plugin that is off and keeps the other one working", async () => {
     tracker = null;
 
-    expect(await callError("list", { type: "issue" })).toBe(TRACKER_NOT_ENABLED_MESSAGE);
+    expect(await callError("list", { type: "issue" })).toBe(notEnabledMessage("Tracker"));
+    const list = await client.callTool({ name: "list", arguments: { type: "decision" } });
+    expect(list.isError).toBeUndefined();
+
+    atlas = null;
+    expect(await callError("list", { type: "decision" })).toBe(notEnabledMessage("Atlas"));
   });
 });

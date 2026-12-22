@@ -1,3 +1,5 @@
+import { parseStatusFilter, validateEntityFields } from "@minutiae/shared/entityApi";
+import { isInSecretsFolder } from "@minutiae/shared/objectFolders";
 import type {
   TrackerApi,
   TrackerEntityDetail,
@@ -7,7 +9,7 @@ import type {
   TrackerListFilter,
 } from "@minutiae/shared/trackerApi";
 
-import { ENTITY_SCHEMAS, toStoreFields, validateFields } from "./entityFields";
+import { ENTITY_SCHEMAS, toStoreFields } from "./entityFields";
 import type { TrackerEntity, TrackerSnapshot } from "./model";
 import {
   compareIssuesManual,
@@ -81,31 +83,40 @@ function summarize(entity: TrackerEntity, snapshot: TrackerSnapshot): TrackerEnt
   }
 }
 
-/** Returns the statuses to keep, or null for no filtering. */
-function parseStatusFilter(type: TrackerEntityType, status: string | undefined): string | null {
-  if (status === "all") return null;
-  const valid = ENTITY_SCHEMAS[type].status?.values;
-  if (!valid) {
-    if (status === undefined) return null;
-    throw new Error(`An ${type} has no status, so it cannot be filtered by one.`);
-  }
-  if (status === undefined) return type === "issue" ? "progressing" : null;
-  if (valid.includes(status)) return status;
-  throw new Error(`Unknown ${type} status "${status}". Use one of: ${valid.join(", ")}, or "all".`);
+function withoutSecrets<T extends { filePath: string }>(entities: readonly T[]): T[] {
+  return entities.filter((entity) => !isInSecretsFolder(entity.filePath));
 }
 
 export function createTrackerApi(store: TrackerStore): TrackerApi {
-  const entitiesOf = (type: TrackerEntityType) => getEntitiesOfType(store.getSnapshot(), type);
+  const visibleSnapshot = (): TrackerSnapshot => {
+    const snapshot = store.getSnapshot();
+    return {
+      ...snapshot,
+      areas: withoutSecrets(snapshot.areas),
+      initiatives: withoutSecrets(snapshot.initiatives),
+      projects: withoutSecrets(snapshot.projects),
+      issues: withoutSecrets(snapshot.issues),
+    };
+  };
+  const entitiesOf = (type: TrackerEntityType) => getEntitiesOfType(visibleSnapshot(), type);
+  const validate = (
+    type: TrackerEntityType,
+    fields: Record<string, unknown>,
+    mode: "create" | "update",
+  ) =>
+    validateEntityFields(type, ENTITY_SCHEMAS[type], fields, mode, (target) =>
+      entitiesOf(target as TrackerEntityType),
+    );
 
   const detail = async (type: TrackerEntityType, id: string): Promise<TrackerEntityDetail> => {
     const entity = entitiesOf(type).find((item) => item.id === id)!;
     return {
-      ...summarize(entity, store.getSnapshot()),
+      ...summarize(entity, visibleSnapshot()),
       body: await store.readEntityBody(type, id),
     };
   };
 
-  // The casts below are safe: validateFields has checked every value against its schema.
+  // The casts below are safe: validate has checked every value against its schema.
   const createInStore = (type: TrackerEntityType, fields: Record<string, unknown>) => {
     switch (type) {
       case "area":
@@ -135,8 +146,13 @@ export function createTrackerApi(store: TrackerStore): TrackerApi {
     version: 2,
     entitySchemas: ENTITY_SCHEMAS,
     listEntities(type, filter: TrackerListFilter = {}) {
-      const status = parseStatusFilter(type, filter.status);
-      const snapshot = store.getSnapshot();
+      const status = parseStatusFilter(
+        type,
+        ENTITY_SCHEMAS[type],
+        filter.status,
+        type === "issue" ? "progressing" : null,
+      );
+      const snapshot = visibleSnapshot();
       const entities =
         type === "issue" ? [...snapshot.issues].sort(compareIssuesManual) : entitiesOf(type);
       return entities
@@ -147,13 +163,13 @@ export function createTrackerApi(store: TrackerStore): TrackerApi {
       return entitiesOf(type).some((item) => item.id === id) ? detail(type, id) : null;
     },
     async createEntity(type, fields) {
-      validateFields(type, fields, "create", entitiesOf);
+      validate(type, fields, "create");
       const created = await createInStore(type, toStoreFields(fields));
       return detail(type, created.id);
     },
     async updateEntity(type, id, fields) {
       if (!entitiesOf(type).some((item) => item.id === id)) return null;
-      validateFields(type, fields, "update", entitiesOf);
+      validate(type, fields, "update");
       const { body, ...patch } = toStoreFields(fields);
       if (Object.keys(patch).length > 0) await updateInStore(type, id, patch);
       if (typeof body === "string") {
@@ -161,6 +177,8 @@ export function createTrackerApi(store: TrackerStore): TrackerApi {
       }
       return detail(type, id);
     },
-    deleteEntity: (type, id) => store.deleteEntity(type, id),
+    async deleteEntity(type, id) {
+      return entitiesOf(type).some((item) => item.id === id) && store.deleteEntity(type, id);
+    },
   };
 }

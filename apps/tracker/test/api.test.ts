@@ -342,3 +342,51 @@ describe("createTrackerApi writes", () => {
     expect(await api.deleteEntity("issue", "ISS-1")).toBe(false);
   });
 });
+
+describe("notes in a secrets folder", () => {
+  const notes: SeedNote[] = [
+    ...hierarchyNotes,
+    {
+      path: "minutiae/object/project/secrets/PRJ-2 Hidden project.md",
+      fields: { type: "project", initiative: "INI-1" },
+    },
+    {
+      path: "minutiae/object/issue/ISS-1 Open.md",
+      fields: { type: "issue", status: "progressing", project: "PRJ-2" },
+    },
+    {
+      path: "minutiae/object/issue/secrets/ISS-2 Hidden issue.md",
+      fields: { type: "issue", status: "progressing", project: "PRJ-1" },
+      body: "Hidden body",
+    },
+  ];
+
+  it("are missing from lists, reads and the parents of other entities", async () => {
+    const api = createApi(notes);
+
+    expect(api.listEntities("issue", { status: "all" }).map((item) => item.id)).toEqual(["ISS-1"]);
+    expect(api.listEntities("project").map((item) => item.id)).toEqual(["PRJ-1"]);
+    expect(await api.getEntity("issue", "ISS-2")).toBeNull();
+    expect(await api.getEntity("issue", "ISS-1")).toMatchObject({ project: null });
+  });
+
+  it("cannot be changed, deleted or linked to, and errors do not name them", async () => {
+    const { vault, api } = createVaultAndApi(notes);
+    const path = "minutiae/object/issue/secrets/ISS-2 Hidden issue.md";
+
+    expect(await api.updateEntity("issue", "ISS-2", { body: "x" })).toBeNull();
+    expect(await api.deleteEntity("issue", "ISS-2")).toBe(false);
+    expect(await vault.readBody(path)).toBe("Hidden body");
+    const error = await api
+      .updateEntity("issue", "ISS-1", { project: "PRJ-2" })
+      .catch((caught: Error) => caught.message);
+    expect(error).toContain("PRJ-1 (Core)");
+    expect(error).not.toContain("Hidden project");
+  });
+
+  it("do not give their id to a new note", async () => {
+    const api = createApi(notes);
+
+    expect((await api.createEntity("issue", { title: "New" })).id).toBe("ISS-3");
+  });
+});

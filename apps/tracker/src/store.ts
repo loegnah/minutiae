@@ -1,4 +1,5 @@
 import { normalizeEntityColor } from "@minutiae/shared/entityColors";
+import { extractNoteBody, normalizeNoteBody, replaceNoteBody } from "@minutiae/shared/noteBody";
 import {
   addObjectManifestIdPrefix,
   addObjectManifestUser,
@@ -39,7 +40,6 @@ import {
   normalizeProjectStatus,
   parseEntityFromFrontmatter,
 } from "./model";
-import { extractNoteBody, normalizeNoteBody, replaceNoteBody } from "./noteBody";
 import {
   type NoteLinkChanges,
   applyNoteLinkChanges,

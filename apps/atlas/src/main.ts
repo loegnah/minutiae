@@ -1,6 +1,8 @@
+import type { AtlasApi } from "@minutiae/shared/atlasApi";
 import { isAtlasObjectType } from "@minutiae/shared/objectTypes";
 import { MarkdownView, Plugin, TFile, type WorkspaceLeaf } from "obsidian";
 
+import { createAtlasApi } from "./api";
 import { type AtlasLeafSnapshot, resolveAtlasScreen } from "./atlasNavigation";
 import { registerObjectCommands } from "./commands";
 import { type AtlasScreen, HOME_SCREEN, isAtlasScreen } from "./home/types";
@@ -16,6 +18,7 @@ import { ObjectGraph } from "./objectGraph";
 import { ObjectIndex } from "./objectIndex";
 import { registerAtlasInSharedTypes } from "./objectManifest";
 import {
+  createAtlasApiVault,
   createLinkResolver,
   createManifestStore,
   createNoteSource,
@@ -63,6 +66,8 @@ type SidebarRequest = { kind: "sync"; leaf: WorkspaceLeaf | null } | { kind: "op
 export default class MinutiaeAtlasPlugin extends Plugin {
   readonly objects = new ObjectIndex();
   readonly graph = new ObjectGraph(this.objects, createLinkResolver(this.app));
+  /** Read by other plugins through `app.plugins.getPlugin(ATLAS_PLUGIN_ID)`; null until the vault is indexed. */
+  api: AtlasApi | null = null;
   private rememberedLeftLeaf: WorkspaceLeaf | null = null;
   private syncingSidebar = false;
   private activeSyncMainLeaf: WorkspaceLeaf | null = null;
@@ -208,6 +213,12 @@ export default class MinutiaeAtlasPlugin extends Plugin {
     workspace.onLayoutReady(() => {
       this.objects.rebuild(listIndexedFiles(this.app));
       this.rebuildGraph();
+      this.api = createAtlasApi({
+        objects: this.objects,
+        graph: this.graph,
+        vault: createAtlasApiVault(this.app),
+        resolveLink: createLinkResolver(this.app),
+      });
       this.refreshSidebars();
       void this.syncSidebarForLeaf(workspace.getMostRecentLeaf());
       void this.registerInSharedTypes();

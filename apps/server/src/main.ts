@@ -6,7 +6,7 @@ import { MCP_SERVER_NAME, type ServerSettings, generateToken, normalizeSettings 
 import { MCP_PATH, type RpcHandler, type RunningHttpServer, startHttpServer } from "./httpServer";
 import { createRpcHandler } from "./protocol";
 import { ServerSettingTab } from "./settings";
-import { createTrackerTools, findTrackerApi } from "./tools";
+import { createEntityTools, findEntitySources } from "./tools";
 
 type ServerState =
   | { kind: "stopped" }
@@ -96,9 +96,8 @@ export default class MinutiaeServerPlugin extends Plugin {
 
   private createRpcHandler(): RpcHandler {
     return createRpcHandler({ name: MCP_SERVER_NAME, version: this.manifest.version }, () =>
-      createTrackerTools(
-        () => findTrackerApi(this.app),
-        (vaultPath) => this.resolveAbsolutePath(vaultPath),
+      createEntityTools(findEntitySources(this.app), (vaultPath) =>
+        this.resolveAbsolutePath(vaultPath),
       ),
     );
   }

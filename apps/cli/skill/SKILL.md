@@ -1,6 +1,6 @@
 ---
 name: minutiae
-description: Read and edit the user's Minutiae Tracker areas, initiatives, projects and issues in Obsidian with the `minutiae` CLI. Use when the user mentions the tracker (트래커), a tracked issue (이슈) or project, or an id such as ISS-12, PRJ-3, INI-6 or AREA-2, and no minutiae MCP tools are available. Not for GitHub or Jira issues.
+description: Read and edit the user's Minutiae notes in Obsidian with the `minutiae` CLI - Tracker areas, initiatives, projects and issues, and Atlas decisions, meetings, notes, people, organizations and components. Use when the user mentions the tracker (트래커) or Atlas, a tracked issue (이슈) or project, a recorded decision or meeting (결정, 회의록), or an id such as ISS-12, PRJ-3, DEC-4 or MTG-2, and no minutiae MCP tools are available. Not for GitHub or Jira issues.
 ---
 
 # Minutiae
@@ -8,15 +8,19 @@ description: Read and edit the user's Minutiae Tracker areas, initiatives, proje
 ```bash
 minutiae list issue                  # progressing issues only
 minutiae list issue --status all
-minutiae get issue ISS-12            # includes the note body
+minutiae list decision               # every status
+minutiae get decision DEC-4          # body, plus linkedFrom: notes that link to it
 minutiae create issue title="Fix login" project=PRJ-3 body=@- <<'EOF'
 Markdown body
 EOF
+minutiae create meeting title="Weekly" date=2026-12-22T10:30 attendees:='["PER-1"]'
 minutiae update issue ISS-12 status=done labels:='["ui"]' project:=null
 ```
 
+- Types: area, initiative, project, issue (work) and decision, meeting, note, person, organization, component (knowledge).
 - Run `minutiae help create` for the fields and allowed values of each type before the first write.
-- `body` replaces the whole note body. To add to it, run `get` first and send back the full text.
+- `body` and list fields replace the whole value. To add to them, run `get` first and send back everything.
+- Links take ids, not titles. Find the id with `minutiae list <type>`. A link whose `type` is null has no usable id: send back its `link` text to keep it.
 - Change a note only when the user asks for it. Run `minutiae delete` only when they ask to delete that item.
-- Change notes with this CLI, not by editing the files: the tracker assigns ids and keeps start and completion times.
+- Change notes with this CLI, not by editing the files: the plugins assign ids and keep links and times correct.
 - If the server cannot be reached, ask the user to open Obsidian. Do not fall back to editing files.

@@ -15,7 +15,7 @@ Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 �
   - **3계층 작업 관리**: `minutiae/object/<type>/`(area, initiative, project, issue)의 노트로 이니셔티브, 프로젝트, 이슈를 관리한다. 노트는 폴더와 `mnt_object`가 둘 다 맞을 때만 읽는다. 파일 이름 `<ID> <제목>.md`가 ID와 제목을 담고 ID 접두사는 각 타입 폴더 `object.json`의 `idPrefix`다. 관계 키(`mnt_area`, `mnt_initiative`, `mnt_project`)는 wikilink로 저장한다. 프로젝트와 이슈는 상위 미지정 상태도 허용한다.
   - **이슈·프로젝트 칸반·리스트 뷰 & Display**: 이슈(`backlog`, `todo`, `paused`, `progressing`, `done`, `canceled`)와 프로젝트(`planned`, `paused`, `progressing`, `ongoing`, `completed`, `canceled`) 모두 칸반(드래그앤드롭 상태 이동·순서 정렬)과 리스트 뷰를 제공한다. `Display` 팝오버와 컬럼 숨김 버튼으로 상태를 완전히 숨기거나 다시 표시할 수 있다. 이슈 칸반은 기본으로 각 컬럼 안의 이슈를 프로젝트 헤더 아래에 트리 형태로 묶어 보여 주며(그룹별 접기 지원), `Display → Group by project` 스위치로 끌 수 있다.
   - **Linear 스타일 필터 & 커스텀 뷰**: 속성별 `is` / `is not` 다중 필터 칩(`+ Filter`), `Save as view`, 오른쪽 사이드바 `Views` 섹션에서 커스텀 뷰를 생성·편집·조회할 수 있다. 우클릭 컨텍스트 메뉴로 편집·상태/우선순위 변경·삭제를 바로 실행한다.
-  - **공개 API**: 다른 플러그인은 `app.plugins.getPlugin("minutiae-tracker").api`로 이슈를 읽는다. 계약 타입은 `@minutiae/shared/trackerApi`의 `TrackerApi`다.
+  - **공개 API**: 다른 플러그인은 `app.plugins.getPlugin("minutiae-tracker").api`로 area, initiative, project, issue를 읽고 쓴다. `secrets/` 폴더의 노트는 없는 것으로 다룬다. 계약 타입은 `@minutiae/shared/trackerApi`의 `TrackerApi`다.
   - **전역 커맨드 및 뷰 내부 키보드 단축키**: 트래커 열기·사이드바·이슈/프로젝트/이니셔티브/Area/뷰 생성·스코프 이동 커맨드는 기본 전역 단축키 없이 등록되며 `설정 → 단축키`에서 원하는 키를 자유롭게 지정할 수 있다. 트래커 뷰 내부에서는 `C`/`Shift+P`/`Shift+I`/`Shift+V`(생성), `V`(칸반↔리스트), `/`(검색), `F`(필터), `D`(Display), `1`~`3`(스코프 이동), `J`/`K`/`H`/`L`(카드·행 탐색), `Enter`/`E`/`O`/`S`/`P`(열기·편집·노트·상태·우선순위), `?`(단축키 안내)를 지원한다.
   - **가운데 클릭으로 다음 상태**: 보드의 카드나 리스트 행을 마우스 가운데 버튼으로 클릭하면 다음 상태로 넘어간다. 이슈는 `backlog → todo → progressing → done`, 프로젝트는 `planned → progressing → completed`, 이니셔티브는 `planned → active → completed` 순서다. `paused`는 `progressing`으로 돌아가고, `ongoing` 프로젝트는 `completed`로 넘어간다. 완료·취소 상태는 바뀌지 않는다.
 
@@ -24,10 +24,11 @@ Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 �
   - **타입별 화면**: 객체를 열면 에디터 위아래에 그 타입의 화면이 붙는다. 문서형은 본문이 중심이고(decision 대체 사슬, meeting 액션 아이템과 이전·다음 미팅) 허브형은 연결이 중심이며 본문은 접힌 메모다(initiative의 project 진행률, person의 미팅 이력, component의 의존 관계). 속성 이름은 `mnt_`를 뗀 값으로 보이고 트래커 필드는 읽기 전용이다.
   - **Atlas 탭(홈과 타입 인덱스)과 사이드바**: 왼쪽 리본 아이콘이나 명령 `Open Atlas`로 Atlas 탭을 연다. 이미 열려 있으면 그 탭으로 가고 마지막으로 본 화면을 기억한다. 자체 Atlas 사이드바(Home, 문서형·허브형 타입별 목록, 색상·객체 수)는 왼쪽 사이드바가 열려 있을 때 Atlas 탭이나 Atlas가 지원하는 9개 타입 객체 노트로 포커스가 가면 자동으로 표시되고, 그 외 노트로 가면 직전에 보던 왼쪽 탭(없으면 `minutiae-explorer` → 기본 파일 탐색기)으로 돌아간다. 명령 `Open Atlas Sidebar`로 직접 열 수도 있다. 타입 인덱스 제목 표시줄의 `◎ Atlas`를 누르면 Home으로 돌아간다. Home은 전체 객체 검색(ID, 제목), 빠른 만들기, 타입별 칸, 최근 수정, 검토 대기 decision, 열린 액션 아이템을 보인다. 타입 인덱스는 타입마다 모양이 다르다(decision 기록표, meeting 일정표, note 최근 수정 목록, issue 표와 트래커 입구, initiative·organization·component 카드, project initiative별 표, person 조직별 갤러리). 검색과 필터 칩으로 좁히고 `+ New`로 만든다. 객체 화면 제목 표시줄의 타입 이름을 누르면 그 타입의 인덱스가 열린다.
   - **만들기와 링크**: 명령 `New decision` 등(area 제외)으로 객체를 만들고 편집 중이면 커서 위치에 `[[<ID> <제목>|<제목>]]`을 넣는다. 화면의 버튼으로 관계를 미리 채운 객체(대체 결정, 다음 미팅 등)를 만든다. `@`를 입력하면 객체를 ID나 제목으로 찾아 링크한다. `Set object type`은 노트를 새 ID와 함께 타입 폴더로 옮긴다.
+  - **공개 API**: 다른 플러그인은 `app.plugins.getPlugin("minutiae-atlas").api`로 Atlas 전용 타입(decision, meeting, note, person, organization, component)을 읽고 쓴다. 볼트 색인이 끝나기 전에는 `null`이다. `secrets/` 폴더의 노트는 없는 것으로 다룬다. 계약 타입은 `@minutiae/shared/atlasApi`의 `AtlasApi`다.
 
 - **Minutiae Server** (`apps/server`, id `minutiae-server`, 데스크톱 전용)
   - **로컬 MCP 서버**: Obsidian이 켜져 있는 동안 `http://127.0.0.1:44000/mcp`에서 Streamable HTTP MCP 서버를 연다. 모바일에서는 로드되지 않는다.
-  - **tool**: `list`, `get`, `create`, `update`, `delete`가 `type`(area, initiative, project, issue)을 받아 트래커 노트를 읽고 쓴다. 이슈 `list`는 기본으로 `progressing`만 돌려주고 노트 본문은 `get`에 들어 있다. 응답의 `filePath`는 볼트 기준 경로, `absolutePath`는 디스크의 노트 경로다. Minutiae Tracker가 켜져 있어야 한다.
+  - **tool**: `list`, `get`, `create`, `update`, `delete`가 `type`을 받아 노트를 읽고 쓴다. area, initiative, project, issue는 Minutiae Tracker가, decision, meeting, note, person, organization, component는 Minutiae Atlas가 처리하므로 해당 플러그인이 켜져 있어야 한다. 이슈 `list`는 기본으로 `progressing`만 돌려주고 노트 본문은 `get`에 들어 있다. Atlas 타입의 `get`은 그 노트를 가리키는 노트도 `linkedFrom`으로 돌려준다. 응답의 `filePath`는 볼트 기준 경로, `absolutePath`는 디스크의 노트 경로다.
   - **설정**: `설정 → Minutiae Server`에서 서버 상태를 보고, 포트를 바꾸고(1024-65535), 접근 토큰을 복사하거나 다시 만든다. 포트를 열지 못하면 Notice로 알린다.
 
 ## MCP 클라이언트 등록
@@ -53,7 +54,7 @@ Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 �
 
 ## CLI (`minutiae`)
 
-MCP를 쓸 수 없는 에이전트나 셸에서 트래커 노트를 읽고 쓴다. Minutiae Server를 호출하므로 Obsidian이 켜져 있어야 한다.
+MCP를 쓸 수 없는 에이전트나 셸에서 트래커 노트와 Atlas 객체를 읽고 쓴다. Minutiae Server를 호출하므로 Obsidian이 켜져 있어야 한다.
 
 ```bash
 # 설치: PATH에 있는 폴더에 링크 (Bun 필요)
@@ -63,6 +64,7 @@ minutiae list issue --status todo
 minutiae get issue ISS-12
 minutiae create issue title="로그인 수정" project=PRJ-12 body=@body.md
 minutiae update issue ISS-12 status=done labels:='["ui"]'
+minutiae create meeting title="주간 회의" date=2026-12-22T10:30 attendees:='["PER-1"]'
 minutiae help create   # 타입별 필드와 허용 값
 ```
 
@@ -77,7 +79,7 @@ apps/tracker/      Minutiae Tracker 플러그인 (manifest.json · src/ · style
 apps/atlas/        Minutiae Atlas 플러그인 (manifest.json · src/ · styles.css · test/)
 apps/server/       Minutiae Server 플러그인 (manifest.json · src/ · styles.css · test/)
 apps/cli/          minutiae CLI와 에이전트 스킬 (플러그인이 아니라 빌드·배포되지 않음)
-packages/shared/   @minutiae/shared — 설정 로드·토글 공용 헬퍼, 트래커 API 계약 타입 (빌드 때 각 main.js에 번들됨)
+packages/shared/   @minutiae/shared — 설정 로드·토글 공용 헬퍼, 트래커·Atlas API 계약과 필드 검증 (빌드 때 각 main.js에 번들됨)
 theme/             Minutiae 테마
 script/            build · deploy · setup
 dist/<id>/         빌드 결과물 (플러그인마다 main.js · manifest.json · styles.css)

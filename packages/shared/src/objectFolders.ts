@@ -20,6 +20,11 @@ export function isInObjectTypeFolder(path: string, type: string): boolean {
   return path.startsWith(`${objectTypeFolder(type)}/`);
 }
 
+/** True for a note in a `secrets/` folder at any depth; an API that serves LLM tools must leave it out. */
+export function isInSecretsFolder(path: string): boolean {
+  return path.split("/").slice(0, -1).includes(SECRETS_FOLDER_NAME);
+}
+
 /** `object.json` lists the plugins that use its type folder; other fields are kept as found. */
 export interface ObjectManifest {
   usedBy: string[];

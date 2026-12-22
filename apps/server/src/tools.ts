@@ -1,40 +1,61 @@
-import {
-  TRACKER_ENTITY_TYPES,
-  TRACKER_PLUGIN_ID,
-  type TrackerApi,
-  type TrackerEntityType,
-  type TrackerFieldSpec,
-} from "@minutiae/shared/trackerApi";
+import { ATLAS_ENTITY_TYPES, ATLAS_PLUGIN_ID } from "@minutiae/shared/atlasApi";
+import type { EntityApi, EntityFieldSpec } from "@minutiae/shared/entityApi";
+import { TRACKER_ENTITY_TYPES, TRACKER_PLUGIN_ID } from "@minutiae/shared/trackerApi";
 import type { App } from "obsidian";
 
 import { type McpTool, textResult } from "./protocol";
 
-export const TRACKER_NOT_ENABLED_MESSAGE =
-  "Minutiae Tracker plugin is not enabled in this vault, or its version does not match " +
-  "this plugin. Enable it (and update both Minutiae plugins together) and try again.";
+/** A plugin that owns some entity types; every type belongs to exactly one source. */
+export interface EntitySource {
+  pluginName: string;
+  types: readonly string[];
+  /** Null when the plugin is off or its API version is not the expected one. */
+  lookup: () => EntityApi | null;
+}
 
-export type TrackerApiLookup = () => TrackerApi | null;
 /** Vault-relative path to an absolute one; null when the vault is not on a local disk. */
 export type AbsolutePathResolver = (vaultPath: string) => string | null;
 
 const RESULT_DESCRIPTION =
   "Each item has type, id, title, filePath (relative to the vault), absolutePath (the note on disk), " +
-  "and the fields listed under create. Links come back as {id, title} or null. " +
-  "Issues also have createdAt, startedAt and completedAt as ISO 8601 UTC or null " +
+  "and the fields listed under create. A link comes back as an object with id and title, or null. " +
+  "Issues and knowledge types have createdAt, and issues startedAt and completedAt, as ISO 8601 UTC or null " +
   "(startedAt is set when work first starts, completedAt only while status is done).";
 
+export function notEnabledMessage(pluginName: string): string {
+  return (
+    `${pluginName} plugin is not enabled in this vault, is still loading, or its version does not match ` +
+    "this plugin. Enable it (and update the Minutiae plugins together) and try again."
+  );
+}
+
 /** `app.plugins` is not in the public Obsidian API, so a missing piece means "not enabled". */
-export function findTrackerApi(app: App): TrackerApi | null {
+function findPluginApi(app: App, pluginId: string, version: number): EntityApi | null {
   const plugins = (app as unknown as { plugins?: { getPlugin(id: string): unknown } }).plugins;
-  const tracker = plugins?.getPlugin(TRACKER_PLUGIN_ID) as { api?: TrackerApi } | null | undefined;
-  return tracker?.api?.version === 2 ? tracker.api : null;
+  const plugin = plugins?.getPlugin(pluginId) as { api?: EntityApi | null } | null | undefined;
+  return plugin?.api?.version === version ? plugin.api : null;
+}
+
+export function findEntitySources(app: App): EntitySource[] {
+  return [
+    {
+      pluginName: "Minutiae Tracker",
+      types: TRACKER_ENTITY_TYPES,
+      lookup: () => findPluginApi(app, TRACKER_PLUGIN_ID, 2),
+    },
+    {
+      pluginName: "Minutiae Atlas",
+      types: ATLAS_ENTITY_TYPES,
+      lookup: () => findPluginApi(app, ATLAS_PLUGIN_ID, 1),
+    },
+  ];
 }
 
 function toJsonText(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
-function describeKind(spec: TrackerFieldSpec): string {
+function describeKind(spec: EntityFieldSpec): string {
   switch (spec.kind) {
     case "text":
       return "text";
@@ -44,50 +65,62 @@ function describeKind(spec: TrackerFieldSpec): string {
       return spec.values!.join(" | ");
     case "color":
       return "color";
+    case "number":
+      return "number";
+    case "date":
+      return "YYYY-MM-DD";
+    case "datetime":
+      return "YYYY-MM-DDTHH:mm";
+    case "checkbox":
+      return "true | false";
     case "link":
-      return `${spec.target} id`;
+      return `${spec.target ?? "any"} id`;
+    case "link[]":
+      return `array of ${spec.target ?? "any"} ids`;
   }
 }
 
-function describeFields(schemas: TrackerApi["entitySchemas"]): string {
-  return TRACKER_ENTITY_TYPES.map((type) => {
+function describeFields(source: EntitySource): string[] {
+  const schemas = source.lookup()?.entitySchemas;
+  if (!schemas) return [];
+  return source.types.map((type) => {
     const fields = Object.entries(schemas[type]).map(
       ([name, spec]) => `  ${name}: ${describeKind(spec)}. ${spec.description}`,
     );
     return `${type}\n${fields.join("\n")}`;
-  }).join("\n");
+  });
 }
 
-function parseType(value: unknown): TrackerEntityType {
-  if (TRACKER_ENTITY_TYPES.some((type) => type === value)) return value as TrackerEntityType;
-  throw new Error(
-    `"type" must be one of: ${TRACKER_ENTITY_TYPES.join(", ")} (got ${JSON.stringify(value)}).`,
-  );
-}
-
-function parseId(value: unknown, type: TrackerEntityType): string {
+function parseId(value: unknown, type: string): string {
   if (typeof value === "string" && value !== "") return value;
   throw new Error(`"id" must be a non-empty string. Call list with type "${type}" to see the ids.`);
 }
 
-function notFound(type: TrackerEntityType, id: string): Error {
+function notFound(type: string, id: string): Error {
   return new Error(`No ${type} with id "${id}". Call list with type "${type}" to see the ids.`);
 }
 
-export function createTrackerTools(
-  lookup: TrackerApiLookup,
+export function createEntityTools(
+  sources: readonly EntitySource[],
   resolveAbsolutePath: AbsolutePathResolver,
 ): McpTool[] {
+  const allTypes = sources.flatMap((source) => source.types);
   const withAbsolutePath = <T extends { filePath: string }>(item: T) => ({
     ...item,
     absolutePath: resolveAbsolutePath(item.filePath),
   });
-  const requireApi = (): TrackerApi => {
-    const api = lookup();
-    if (!api) throw new Error(TRACKER_NOT_ENABLED_MESSAGE);
-    return api;
+  const parseType = (value: unknown): { type: string; api: EntityApi } => {
+    const source = sources.find(({ types }) => types.includes(value as string));
+    if (!source) {
+      throw new Error(
+        `"type" must be one of: ${allTypes.join(", ")} (got ${JSON.stringify(value)}).`,
+      );
+    }
+    const api = source.lookup();
+    if (!api) throw new Error(notEnabledMessage(source.pluginName));
+    return { type: value as string, api };
   };
-  const parseFields = (api: TrackerApi, type: TrackerEntityType, value: unknown) => {
+  const parseFields = (api: EntityApi, type: string, value: unknown) => {
     if (typeof value === "object" && value !== null && !Array.isArray(value)) {
       return value as Record<string, unknown>;
     }
@@ -98,21 +131,23 @@ export function createTrackerTools(
   };
 
   const fieldsHelp = () => {
-    const schemas = lookup()?.entitySchemas;
-    return schemas ? `Fields by type:\n${describeFields(schemas)}` : "";
+    const types = sources.flatMap(describeFields);
+    return types.length > 0 ? `Fields by type:\n${types.join("\n")}` : "";
   };
   const typeProperty = {
     type: "string",
-    enum: [...TRACKER_ENTITY_TYPES],
-    description: "area > initiative > project > issue: an issue belongs to a project, and so on.",
+    enum: allTypes,
+    description:
+      "Work: area > initiative > project > issue, where an issue belongs to a project, and so on. " +
+      "Knowledge: decision, meeting, note, person, organization, component.",
   };
-  const idProperty = { type: "string", description: "Entity id, for example ISS-12 or PRJ-3." };
+  const idProperty = { type: "string", description: "Entity id, for example ISS-12 or DEC-3." };
 
   return [
     {
       name: "list",
       description:
-        "List Minutiae Tracker entities of one type. " +
+        "List Minutiae entities of one type. " +
         "Issues default to status progressing; the other types list every status. " +
         'Pass status "all" to list every status. Use get for the note body. ' +
         RESULT_DESCRIPTION,
@@ -125,8 +160,7 @@ export function createTrackerTools(
         required: ["type"],
       },
       async call(args) {
-        const api = requireApi();
-        const type = parseType(args.type);
+        const { type, api } = parseType(args.type);
         if (args.status !== undefined && typeof args.status !== "string") {
           throw new Error('"status" must be a string.');
         }
@@ -139,8 +173,10 @@ export function createTrackerTools(
     {
       name: "get",
       description:
-        "Get one Minutiae Tracker entity by id, with body: the note's Markdown after the " +
+        "Get one Minutiae entity by id, with body: the note's Markdown after the " +
         "frontmatter, or an empty string when the note has no text. " +
+        "Knowledge types also have linkedFrom: the notes that link to it, each with the field that " +
+        "holds the link (null for the note body). " +
         RESULT_DESCRIPTION,
       inputSchema: {
         type: "object",
@@ -148,8 +184,7 @@ export function createTrackerTools(
         required: ["type", "id"],
       },
       async call(args) {
-        const api = requireApi();
-        const type = parseType(args.type);
+        const { type, api } = parseType(args.type);
         const id = parseId(args.id, type);
         const entity = await api.getEntity(type, id);
         if (!entity) throw notFound(type, id);
@@ -159,7 +194,7 @@ export function createTrackerTools(
     {
       name: "create",
       description:
-        "Create a Minutiae Tracker entity and return it like get. " +
+        "Create a Minutiae entity and return it like get. " +
         "fields must include title; omitted fields take their defaults. " +
         "Every field is checked first, and one error lists everything wrong, so nothing is created on a bad call. " +
         fieldsHelp(),
@@ -172,8 +207,7 @@ export function createTrackerTools(
         required: ["type", "fields"],
       },
       async call(args) {
-        const api = requireApi();
-        const type = parseType(args.type);
+        const { type, api } = parseType(args.type);
         const created = await api.createEntity(type, parseFields(api, type, args.fields));
         return textResult(toJsonText(withAbsolutePath(created)));
       },
@@ -181,7 +215,7 @@ export function createTrackerTools(
     {
       name: "update",
       description:
-        "Update fields of one Minutiae Tracker entity and return it like get. " +
+        "Update fields of one Minutiae entity and return it like get. " +
         "Fields not in fields stay unchanged. " +
         "body replaces the whole note body, so start from get's body to keep the rest. " +
         "Every field is checked first, and one error lists everything wrong, so nothing changes on a bad call. " +
@@ -199,8 +233,7 @@ export function createTrackerTools(
         required: ["type", "id", "fields"],
       },
       async call(args) {
-        const api = requireApi();
-        const type = parseType(args.type);
+        const { type, api } = parseType(args.type);
         const id = parseId(args.id, type);
         const updated = await api.updateEntity(type, id, parseFields(api, type, args.fields));
         if (!updated) throw notFound(type, id);
@@ -210,17 +243,16 @@ export function createTrackerTools(
     {
       name: "delete",
       description:
-        "Delete one Minutiae Tracker entity by id. The note goes to the vault's trash, so the " +
+        "Delete one Minutiae entity by id. The note goes to the vault's trash, so the " +
         "user can restore it. Deleting an area, initiative or project only unlinks what was " +
-        "under it; those notes stay.",
+        "under it; those notes stay. Links to a deleted knowledge note stay as they were written.",
       inputSchema: {
         type: "object",
         properties: { type: typeProperty, id: idProperty },
         required: ["type", "id"],
       },
       async call(args) {
-        const api = requireApi();
-        const type = parseType(args.type);
+        const { type, api } = parseType(args.type);
         const id = parseId(args.id, type);
         if (!(await api.deleteEntity(type, id))) throw notFound(type, id);
         return textResult(`Deleted ${type} ${id}.`);

@@ -50,7 +50,7 @@ export interface TrackerListFilter {
 /**
  * What `minutiae-tracker` exposes as `plugin.api` for other plugins; values are plain JSON.
  * Writes validate every field first and throw one error naming every problem, so nothing is
- * changed by a bad call.
+ * changed by a bad call. Notes in a `secrets/` folder are treated as if they did not exist.
  */
 export interface TrackerApi {
   readonly version: 2;
