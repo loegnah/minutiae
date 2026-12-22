@@ -1,7 +1,7 @@
-import { Modal, Scope, setIcon } from "obsidian";
+import { Menu, Modal, Scope, setIcon } from "obsidian";
 
 import type { Choice, ChoiceGlyph } from "./choices";
-import { isOpenPickerTarget } from "./shortcuts";
+import { leaveKeyToOpenPicker } from "./shortcuts";
 
 export function setEntityColor(el: HTMLElement, hex: string | null): void {
   el.toggleClass("has-entity-color", hex !== null);
@@ -54,8 +54,20 @@ export abstract class ChoiceModal extends Modal {
     super(...args);
     this.scope = new Scope(this.scope);
     (this.scope as FocusTrapScope).setTabFocusContainerEl?.(this.containerEl);
-    this.scope.register(null, null, (event) =>
-      isOpenPickerTarget(event.target) ? true : undefined,
-    );
+    this.scope.register(null, null, (event) => (leaveKeyToOpenPicker(event) ? true : undefined));
+  }
+}
+
+/** Always drawn as DOM, because macOS native menus drop colored glyphs. */
+export class TrackerMenu extends Menu {
+  constructor() {
+    super();
+    this.setUseNativeMenu(false);
+  }
+
+  /** Obsidian passes the closing Escape here but leaves it unhandled, which then focuses another leaf. */
+  override hide(event?: Event): this {
+    if (event && "key" in event && event.key === "Escape") event.preventDefault();
+    return super.hide();
   }
 }

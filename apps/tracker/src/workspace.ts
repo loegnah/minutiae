@@ -93,9 +93,9 @@ import {
   type TabShortcutAction,
   isEditableTarget,
   isInteractiveControlTarget,
-  isOpenPickerTarget,
   isItemInLayout,
   isSameSelectedItem,
+  leaveKeyToOpenPicker,
   moveSelection,
   resolveTabShortcut,
   resolveWorkspaceShortcut,
@@ -582,8 +582,10 @@ export class TrackerWorkspace {
     return this.selectedItem;
   }
 
-  handleKeydown(event: KeyboardEventLike & { preventDefault?: () => void }): boolean {
-    if (isOpenPickerTarget(event.target)) return false;
+  handleKeydown(
+    event: KeyboardEventLike & { preventDefault?: () => void; stopPropagation?: () => void },
+  ): boolean {
+    if (leaveKeyToOpenPicker(event)) return false;
 
     // Tab shortcuts run before the editable guard so they work from search fields, like a browser.
     const tabAction = resolveTabShortcut(event, this.isMacOS);

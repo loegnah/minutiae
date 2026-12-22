@@ -281,8 +281,19 @@ export function isEditableTarget(target: unknown): boolean {
 }
 
 /** Focus moves onto an option only while its select's picker is open. */
-export function isOpenPickerTarget(target: unknown): boolean {
+function isOpenPickerTarget(target: unknown): boolean {
   return (target as { tagName?: unknown } | null)?.tagName === "OPTION";
+}
+
+/** Obsidian focuses another leaf on any Escape that reaches it, but preventDefault would keep the picker open. */
+export function leaveKeyToOpenPicker(event: {
+  key: string;
+  target?: unknown;
+  stopPropagation?: () => void;
+}): boolean {
+  if (!isOpenPickerTarget(event.target)) return false;
+  if (event.key === "Escape") event.stopPropagation?.();
+  return true;
 }
 
 export function isInteractiveControlTarget(target: unknown): boolean {

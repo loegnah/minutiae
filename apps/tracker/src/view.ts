@@ -3,7 +3,7 @@ import {
   ItemView,
   Keymap,
   MarkdownRenderer,
-  Menu,
+  type Menu,
   Notice,
   Platform,
   Scope,
@@ -11,7 +11,7 @@ import {
   setIcon,
 } from "obsidian";
 
-import { appendChoiceContent } from "./choiceDom";
+import { TrackerMenu, appendChoiceContent } from "./choiceDom";
 import {
   type Choice,
   INITIATIVE_STATUS_CHOICES,
@@ -40,11 +40,6 @@ function runSafely(task: () => Promise<unknown>, fallbackError: string): void {
   void task().catch((error) => {
     new Notice(error instanceof Error ? error.message : fallbackError);
   });
-}
-
-/** macOS native menus drop colored glyphs, so tracker menus always render as DOM. */
-function createTrackerMenu(): Menu {
-  return new Menu().setUseNativeMenu(false);
 }
 
 function appendChoiceMenuItems<T extends string>(
@@ -123,7 +118,7 @@ function showQuickStatusMenu(
   entity: StatusEntity,
   anchorEl: HTMLElement,
 ): void {
-  const menu = createTrackerMenu();
+  const menu = new TrackerMenu();
   const label = entity.type === "issue" ? "Status" : `Status · ${entity.id}`;
   menu.addItem((item) => item.setTitle(label).setIsLabel(true));
   if (entity.type === "issue") {
@@ -141,7 +136,7 @@ function showQuickPriorityMenu(
   issue: Issue,
   anchorEl: HTMLElement,
 ): void {
-  const menu = createTrackerMenu();
+  const menu = new TrackerMenu();
   menu.addItem((item) => item.setTitle("Priority").setIsLabel(true));
   appendIssuePriorityMenuItems(menu, plugin, issue);
   menu.showAtPosition(anchorPosition(anchorEl), anchorEl.ownerDocument);
@@ -152,7 +147,7 @@ function showViewContextMenu(
   view: BoardView,
   event: MouseEvent,
 ): void {
-  const menu = createTrackerMenu();
+  const menu = new TrackerMenu();
 
   menu.addItem((item) =>
     item
@@ -212,7 +207,7 @@ function showIssueContextMenu(
   issue: Issue,
   event: MouseEvent,
 ): void {
-  const menu = createTrackerMenu();
+  const menu = new TrackerMenu();
 
   menu.addItem((item) =>
     item
@@ -268,7 +263,7 @@ function showProjectContextMenu(
   project: Project,
   event: MouseEvent,
 ): void {
-  const menu = createTrackerMenu();
+  const menu = new TrackerMenu();
 
   menu.addItem((item) =>
     item
@@ -343,7 +338,7 @@ function showProjectContextMenu(
 }
 
 function showAreaContextMenu(plugin: MinutiaeTrackerPlugin, area: Area, event: MouseEvent): void {
-  const menu = createTrackerMenu();
+  const menu = new TrackerMenu();
 
   menu.addItem((item) =>
     item
@@ -397,7 +392,7 @@ function showInitiativeContextMenu(
   initiative: Initiative,
   event: MouseEvent,
 ): void {
-  const menu = createTrackerMenu();
+  const menu = new TrackerMenu();
 
   menu.addItem((item) =>
     item
@@ -505,7 +500,7 @@ export class TrackerView extends ItemView {
       subscribe: (listener) => tabs.subscribe(listener),
       renderIcon: setIcon,
       showContextMenu: (event, items) => {
-        const menu = createTrackerMenu();
+        const menu = new TrackerMenu();
         for (const { title, icon, onClick } of items) {
           menu.addItem((item) => item.setTitle(title).setIcon(icon).onClick(onClick));
         }

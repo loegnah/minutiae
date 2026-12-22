@@ -128,13 +128,28 @@ interface ProjectSuggestLike {
 
 let createdSuggests: ProjectSuggestLike[] = [];
 
-type KeyHandler = (event: { target: { tagName: string } }) => boolean | undefined;
+type KeyHandler = (event: {
+  key: string;
+  target: { tagName: string };
+  stopPropagation(): void;
+}) => boolean | undefined;
 
 class FakeScope {
   readonly handlers: KeyHandler[] = [];
   constructor(readonly parent?: FakeScope) {}
   register(_modifiers: unknown, _key: unknown, handler: KeyHandler): void {
     this.handlers.push(handler);
+  }
+}
+
+class FakeMenu {
+  isOpen = true;
+  setUseNativeMenu(): this {
+    return this;
+  }
+  hide(): this {
+    this.isOpen = false;
+    return this;
   }
 }
 
@@ -161,12 +176,14 @@ void mock.module("obsidian", () => ({
     constructor(readonly app: unknown) {}
     close(): void {}
   },
+  Menu: FakeMenu,
   Notice: class {},
   Scope: FakeScope,
   setIcon: () => {},
 }));
 
 const { IssueModal, ProjectModal } = await import("../src/modal");
+const { TrackerMenu } = await import("../src/choiceDom");
 
 interface NoteFileLike {
   path: string;
@@ -555,8 +572,26 @@ describe("IssueModal choice fields", () => {
     const { modal } = openProjectPicker({});
     const [guard] = (modal.scope as unknown as FakeScope).handlers;
 
-    expect(guard({ target: { tagName: "OPTION" } })).toBe(true);
-    expect(guard({ target: { tagName: "INPUT" } })).toBeUndefined();
+    let stopped = 0;
+    const press = (key: string, tagName: string) =>
+      guard({ key, target: { tagName }, stopPropagation: () => (stopped += 1) });
+
+    expect(press("ArrowDown", "OPTION")).toBe(true);
+    expect(press("Escape", "INPUT")).toBeUndefined();
+    expect(stopped).toBe(0);
+    expect(press("Escape", "OPTION")).toBe(true);
+    expect(stopped).toBe(1);
+  });
+});
+
+describe("TrackerMenu", () => {
+  it("closes on Escape without passing the key on to Obsidian", () => {
+    const menu = new TrackerMenu();
+    const escape = Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" });
+    menu.hide(escape);
+
+    expect(escape.defaultPrevented).toBe(true);
+    expect((menu as unknown as FakeMenu).isOpen).toBe(false);
   });
 });
 
