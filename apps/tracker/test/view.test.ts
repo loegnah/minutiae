@@ -2897,7 +2897,7 @@ describe("TrackerTabBar with TrackerWorkspace", () => {
       subscribeScope: (listener) => tabs.subscribe(listener),
       onOpenScopeInNewTab: (scope) => tabs.open(scope),
       onCycleTab: (offset) => tabs.cycle(offset),
-      onCloseActiveTab: () => tabs.closeActive(),
+      onCloseActiveTab: () => tabs.closeActive(false),
       onTabHistory: (direction) => tabs.step(direction),
       isMacOS: true,
       doc: doc as unknown as Document,
@@ -3060,7 +3060,7 @@ describe("TrackerTabBar with TrackerWorkspace", () => {
     expect(h.tabTitles()).toEqual(["All Issues"]);
   });
 
-  it("closes the active tab on Mod+W, even from the search field, and keeps the key from Obsidian on the last tab", () => {
+  it("closes the active tab on Mod+W, even from the search field, and leaves an unpinned last tab to Obsidian", () => {
     const h = createTabbedHarness();
     h.tabs.open({ kind: "project", projectId: "PRJ-1" });
     h.tabs.open({ kind: "initiatives" });
@@ -3081,8 +3081,14 @@ describe("TrackerTabBar with TrackerWorkspace", () => {
     expect(h.tabTitles()).toEqual(["All Issues"]);
 
     const lastTab = h.tabs.getState();
-    expect(h.doc.dispatch("keydown", cmdW).defaultPrevented).toBe(true);
+    expect(h.doc.dispatch("keydown", cmdW).defaultPrevented).toBe(false);
+    expect(h.doc.dispatch("keydown", { ...cmdW, target: searchInput }).defaultPrevented).toBe(
+      false,
+    );
     expect(h.tabs.getState()).toBe(lastTab);
+
+    h.tabs.setPinned(lastTab.activeTabId, true);
+    expect(h.doc.dispatch("keydown", cmdW).defaultPrevented).toBe(true);
     expect(h.tabTitles()).toEqual(["All Issues"]);
   });
 

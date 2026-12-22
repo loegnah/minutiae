@@ -453,19 +453,20 @@ describe("TrackerTabsController", () => {
     expect(saved).toHaveLength(2);
   });
 
-  it("keeps the last tab and a pinned tab open on closeActive", () => {
+  it("claims closeActive except for an unpinned last tab in an unpinned view", () => {
     const controller = new TrackerTabsController(createTabsState());
     const single = controller.getState();
-    controller.closeActive();
+    expect(controller.closeActive(false)).toBe(false);
+    expect(controller.closeActive(true)).toBe(true);
     expect(controller.getState()).toBe(single);
 
     controller.setPinned(controller.getState().activeTabId, true);
     const pinned = controller.getState();
     controller.open({ kind: "projects" });
-    controller.closeActive();
+    expect(controller.closeActive(false)).toBe(true);
     const back = controller.getState();
     expect(back.tabs).toEqual(pinned.tabs);
-    controller.closeActive();
+    expect(controller.closeActive(false)).toBe(true);
     expect(controller.getState()).toBe(back);
   });
 });

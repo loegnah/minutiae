@@ -343,10 +343,12 @@ export class TrackerTabsController {
     this.apply(setTabPinned(this.state, tabId, pinned));
   }
 
-  /** Keeps a pinned or last tab open; Mod+W never reaches Obsidian, which would unpin the leaf. */
-  closeActive(): void {
-    if (getActiveTab(this.state).pinned || this.state.tabs.length < 2) return;
+  /** Returns false when Obsidian should close the view; it would unpin a pinned view instead. */
+  closeActive(isViewPinned: boolean): boolean {
+    if (getActiveTab(this.state).pinned) return true;
+    if (this.state.tabs.length < 2) return isViewPinned;
     this.close(this.state.activeTabId);
+    return true;
   }
 
   cycle(offset: number): void {
