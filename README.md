@@ -9,7 +9,7 @@ Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 �
   - **노트 타입 배지**: frontmatter `type` 값을 탐색기·검색·빠른 전환기에 배지로 표시.
   - **표 넓게 보기**: 본문 폭과 작은 표의 원래 너비·위치는 유지하고, 본문보다 넓은 표만 필요한 너비로 확장해 중앙에 표시. 패널보다 큰 표는 표 안에서 가로 스크롤. 읽기 모드와 라이브 프리뷰에서 지원하며, `설정 → Minutiae Pack → Wide tables`에서 즉시 켜거나 끌 수 있음(기본 켜짐). Obsidian의 `읽기 쉬운 줄 길이`가 켜져 있을 때 적용되며, 원본 마크다운은 변경하지 않음.
 - **Minutiae Explorer** (`apps/explorer`, id `minutiae-explorer`)
-  - **분할 탐색기 탭**: 왼쪽 사이드바의 별도 탭에서 위에는 폴더만, 가운데에는 선택한 폴더(또는 루트)의 파일만, 아래에는 최근 문서를 보여준다. Obsidian 기본 파일 탐색기는 바꾸지 않는다. 탭은 처음 실행할 때 한 번 추가되고, 닫았다면 명령어 `Minutiae Explorer: Open`으로 다시 연다. 코어 플러그인 `파일`(Files)이 켜져 있어야 한다.
+  - **분할 탐색기 탭**: 왼쪽 사이드바의 별도 탭에서 위에는 폴더만, 가운데에는 선택한 폴더(또는 루트)의 파일만, 아래에는 최근 문서를 보여준다. Minutiae 객체 노트는 경로와 ID를 뺀 제목과 타입 뱃지로 표시한다. Obsidian 기본 파일 탐색기는 바꾸지 않는다. 탭은 처음 실행할 때 한 번 추가되고, 닫았다면 명령어 `Minutiae Explorer: Open`으로 다시 연다. 코어 플러그인 `파일`(Files)이 켜져 있어야 한다.
   - **현재 파일 따라가기**: 활성 파일이 바뀌면 분할 탐색기 탭에서 그 파일을 보여준다. `설정 → Minutiae Explorer → Follow active file`에서 켜거나 끌 수 있음(기본 켜짐).
 - **Minutiae Tracker** (`apps/tracker`, id `minutiae-tracker`)
   - **3계층 작업 관리**: `minutiae/object/<type>/`(area, initiative, project, issue)의 노트로 이니셔티브, 프로젝트, 이슈를 관리한다. 노트는 폴더와 `mnt_object`가 둘 다 맞을 때만 읽는다. 파일 이름 `<ID> <제목>.md`가 ID와 제목을 담고 ID 접두사는 각 타입 폴더 `object.json`의 `idPrefix`다. 관계 키(`mnt_area`, `mnt_initiative`, `mnt_project`)는 wikilink로 저장한다. 프로젝트와 이슈는 상위 미지정 상태도 허용한다.

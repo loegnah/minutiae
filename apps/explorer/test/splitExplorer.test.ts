@@ -4,6 +4,7 @@ import {
   filterFilesForFolder,
   getRelativeSubfolder,
   normalizeFolderPath,
+  readObjectNote,
   resolveFollowedFolder,
   resolveRecentFiles,
 } from "../src/splitExplorer";
@@ -96,6 +97,46 @@ describe("getRelativeSubfolder", () => {
     expect(getRelativeSubfolder("Projects/alpha.md", "Projects")).toBeNull();
     expect(getRelativeSubfolder("Projects/App/main.md", "Projects")).toBe("App");
     expect(getRelativeSubfolder("Archive/2025/Q1/note.md", "Archive")).toBe("2025/Q1");
+  });
+});
+
+describe("readObjectNote", () => {
+  const decision = {
+    path: "minutiae/object/decision/DEC-7 결제 방식.md",
+    basename: "DEC-7 결제 방식",
+  };
+
+  it("names an object note by its title and type, without the id", () => {
+    expect(readObjectNote(decision, { mnt_object: "decision" })).toEqual({
+      type: "decision",
+      title: "결제 방식",
+    });
+    expect(
+      readObjectNote(
+        { path: "minutiae/object/area/secrets/AREA-1 Infra.md", basename: "AREA-1 Infra" },
+        { mnt_object: "area" },
+      ),
+    ).toEqual({ type: "area", title: "Infra" });
+  });
+
+  it("keeps the whole name when the file name is only an id", () => {
+    expect(
+      readObjectNote(
+        { path: "minutiae/object/issue/ISS-3.md", basename: "ISS-3" },
+        { mnt_object: "issue" },
+      )?.title,
+    ).toBe("ISS-3");
+  });
+
+  it("ignores notes whose folder and mnt_object do not name the same type", () => {
+    expect(readObjectNote(decision, null)).toBeNull();
+    expect(readObjectNote(decision, { mnt_object: "issue" })).toBeNull();
+    expect(
+      readObjectNote(
+        { path: "Projects/DEC-7 결제 방식.md", basename: "DEC-7 결제 방식" },
+        { mnt_object: "decision" },
+      ),
+    ).toBeNull();
   });
 });
 

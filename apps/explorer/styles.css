@@ -195,6 +195,18 @@
   flex-shrink: 0;
 }
 
+.minutiae-split-type-badge {
+  font-size: 10px;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--text-accent) 75%, var(--text-normal));
+  background-color: color-mix(in srgb, var(--text-accent) 14%, transparent);
+  padding: 0 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+  text-transform: capitalize;
+  flex-shrink: 0;
+}
+
 .minutiae-split-files-empty {
   padding: 14px 8px;
   font-size: var(--font-ui-smaller);

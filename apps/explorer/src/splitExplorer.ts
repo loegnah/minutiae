@@ -1,3 +1,7 @@
+import { SHARED_FRONTMATTER_KEYS } from "@minutiae/shared/frontmatterKeys";
+import { isInObjectTypeFolder } from "@minutiae/shared/objectFolders";
+import { parseObjectFileName } from "@minutiae/shared/objectIds";
+import { type MinutiaeObjectType, isMinutiaeObjectType } from "@minutiae/shared/objectTypes";
 import type { TFile, View } from "obsidian";
 
 const SPLIT_CONTAINER_CLASS = "minutiae-split-files";
@@ -93,6 +97,20 @@ export function resolveRecentFiles<T extends { path: string }>(
   return result;
 }
 
+export interface ObjectNote {
+  type: MinutiaeObjectType;
+  title: string;
+}
+
+export function readObjectNote(
+  file: { path: string; basename: string },
+  frontmatter: Readonly<Record<string, unknown>> | null | undefined,
+): ObjectNote | null {
+  const type = frontmatter?.[SHARED_FRONTMATTER_KEYS.object];
+  if (!isMinutiaeObjectType(type) || !isInObjectTypeFolder(file.path, type)) return null;
+  return { type, title: parseObjectFileName(file.basename).title };
+}
+
 type ExplorerFolderItem = {
   collapsed?: boolean;
   setCollapsed?: (collapsed: boolean, animate: boolean) => Promise<void>;
@@ -158,7 +176,14 @@ export function attachSplitExplorer(
     startInlineRename?.call(view, target);
   };
 
+  const objectNoteOf = (file: TFile) =>
+    readObjectNote(file, app.metadataCache.getFileCache(file)?.frontmatter);
+
+  const rowSignature = (files: readonly TFile[]) =>
+    files.map((file) => `${file.path}|${objectNoteOf(file)?.type ?? ""}`).join("\0");
+
   const createFileItemEl = (file: TFile, activePath: string, subfolder: string | null) => {
+    const objectNote = objectNoteOf(file);
     const itemEl = document.createElement("div");
     itemEl.className = "tree-item nav-file";
 
@@ -169,10 +194,16 @@ export function attachSplitExplorer(
 
     const contentEl = document.createElement("div");
     contentEl.className = "tree-item-inner nav-file-title-content";
-    contentEl.textContent = file.extension === "md" ? file.basename : file.name;
+    contentEl.textContent =
+      objectNote?.title ?? (file.extension === "md" ? file.basename : file.name);
     selfEl.appendChild(contentEl);
 
-    if (subfolder) {
+    if (objectNote) {
+      const typeEl = document.createElement("span");
+      typeEl.className = "minutiae-split-type-badge";
+      typeEl.textContent = objectNote.type;
+      selfEl.appendChild(typeEl);
+    } else if (subfolder) {
       const subEl = document.createElement("span");
       subEl.className = "minutiae-split-subfolder-badge";
       subEl.textContent = `${subfolder}/`;
@@ -212,7 +243,7 @@ export function attachSplitExplorer(
 
   const renderPanes = (files: TFile[], recentFiles: TFile[], activePath: string) => {
     const folder = normalizeFolderPath(selectedFolderPath);
-    const sig = `${folder ?? "/"}|${activePath}|${files.map((f) => f.path).join("\0")}`;
+    const sig = `${folder ?? "/"}|${activePath}|${rowSignature(files)}`;
     if (splitEl.getAttribute("data-minutiae-sig") !== sig) {
       splitEl.setAttribute("data-minutiae-sig", sig);
       splitEl.replaceChildren();
@@ -270,7 +301,7 @@ export function attachSplitExplorer(
       splitEl.append(topResizer, headerEl, listEl);
     }
 
-    const recentSig = `${activePath}|${recentFiles.map((f) => f.path).join("\0")}`;
+    const recentSig = `${activePath}|${rowSignature(recentFiles)}`;
     if (recentEl.getAttribute("data-minutiae-sig") !== recentSig) {
       recentEl.setAttribute("data-minutiae-sig", recentSig);
       recentEl.replaceChildren();
@@ -489,6 +520,7 @@ export function attachSplitExplorer(
   view.registerEvent(app.vault.on("create", schedule));
   view.registerEvent(app.vault.on("delete", schedule));
   view.registerEvent(app.vault.on("modify", schedule));
+  view.registerEvent(app.metadataCache.on("resolved", schedule));
   view.registerEvent(
     app.vault.on("rename", (file, oldPath) => {
       if (selectedFolderPath === oldPath) {
