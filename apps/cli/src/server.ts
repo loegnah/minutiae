@@ -1,8 +1,7 @@
 import { readdir } from "node:fs/promises";
-import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 
-import { SERVER_RECORD_FOLDER, type ServerRecord } from "@minutiae/shared/serverRecord";
+import { type ServerRecord, serverRecordFolder } from "@minutiae/shared/serverRecord";
 
 const REQUEST_TIMEOUT_MS = 30_000;
 
@@ -41,7 +40,7 @@ async function readRecord(path: string): Promise<ServerRecord | null> {
 }
 
 async function findRunningServers(): Promise<ServerRecord[]> {
-  const folder = join(homedir(), SERVER_RECORD_FOLDER);
+  const folder = serverRecordFolder();
   try {
     const names = (await readdir(folder)).filter((name) => name.endsWith(".json"));
     const records = await Promise.all(names.map((name) => readRecord(join(folder, name))));

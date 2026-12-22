@@ -68,7 +68,7 @@ minutiae create meeting title="주간 회의" date=2026-12-22T10:30 attendees:='
 minutiae help create   # 타입별 필드와 허용 값
 ```
 
-Minutiae Server는 켜져 있는 동안 `~/.minutiae/servers/`에 볼트 경로, 포트, 토큰, pid를 적은 파일을 두고(권한 600), CLI는 이 파일로 서버를 찾는다. 볼트를 여러 개 열었으면 `--vault <이름 또는 경로>`로 고른다.
+Minutiae Server는 켜져 있는 동안 `~/Library/Application Support/minutiae/servers/`(macOS 외에는 `~/.minutiae/servers/`)에 볼트 경로, 포트, 토큰, pid를 적은 파일을 두고(권한 600), CLI는 이 파일로 서버를 찾는다. 볼트를 여러 개 열었으면 `--vault <이름 또는 경로>`로 고른다.
 
 실행 파일은 `bun compile --trim`으로 만들며 저장소와 Bun 없이 동작한다. 개발 중에는 `bun run cli list issue`처럼 빌드 없이 소스를 바로 실행한다. 이때도 열려 있는 실제 볼트에 접속한다.
 

@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { SERVER_RECORD_FOLDER } from "@minutiae/shared/serverRecord";
+import { serverRecordFolder } from "@minutiae/shared/serverRecord";
 import {
   TRACKER_ENTITY_TYPES,
   type TrackerApi,
@@ -63,7 +63,7 @@ let home: string;
 let server: RunningHttpServer;
 
 function publish(vaultPath: string, changes: { token?: string; pid?: number } = {}): void {
-  publishServerRecord(join(home, SERVER_RECORD_FOLDER), {
+  publishServerRecord(serverRecordFolder(home), {
     vaultPath,
     port: server.port,
     token: TOKEN,
@@ -73,7 +73,7 @@ function publish(vaultPath: string, changes: { token?: string; pid?: number } = 
 }
 
 function unpublish(vaultPath: string): void {
-  removeServerRecord(join(home, SERVER_RECORD_FOLDER), vaultPath);
+  removeServerRecord(serverRecordFolder(home), vaultPath);
 }
 
 async function exitedPid(): Promise<number> {

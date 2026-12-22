@@ -1,11 +1,12 @@
 import { join } from "node:path";
 
+import { serverRecordFolder } from "@minutiae/shared/serverRecord";
 import { FileSystemAdapter, Notice, Plugin } from "obsidian";
 
 import { MCP_SERVER_NAME, type ServerSettings, generateToken, normalizeSettings } from "./config";
 import { MCP_PATH, type RpcHandler, type RunningHttpServer, startHttpServer } from "./httpServer";
 import { createRpcHandler } from "./protocol";
-import { defaultRecordFolder, publishServerRecord, removeServerRecord } from "./serverRecord";
+import { publishServerRecord, removeServerRecord } from "./serverRecord";
 import { ServerSettingTab } from "./settings";
 import { createEntityTools, findEntitySources } from "./tools";
 
@@ -106,7 +107,7 @@ export default class MinutiaeServerPlugin extends Plugin {
     if (!this.server || vaultPath === null) return;
     const { port, token } = this.settings;
     try {
-      publishServerRecord(defaultRecordFolder(), { vaultPath, port, token, pid: process.pid });
+      publishServerRecord(serverRecordFolder(), { vaultPath, port, token, pid: process.pid });
     } catch (error) {
       new Notice(`Minutiae Server: the minutiae CLI cannot find this vault (${String(error)}).`);
     }
@@ -116,7 +117,7 @@ export default class MinutiaeServerPlugin extends Plugin {
     const vaultPath = this.getVaultPath();
     if (vaultPath === null) return;
     try {
-      removeServerRecord(defaultRecordFolder(), vaultPath);
+      removeServerRecord(serverRecordFolder(), vaultPath);
     } catch (error) {
       console.error("Minutiae Server: could not remove the server record", error);
     }
