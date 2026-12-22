@@ -57,8 +57,8 @@ Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 �
 MCP를 쓸 수 없는 에이전트나 셸에서 트래커 노트와 Atlas 객체를 읽고 쓴다. Minutiae Server를 호출하므로 Obsidian이 켜져 있어야 한다.
 
 ```bash
-# 설치: PATH에 있는 폴더에 링크 (Bun 필요)
-ln -s "$PWD/apps/cli/src/main.ts" /opt/homebrew/bin/minutiae
+# 설치: 실행 파일은 ~/.local/bin/minutiae, 에이전트 스킬은 ~/.agents/skills/minutiae
+bun run setup
 
 minutiae list issue --status todo
 minutiae get issue ISS-12
@@ -68,7 +68,9 @@ minutiae create meeting title="주간 회의" date=2026-12-22T10:30 attendees:='
 minutiae help create   # 타입별 필드와 허용 값
 ```
 
-볼트는 `MINUTIAE_VAULT` 환경 변수, 없으면 `.deploy.json`(`bun run setup`)에서 찾고, 포트와 토큰은 그 볼트의 `minutiae-server/data.json`에서 읽는다. 에이전트용 스킬은 `apps/cli/skill`에 있고, 전역 스킬 폴더에 `minutiae`라는 이름으로 링크해 쓴다.
+Minutiae Server는 켜져 있는 동안 `~/.minutiae/servers/`에 볼트 경로, 포트, 토큰, pid를 적은 파일을 두고(권한 600), CLI는 이 파일로 서버를 찾는다. 볼트를 여러 개 열었으면 `--vault <이름 또는 경로>`로 고른다.
+
+실행 파일은 `bun compile --trim`으로 만들며 저장소와 Bun 없이 동작한다. 개발 중에는 `bun run cli list issue`처럼 빌드 없이 소스를 바로 실행한다. 이때도 열려 있는 실제 볼트에 접속한다.
 
 ## 구조
 
@@ -78,11 +80,12 @@ apps/explorer/     Minutiae Explorer 플러그인 (manifest.json · src/ · styl
 apps/tracker/      Minutiae Tracker 플러그인 (manifest.json · src/ · styles.css · test/)
 apps/atlas/        Minutiae Atlas 플러그인 (manifest.json · src/ · styles.css · test/)
 apps/server/       Minutiae Server 플러그인 (manifest.json · src/ · styles.css · test/)
-apps/cli/          minutiae CLI와 에이전트 스킬 (플러그인이 아니라 빌드·배포되지 않음)
+apps/cli/          minutiae CLI와 에이전트 스킬 (플러그인이 아니라 실행 파일로 컴파일됨)
 packages/shared/   @minutiae/shared — 설정 로드·토글 공용 헬퍼, 트래커·Atlas API 계약과 필드 검증 (빌드 때 각 main.js에 번들됨)
 theme/             Minutiae 테마
 script/            build · deploy · setup
 dist/<id>/         빌드 결과물 (플러그인마다 main.js · manifest.json · styles.css)
+dist/minutiae      CLI 실행 파일
 ```
 
 ## 새 플러그인 추가
@@ -111,13 +114,10 @@ bun run build
 
 ### 보관함(Vault) 연동
 
-빌드 결과물(`dist/`의 플러그인별 폴더)과 테마(`theme/`)를 볼트 경로로 복사:
+빌드한 뒤 플러그인과 테마(`theme/`)를 볼트로 복사하고, CLI와 스킬도 다시 설치:
 
 ```bash
-# 배포할 기본 볼트 경로 설정 (.deploy.json 저장)
-bun run setup
-
-# 설정된 볼트로 빌드 및 배포 (플러그인 + 테마)
+# 기본 볼트로 배포 (처음 한 번만 볼트 경로를 묻고 .deploy.json에 저장)
 bun run deploy
 
 # 일회성 볼트 지정 배포

@@ -15,6 +15,7 @@
     "./objectFolders": "./src/objectFolders.ts",
     "./objectIds": "./src/objectIds.ts",
     "./objectTypes": "./src/objectTypes.ts",
+    "./serverRecord": "./src/serverRecord.ts",
     "./trackerApi": "./src/trackerApi.ts"
   }
 }

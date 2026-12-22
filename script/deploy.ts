@@ -1,28 +1,15 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { copyFile, mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
 
-import { resolveDeployPath } from "./setup";
-
-interface DeployConfig {
-  targetDir: string;
-}
-
-function getDeployConfig(): DeployConfig | null {
-  const configPath = ".deploy.json";
-  if (!existsSync(configPath)) return null;
-  try {
-    return JSON.parse(readFileSync(configPath, "utf-8")) as DeployConfig;
-  } catch {
-    return null;
-  }
-}
+import { installCli } from "./cli";
+import { findDeployVault, resolveDeployPath } from "./vault";
 
 const arg = process.argv[2]?.trim();
-const baseDir = arg ? resolveDeployPath(arg) : getDeployConfig()?.targetDir;
+const baseDir = arg ? resolveDeployPath(arg) : await findDeployVault();
 
 if (!baseDir) {
-  console.error("❌ Deploy path not configured. Run 'bun run setup' first.");
+  console.error("❌ No vault is saved. Pass one: bun run deploy <vault>");
   process.exit(1);
 }
 
@@ -67,3 +54,5 @@ if (existsSync(themeDir)) {
   );
   console.log(`✔ Deployed theme:  ${themeDir}/ -> ${themeTargetDir}`);
 }
+
+await installCli();

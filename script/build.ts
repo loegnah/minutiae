@@ -3,6 +3,8 @@ import { copyFile, mkdir, readdir, rm } from "node:fs/promises";
 import { builtinModules } from "node:module";
 import { join } from "node:path";
 
+import { compileCli } from "./cli";
+
 const prod = process.argv.includes("production");
 const isWatch = process.argv.includes("--watch");
 const appsDir = "apps";
@@ -81,6 +83,7 @@ async function bundle() {
 // Once per run, so a failed watch rebuild keeps the last good output.
 await rm(outdir, { recursive: true, force: true });
 await bundle();
+if (prod) await compileCli();
 
 if (isWatch) {
   console.log(`Watching ${appsDir}/ and packages/ for changes...`);

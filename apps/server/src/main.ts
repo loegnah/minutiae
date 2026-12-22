@@ -5,6 +5,7 @@ import { FileSystemAdapter, Notice, Plugin } from "obsidian";
 import { MCP_SERVER_NAME, type ServerSettings, generateToken, normalizeSettings } from "./config";
 import { MCP_PATH, type RpcHandler, type RunningHttpServer, startHttpServer } from "./httpServer";
 import { createRpcHandler } from "./protocol";
+import { defaultRecordFolder, publishServerRecord, removeServerRecord } from "./serverRecord";
 import { ServerSettingTab } from "./settings";
 import { createEntityTools, findEntitySources } from "./tools";
 
@@ -34,6 +35,8 @@ export default class MinutiaeServerPlugin extends Plugin {
     this.settings = settings;
     if (changed) await this.saveData(this.settings);
     this.addSettingTab(new ServerSettingTab(this.app, this));
+    // Quitting Obsidian does not unload plugins.
+    this.registerEvent(this.app.workspace.on("quit", () => this.removeRecord()));
     await this.restartServer();
   }
 
@@ -58,6 +61,7 @@ export default class MinutiaeServerPlugin extends Plugin {
   async regenerateToken(): Promise<void> {
     this.settings.token = generateToken();
     await this.saveData(this.settings);
+    await this.enqueueServerTask(async () => this.publishRecord());
   }
 
   private enqueueServerTask(task: () => Promise<void>): Promise<void> {
@@ -77,6 +81,7 @@ export default class MinutiaeServerPlugin extends Plugin {
           handle: this.createRpcHandler(),
         });
         this.serverState = { kind: "listening", port };
+        this.publishRecord();
       } catch (error) {
         const reason = describeListenError(error);
         this.serverState = { kind: "failed", port, reason };
@@ -89,21 +94,49 @@ export default class MinutiaeServerPlugin extends Plugin {
 
   private async stopServer(): Promise<void> {
     const server = this.server;
+    if (server) this.removeRecord();
     this.server = null;
     this.serverState = { kind: "stopped" };
     await server?.close();
   }
 
+  /** Tells the CLI how to reach this vault. MCP clients work without it, so a failure only warns. */
+  private publishRecord(): void {
+    const vaultPath = this.getVaultPath();
+    if (!this.server || vaultPath === null) return;
+    const { port, token } = this.settings;
+    try {
+      publishServerRecord(defaultRecordFolder(), { vaultPath, port, token, pid: process.pid });
+    } catch (error) {
+      new Notice(`Minutiae Server: the minutiae CLI cannot find this vault (${String(error)}).`);
+    }
+  }
+
+  private removeRecord(): void {
+    const vaultPath = this.getVaultPath();
+    if (vaultPath === null) return;
+    try {
+      removeServerRecord(defaultRecordFolder(), vaultPath);
+    } catch (error) {
+      console.error("Minutiae Server: could not remove the server record", error);
+    }
+  }
+
   private createRpcHandler(): RpcHandler {
     return createRpcHandler({ name: MCP_SERVER_NAME, version: this.manifest.version }, () =>
-      createEntityTools(findEntitySources(this.app), (vaultPath) =>
-        this.resolveAbsolutePath(vaultPath),
+      createEntityTools(findEntitySources(this.app), (notePath) =>
+        this.resolveAbsolutePath(notePath),
       ),
     );
   }
 
-  private resolveAbsolutePath(vaultPath: string): string | null {
+  private getVaultPath(): string | null {
     const adapter = this.app.vault.adapter;
-    return adapter instanceof FileSystemAdapter ? join(adapter.getBasePath(), vaultPath) : null;
+    return adapter instanceof FileSystemAdapter ? adapter.getBasePath() : null;
+  }
+
+  private resolveAbsolutePath(notePath: string): string | null {
+    const vaultPath = this.getVaultPath();
+    return vaultPath === null ? null : join(vaultPath, notePath);
   }
 }

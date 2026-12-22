@@ -1,39 +1,89 @@
-import { join } from "node:path";
+import { readdir } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, join, resolve } from "node:path";
 
-const SERVER_PLUGIN_ID = "minutiae-server";
+import { SERVER_RECORD_FOLDER, type ServerRecord } from "@minutiae/shared/serverRecord";
+
 const REQUEST_TIMEOUT_MS = 30_000;
-const DEPLOY_CONFIG_PATH = join(import.meta.dir, "../../../.deploy.json");
 
-export interface ServerAddress {
-  port: number;
-  token: string;
+export type ServerAddress = Pick<ServerRecord, "port" | "token">;
+
+function isServerRecord(value: unknown): value is ServerRecord {
+  const record = value as Partial<ServerRecord> | null;
+  return (
+    typeof record?.vaultPath === "string" &&
+    typeof record.port === "number" &&
+    typeof record.token === "string" &&
+    typeof record.pid === "number"
+  );
 }
 
-async function readJson(path: string): Promise<Record<string, unknown> | null> {
+/** A crashed Obsidian leaves its record behind. */
+function isProcessAlive(pid: number): boolean {
   try {
-    return (await Bun.file(path).json()) as Record<string, unknown>;
-  } catch {
-    return null;
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as { code?: unknown }).code === "EPERM";
   }
 }
 
-async function findVault(): Promise<string> {
-  const vault = process.env.MINUTIAE_VAULT || (await readJson(DEPLOY_CONFIG_PATH))?.targetDir;
-  if (typeof vault === "string" && vault) return vault;
-  throw new Error(
-    'No vault is configured. Set MINUTIAE_VAULT to the vault root, or run "bun run setup" in the Minutiae repository.',
-  );
+async function readRecord(path: string): Promise<ServerRecord | null> {
+  try {
+    const record: unknown = await Bun.file(path).json();
+    return isServerRecord(record) ? record : null;
+  } catch (error) {
+    // A server that stops between the listing and this read removes its record.
+    if (error instanceof SyntaxError || (error as { code?: unknown }).code === "ENOENT")
+      return null;
+    throw error;
+  }
 }
 
-export async function findServer(): Promise<ServerAddress> {
-  const path = join(await findVault(), ".obsidian/plugins", SERVER_PLUGIN_ID, "data.json");
-  const settings = await readJson(path);
-  if (typeof settings?.port === "number" && typeof settings.token === "string") {
-    return { port: settings.port, token: settings.token };
+async function findRunningServers(): Promise<ServerRecord[]> {
+  const folder = join(homedir(), SERVER_RECORD_FOLDER);
+  try {
+    const names = (await readdir(folder)).filter((name) => name.endsWith(".json"));
+    const records = await Promise.all(names.map((name) => readRecord(join(folder, name))));
+    return records.filter((record) => record !== null).filter(({ pid }) => isProcessAlive(pid));
+  } catch (error) {
+    if ((error as { code?: unknown }).code === "ENOENT") return [];
+    throw new Error(`Could not read ${folder}: ${String(error)}`);
   }
-  throw new Error(
-    `Could not read the port and token from ${path}. Turn on the Minutiae Server plugin once in that vault.`,
-  );
+}
+
+/** macOS may spell the same Korean folder name with composed or decomposed letters. */
+function isSameText(a: string, b: string): boolean {
+  return a.normalize("NFC") === b.normalize("NFC");
+}
+
+function describeVaults(servers: readonly ServerRecord[]): string {
+  return servers.map(({ vaultPath }) => `${basename(vaultPath)} (${vaultPath})`).join(", ");
+}
+
+export async function findServer(vault?: string): Promise<ServerAddress> {
+  const running = await findRunningServers();
+  if (running.length === 0) {
+    throw new Error(
+      "No Minutiae Server is running. Open Obsidian and turn on the Minutiae Server plugin.",
+    );
+  }
+  const matches =
+    vault === undefined
+      ? running
+      : running.filter(
+          ({ vaultPath }) =>
+            isSameText(basename(vaultPath), vault) || isSameText(vaultPath, resolve(vault)),
+        );
+  if (matches.length === 0) {
+    throw new Error(`Vault "${vault}" is not open. Open vaults: ${describeVaults(running)}.`);
+  }
+  if (matches.length > 1) {
+    throw new Error(
+      `Several vaults are open: ${describeVaults(matches)}. Choose one with --vault <name or path>.`,
+    );
+  }
+  return matches[0];
 }
 
 async function post(address: ServerAddress, message: unknown): Promise<Response> {

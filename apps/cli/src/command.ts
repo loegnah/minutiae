@@ -8,6 +8,9 @@ Usage:
   minutiae delete <type> <id>
   minutiae help [command]
 
+Options:
+  --vault <name or path>   needed only when several vaults are open
+
 Types:
   area, initiative, project, issue                             work, kept by Minutiae Tracker
   decision, meeting, note, person, organization, component     knowledge, kept by Minutiae Atlas
@@ -80,6 +83,17 @@ function requirePositionals(
 
 function rejectExtra(extra: readonly string[]): void {
   if (extra.length > 0) throw new UsageError(`Unexpected argument "${extra[0]}".`);
+}
+
+/** `--vault` works with every command and in any place. */
+export function takeVaultOption(argv: readonly string[]): { vault?: string; rest: string[] } {
+  const index = argv.findIndex((arg) => arg === "--vault" || arg.startsWith("--vault="));
+  if (index === -1) return { rest: [...argv] };
+  const isJoined = argv[index] !== "--vault";
+  const vault = isJoined ? argv[index].slice("--vault=".length) : argv[index + 1];
+  if (!vault) throw new UsageError('"--vault" needs a value.');
+  const next = index + (isJoined ? 1 : 2);
+  return { vault, rest: [...argv.slice(0, index), ...argv.slice(next)] };
 }
 
 function parseListOptions(options: readonly string[]): { status?: string } {

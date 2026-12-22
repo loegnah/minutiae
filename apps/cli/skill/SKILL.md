@@ -23,4 +23,5 @@ minutiae update issue ISS-12 status=done labels:='["ui"]' project:=null
 - Links take ids, not titles. Find the id with `minutiae list <type>`. A link whose `type` is null has no usable id: send back its `link` text to keep it.
 - Change a note only when the user asks for it. Run `minutiae delete` only when they ask to delete that item.
 - Change notes with this CLI, not by editing the files: the plugins assign ids and keep links and times correct.
-- If the server cannot be reached, ask the user to open Obsidian. Do not fall back to editing files.
+- If no server is running or it cannot be reached, ask the user to open Obsidian. Do not fall back to editing files.
+- If several vaults are open, add `--vault <name>`. Ask the user which vault when the request does not make it clear.

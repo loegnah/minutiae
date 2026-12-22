@@ -1,8 +1,9 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "bun:test";
-import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { SERVER_RECORD_FOLDER } from "@minutiae/shared/serverRecord";
 import {
   TRACKER_ENTITY_TYPES,
   type TrackerApi,
@@ -11,6 +12,7 @@ import {
 
 import { type RunningHttpServer, startHttpServer } from "../../server/src/httpServer";
 import { createRpcHandler } from "../../server/src/protocol";
+import { publishServerRecord, removeServerRecord } from "../../server/src/serverRecord";
 import { createEntityTools } from "../../server/src/tools";
 
 const MAIN = join(import.meta.dir, "../src/main.ts");
@@ -54,22 +56,39 @@ const fakeTracker: TrackerApi = {
   },
 };
 
-let vault: string;
+const VAULT = "/vaults/brain";
+const OTHER_VAULT = "/vaults/업무".normalize("NFD");
+
+let home: string;
 let server: RunningHttpServer;
 
-async function writeSettings(settings: unknown): Promise<void> {
-  const folder = join(vault, ".obsidian/plugins/minutiae-server");
-  await mkdir(folder, { recursive: true });
-  await Bun.write(join(folder, "data.json"), JSON.stringify(settings));
+function publish(vaultPath: string, changes: { token?: string; pid?: number } = {}): void {
+  publishServerRecord(join(home, SERVER_RECORD_FOLDER), {
+    vaultPath,
+    port: server.port,
+    token: TOKEN,
+    pid: process.pid,
+    ...changes,
+  });
+}
+
+function unpublish(vaultPath: string): void {
+  removeServerRecord(join(home, SERVER_RECORD_FOLDER), vaultPath);
+}
+
+async function exitedPid(): Promise<number> {
+  const child = Bun.spawn(["true"]);
+  await child.exited;
+  return child.pid;
 }
 
 async function minutiae(
   args: string[],
-  options: { stdin?: string; env?: Record<string, string>; entry?: string } = {},
+  options: { stdin?: string; env?: Record<string, string> } = {},
 ) {
-  const child = Bun.spawn([process.execPath, options.entry ?? MAIN, ...args], {
-    cwd: vault,
-    env: { ...process.env, MINUTIAE_VAULT: vault, ...options.env },
+  const child = Bun.spawn([process.execPath, MAIN, ...args], {
+    cwd: home,
+    env: { ...process.env, HOME: home, ...options.env },
     stdin: new Blob([options.stdin ?? ""]),
     stdout: "pipe",
     stderr: "pipe",
@@ -83,10 +102,10 @@ async function minutiae(
 }
 
 beforeAll(async () => {
-  vault = await mkdtemp(join(tmpdir(), "minutiae-cli-"));
+  home = await mkdtemp(join(tmpdir(), "minutiae-cli-"));
 });
 
-afterAll(() => rm(vault, { recursive: true, force: true }));
+afterAll(() => rm(home, { recursive: true, force: true }));
 
 beforeEach(async () => {
   calls = [];
@@ -100,10 +119,14 @@ beforeEach(async () => {
       ),
     ),
   });
-  await writeSettings({ port: server.port, token: TOKEN });
+  publish(VAULT);
 });
 
-afterEach(() => server.close());
+afterEach(async () => {
+  unpublish(VAULT);
+  unpublish(OTHER_VAULT);
+  await server.close();
+});
 
 describe("minutiae commands", () => {
   it("lists as JSON, with and without a status", async () => {
@@ -127,7 +150,7 @@ describe("minutiae commands", () => {
   });
 
   it("reads fields as text, JSON, stdin and files", async () => {
-    await Bun.write(join(vault, "body.md"), "from file");
+    await Bun.write(join(home, "body.md"), "from file");
     await minutiae(["create", "issue", "title=a=b:=c", "body=@-"], { stdin: "line 1\n한글\n" });
     await minutiae([
       "update",
@@ -161,9 +184,7 @@ describe("minutiae commands", () => {
     expect(stdout).toContain("status: todo | done. Default: todo.");
   });
 
-  it("runs through a symlink and never uses a proxy", async () => {
-    const entry = join(vault, "minutiae");
-    await symlink(MAIN, entry);
+  it("never uses a proxy", async () => {
     const env = {
       HTTP_PROXY: UNREACHABLE_PROXY,
       http_proxy: UNREACHABLE_PROXY,
@@ -171,10 +192,32 @@ describe("minutiae commands", () => {
       no_proxy: "",
     };
 
-    const { stderr, exitCode } = await minutiae(["list", "issue"], { entry, env });
+    const { stderr, exitCode } = await minutiae(["list", "issue"], { env });
 
     expect(stderr).toBe("");
     expect(exitCode).toBe(0);
+  });
+});
+
+describe("minutiae finds the open vault", () => {
+  it("picks one of several vaults by name or path", async () => {
+    publish(OTHER_VAULT, { token: "b".repeat(64) });
+
+    const ambiguous = await minutiae(["list", "issue"]);
+    expect(ambiguous.exitCode).toBe(1);
+    expect(ambiguous.stderr).toContain("Several vaults are open");
+    expect(calls).toEqual([]);
+
+    expect((await minutiae(["list", "issue", "--vault", "brain"])).exitCode).toBe(0);
+    expect((await minutiae([`--vault=${VAULT}`, "list", "issue"])).exitCode).toBe(0);
+    const other = await minutiae(["list", "issue", "--vault", "업무".normalize("NFC")]);
+    expect(other.stderr).toContain("rejected the token");
+  });
+
+  it("ignores the record of an Obsidian that crashed", async () => {
+    publish(OTHER_VAULT, { pid: await exitedPid() });
+
+    expect((await minutiae(["list", "issue"])).exitCode).toBe(0);
   });
 });
 
@@ -203,15 +246,18 @@ describe("minutiae failures go to stderr with exit code 1", () => {
     expect(await failure(["create", "issue"])).toContain('- "title" is required.');
   });
 
-  it("explains a stopped server, a wrong token and missing settings", async () => {
-    await writeSettings({ port: server.port, token: "b".repeat(64) });
+  it("explains a closed vault, a wrong token and a stopped server", async () => {
+    expect(await failure(["list", "issue", "--vault", "work"])).toContain('"work" is not open');
+    expect(await failure(["list", "issue", "--vault"])).toContain('"--vault" needs a value');
+
+    publish(VAULT, { token: "b".repeat(64) });
     expect(await failure(["list", "issue"])).toContain("rejected the token");
 
-    await writeSettings({});
-    expect(await failure(["list", "issue"])).toContain("Could not read the port and token");
-
-    await writeSettings({ port: server.port, token: TOKEN });
+    publish(VAULT);
     await server.close();
-    expect(await failure(["list", "issue"])).toContain("Open Obsidian");
+    expect(await failure(["list", "issue"])).toContain("Could not reach Minutiae Server");
+
+    unpublish(VAULT);
+    expect(await failure(["list", "issue"])).toContain("No Minutiae Server is running");
   });
 });

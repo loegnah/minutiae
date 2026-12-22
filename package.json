@@ -15,9 +15,9 @@
   "scripts": {
     "dev": "bun run script/build.ts --watch",
     "build": "tsc --noEmit && bun run script/build.ts production",
+    "cli": "bun run apps/cli/src/main.ts",
     "setup": "bun run script/setup.ts",
-    "deploy": "bun run script/deploy.ts",
-    "build:deploy": "bun run build && bun run deploy",
+    "deploy": "bun run build && bun run script/deploy.ts",
     "test": "bun test",
     "lint": "oxlint --fix",
     "format": "bun fmt",
