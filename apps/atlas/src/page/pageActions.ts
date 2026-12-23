@@ -1,10 +1,9 @@
 import { TRACKER_PLUGIN_ID } from "@minutiae/shared/trackerApi";
-import { Notice } from "obsidian";
+import { Notice, getLinkpath } from "obsidian";
 import type { App } from "obsidian";
 
 import { chooseObjectRef, createFromPlan } from "../objectCreator";
 import type { ObjectIndex } from "../objectIndex";
-import type { ObjectType } from "../schema";
 import type { PageActions } from "./context";
 import { titleRenamePath } from "./fieldEditors";
 import { ObjectPicker } from "./linkPicker";
@@ -20,16 +19,20 @@ interface AppWithCommands {
 export function createPageActions(
   app: App,
   objects: ObjectIndex,
-  openTypeIndex: (type: ObjectType) => void,
+  openTypeIndex: PageActions["openTypeIndex"],
+  openObject: PageActions["openObject"],
 ): PageActions {
   const { vault, workspace, metadataCache, fileManager } = app;
   return {
-    openObject(path, newLeaf) {
-      const file = vault.getFileByPath(path);
-      if (file) void workspace.getLeaf(newLeaf ? "tab" : false).openFile(file);
-    },
+    openObject,
 
     openLink(linktext, sourcePath, newLeaf) {
+      const target = metadataCache.getFirstLinkpathDest(getLinkpath(linktext), sourcePath);
+      const hasSubpath = getLinkpath(linktext) !== linktext;
+      if (target && !hasSubpath && objects.get(target.path)) {
+        openObject(target.path, newLeaf);
+        return;
+      }
       void workspace.openLinkText(linktext, sourcePath, newLeaf);
     },
 
@@ -75,8 +78,7 @@ export function createPageActions(
 
     async createObject(plan) {
       const created = await createFromPlan(app, plan);
-      const file = created ? vault.getFileByPath(created.path) : null;
-      if (file) await workspace.getLeaf(false).openFile(file);
+      if (created) openObject(created.path, false);
       return created;
     },
 

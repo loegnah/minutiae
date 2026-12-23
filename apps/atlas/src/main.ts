@@ -1,18 +1,15 @@
 import type { AtlasApi } from "@minutiae/shared/atlasApi";
 import { isAtlasObjectType } from "@minutiae/shared/objectTypes";
+import { TabsController } from "@minutiae/shared/tabs";
 import { MarkdownView, Plugin, TFile, type WorkspaceLeaf } from "obsidian";
 
 import { createAtlasApi } from "./api";
+import { AtlasLeafSync, type ShownInLeaf } from "./atlasLeaf";
 import { type AtlasLeafSnapshot, resolveAtlasScreen } from "./atlasNavigation";
 import { registerObjectCommands } from "./commands";
-import { type AtlasScreen, HOME_SCREEN, isAtlasScreen } from "./home/types";
-import {
-  ATLAS_VIEW_TYPE,
-  AtlasHomeView,
-  OPEN_ATLAS_COMMAND,
-  type OpenAtlasOptions,
-  openAtlas,
-} from "./home/view";
+import type { AtlasScreen } from "./home/types";
+import { ATLAS_VIEW_TYPE, AtlasHomeView, OPEN_ATLAS_COMMAND } from "./home/view";
+import { AtlasLeafHeader, type LeafHeader } from "./leafHeader";
 import { ObjectLinkSuggest } from "./linkSuggest";
 import { ObjectGraph } from "./objectGraph";
 import { ObjectIndex } from "./objectIndex";
@@ -35,20 +32,31 @@ import { AtlasSidebarView } from "./sidebar";
 import {
   ATLAS_SIDEBAR_VIEW_TYPE,
   type AtlasSidebarWorkspace,
+  activateAtlasLeaf,
   findShownLeftSidebarLeaf,
   resolveAtlasSidebarAction,
   revealSidebarLeaf,
 } from "./sidebarSync";
+import {
+  type AtlasScope,
+  type AtlasTabs,
+  atlasScopes,
+  atlasTabsData,
+  currentScreen,
+  objectPathOf,
+  parseAtlasTabs,
+  renameObjectScope,
+} from "./tabs";
+import { NoteTabStrip } from "./tabStrip";
 
 const OPEN_ATLAS_SIDEBAR_COMMAND = "open-atlas-sidebar";
 
-function snapshotLeaf(leaf: WorkspaceLeaf | null): AtlasLeafSnapshot | null {
+function snapshotLeaf(
+  leaf: WorkspaceLeaf | null,
+  activeScreen: AtlasScreen,
+): AtlasLeafSnapshot | null {
   if (!leaf) return null;
-  if (leaf.view instanceof AtlasHomeView) return { kind: "atlas", screen: leaf.view.current() };
-  if (leaf.view.getViewType() === ATLAS_VIEW_TYPE) {
-    const state = leaf.getViewState().state as { screen?: unknown } | undefined;
-    return { kind: "atlas", screen: isAtlasScreen(state?.screen) ? state.screen : HOME_SCREEN };
-  }
+  if (leaf.view.getViewType() === ATLAS_VIEW_TYPE) return { kind: "atlas", screen: activeScreen };
   if (leaf.view instanceof MarkdownView) {
     return { kind: "markdown", filePath: leaf.view.file?.path ?? null };
   }
@@ -68,6 +76,8 @@ export default class MinutiaeAtlasPlugin extends Plugin {
   readonly graph = new ObjectGraph(this.objects, createLinkResolver(this.app));
   /** Read by other plugins through `app.plugins.getPlugin(ATLAS_PLUGIN_ID)`; null until the vault is indexed. */
   api: AtlasApi | null = null;
+  private tabs!: AtlasTabs;
+  private atlasLeaf!: AtlasLeafSync<WorkspaceLeaf>;
   private rememberedLeftLeaf: WorkspaceLeaf | null = null;
   private syncingSidebar = false;
   private activeSyncMainLeaf: WorkspaceLeaf | null = null;
@@ -78,7 +88,9 @@ export default class MinutiaeAtlasPlugin extends Plugin {
     const loaded: unknown = await this.loadData();
     const expandedPaths = parseExpandedBodies(loaded);
     const widePages = parseWidePages(loaded);
+    const openTabs = parseAtlasTabs(loaded);
     let saved: Record<string, unknown> = {
+      ...atlasTabsData(openTabs),
       ...expandedBodiesData(expandedPaths),
       ...widePagesData(widePages),
     };
@@ -88,12 +100,16 @@ export default class MinutiaeAtlasPlugin extends Plugin {
     };
     const bodies = new ExpandedBodies(expandedPaths, (paths) => save(expandedBodiesData(paths)));
     const pageWidth = new PageWidth(widePages, (wide) => save(widePagesData(wide)));
+    this.tabs = new TabsController(atlasScopes, openTabs, (state) => save(atlasTabsData(state)));
+    this.atlasLeaf = this.createLeafSync();
+    this.register(this.tabs.subscribe(() => void this.atlasLeaf.showActive()));
     const noteLines = new NoteLines(createNoteSource(this.app));
-    const actions = createPageActions(this.app, this.objects, (type) => {
-      void this.openAtlasView(type, {
-        reuseObjectLeaf: (leaf) => isAtlasObjectLeaf(leaf, this.objects),
-      });
-    });
+    const actions = createPageActions(
+      this.app,
+      this.objects,
+      (type, newTab) => void this.openScreen(type, newTab),
+      (path, newLeaf) => this.openObject(path, newLeaf),
+    );
     const pages = new PageMounter(
       this.app,
       this.objects,
@@ -119,11 +135,13 @@ export default class MinutiaeAtlasPlugin extends Plugin {
         this.graph.remove(file.path);
         bodies.remove(file.path);
         noteLines.forget(file.path);
+        this.tabs.keepScopes((scope) => objectPathOf(scope) !== file.path);
       }),
     );
     this.registerEvent(
       vault.on("rename", (file, oldPath) => {
         if (!(file instanceof TFile) || file.extension !== "md") return;
+        this.tabs.mapScopes(renameObjectScope(oldPath, file.path));
         this.objects.rename(oldPath, toIndexedFile(this.app, file, oldPath));
         if (this.objects.get(file.path)) {
           this.graph.rename(oldPath, toGraphFile(this.app, file, oldPath));
@@ -133,7 +151,8 @@ export default class MinutiaeAtlasPlugin extends Plugin {
       }),
     );
 
-    registerObjectCommands(this, this.objects);
+    registerObjectCommands(this, this.objects, actions.openObject);
+    const resume = { snapshot: null };
     this.registerView(
       ATLAS_VIEW_TYPE,
       (leaf) =>
@@ -142,7 +161,8 @@ export default class MinutiaeAtlasPlugin extends Plugin {
           graph: this.graph,
           noteLines,
           actions,
-          onScreenChange: () => this.refreshSidebars(),
+          tabs: this.tabs,
+          resume,
         }),
     );
     this.registerView(
@@ -150,13 +170,9 @@ export default class MinutiaeAtlasPlugin extends Plugin {
       (leaf) =>
         new AtlasSidebarView(leaf, {
           objects: this.objects,
-          currentScreen: () =>
-            resolveAtlasScreen(snapshotLeaf(workspace.getMostRecentLeaf()), this.objects),
-          openScreen: (screen, options) => {
-            void this.openAtlasView(screen, {
-              newTab: options.newTab,
-              reuseObjectLeaf: (target) => isAtlasObjectLeaf(target, this.objects),
-            });
+          currentScreen: () => this.screenOf(workspace.getMostRecentLeaf()),
+          openScreen: (screen, { newTab }) => {
+            void this.openScreen(screen, newTab);
           },
         }),
     );
@@ -175,6 +191,7 @@ export default class MinutiaeAtlasPlugin extends Plugin {
 
     const refreshPages = () => pages.scheduleRefresh();
     const refreshAll = () => {
+      if (workspace.layoutReady) this.atlasLeaf.followLeaf();
       refreshPages();
       this.refreshSidebars();
     };
@@ -206,6 +223,7 @@ export default class MinutiaeAtlasPlugin extends Plugin {
         }
       }),
     );
+    this.register(this.tabs.subscribe(() => this.refreshSidebars()));
     this.register(this.graph.subscribe(refreshPages));
     this.register(noteLines.subscribe(refreshPages));
     this.register(() => pages.unmountAll());
@@ -218,6 +236,10 @@ export default class MinutiaeAtlasPlugin extends Plugin {
         graph: this.graph,
         vault: createAtlasApiVault(this.app),
         resolveLink: createLinkResolver(this.app),
+      });
+      this.tabs.keepScopes((scope) => {
+        const path = objectPathOf(scope);
+        return path === null || this.app.vault.getFileByPath(path) !== null;
       });
       this.refreshSidebars();
       void this.syncSidebarForLeaf(workspace.getMostRecentLeaf());
@@ -271,8 +293,98 @@ export default class MinutiaeAtlasPlugin extends Plugin {
     return created;
   }
 
-  private async openAtlasView(screen?: AtlasScreen, options?: OpenAtlasOptions): Promise<void> {
-    const leaf = await openAtlas(this.app, screen, options);
+  private screenOf(leaf: WorkspaceLeaf | null): AtlasScreen | null {
+    const tabScreen = currentScreen(this.tabs.getState());
+    return (
+      resolveAtlasScreen(snapshotLeaf(leaf, tabScreen), this.objects) ??
+      (this.atlasLeaf.carriesTabs(leaf) ? tabScreen : null)
+    );
+  }
+
+  private createLeafSync(): AtlasLeafSync<WorkspaceLeaf> {
+    const { vault, workspace } = this.app;
+    const strip = new NoteTabStrip(this.app, this.tabs, this.objects);
+    const header = new AtlasLeafHeader();
+    this.register(() => strip.destroy());
+    this.register(() => header.release());
+    const sync: AtlasLeafSync<WorkspaceLeaf> = new AtlasLeafSync(this.tabs, {
+      leaves: () => {
+        const leaves: WorkspaceLeaf[] = [];
+        workspace.iterateAllLeaves((leaf) => {
+          const root = leaf.getRoot();
+          if (root !== workspace.leftSplit && root !== workspace.rightSplit) leaves.push(leaf);
+        });
+        return leaves;
+      },
+      recent: () => workspace.getMostRecentLeaf(),
+      shown: (leaf) => this.shownInLeaf(leaf),
+      show: async (leaf, scope) => {
+        const path = objectPathOf(scope);
+        const active = leaf === workspace.getMostRecentLeaf();
+        if (path === null) {
+          await leaf.setViewState({ type: ATLAS_VIEW_TYPE, active });
+          return true;
+        }
+        const file = vault.getFileByPath(path);
+        if (file) await leaf.openFile(file, { active });
+        return file !== null;
+      },
+      onSettled: () => {
+        const leaf = sync.current();
+        header.update(leaf as LeafHeader | null);
+        strip.update(leaf, leaf?.view === workspace.getActiveViewOfType(MarkdownView));
+      },
+    });
+    return sync;
+  }
+
+  private shownInLeaf(leaf: WorkspaceLeaf): ShownInLeaf {
+    const type = leaf.view.getViewType();
+    if (type === ATLAS_VIEW_TYPE) return { kind: "atlas" };
+    if (type !== "markdown") return { kind: "other" };
+    // The state also has the path of a note whose view Obsidian has not loaded yet.
+    const path = leaf.getViewState().state?.file;
+    if (typeof path !== "string") return { kind: "loading" };
+    return { kind: "note", path, isObject: this.objects.get(path) !== null };
+  }
+
+  /** From Atlas an object opens in its tabs; from any other note it opens as Obsidian opens links. */
+  private openObject(path: string, newLeaf: boolean): void {
+    const { vault, workspace } = this.app;
+    if (this.atlasLeaf.carriesTabs(workspace.getMostRecentLeaf())) {
+      this.openScope({ object: path }, newLeaf);
+      return;
+    }
+    const file = vault.getFileByPath(path);
+    if (file) void workspace.getLeaf(newLeaf ? "tab" : false).openFile(file);
+  }
+
+  private openScope(scope: AtlasScope, newTab: boolean): void {
+    if (newTab) this.tabs.open(scope);
+    else this.tabs.navigate(scope);
+  }
+
+  /** A new tab leaves the object note that asked for it open. */
+  private openScreen(screen: AtlasScreen, newTab: boolean): Promise<void> {
+    const recent = this.app.workspace.getMostRecentLeaf();
+    this.openScope(screen, newTab);
+    const canReuse =
+      !newTab &&
+      recent !== null &&
+      !recent.getViewState().pinned &&
+      isAtlasObjectLeaf(recent, this.objects);
+    return this.openAtlasView(canReuse ? recent : null);
+  }
+
+  /** Reveals the leaf with the tabs; without one, `reusableLeaf` or a new leaf gets them. */
+  private async openAtlasView(reusableLeaf: WorkspaceLeaf | null = null): Promise<void> {
+    const { workspace } = this.app;
+    const recent = workspace.getMostRecentLeaf();
+    if (recent && this.shownInLeaf(recent).kind === "atlas") this.atlasLeaf.adopt(recent);
+    const leaf = this.atlasLeaf.current() ?? reusableLeaf ?? workspace.getLeaf("tab");
+    this.atlasLeaf.adopt(leaf);
+    await this.atlasLeaf.showActive();
+    await activateAtlasLeaf(workspace, leaf);
     this.refreshSidebars();
     if (this.app.workspace.layoutReady) {
       await this.syncSidebarForLeaf(leaf);
@@ -322,8 +434,7 @@ export default class MinutiaeAtlasPlugin extends Plugin {
           const action = resolveAtlasSidebarAction({
             workspace: adapter,
             mainLeaf: current.leaf,
-            isAtlasLeaf: (target) =>
-              resolveAtlasScreen(snapshotLeaf(target), this.objects) !== null,
+            isAtlasLeaf: (target) => this.screenOf(target) !== null,
             rememberedLeaf: this.rememberedLeftLeaf,
           });
           if (action.kind === "reveal-atlas" && current.leaf) {

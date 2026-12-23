@@ -22,7 +22,8 @@ Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 �
 - **Minutiae Atlas** (`apps/atlas`, id `minutiae-atlas`)
   - **타입이 있는 객체**: `minutiae/object/<type>/`의 노트를 객체로 다룬다. 문서형은 decision, meeting, note, issue이고 허브형은 initiative, project, person, organization, component다. initiative, project, issue는 트래커와 같은 노트를 쓴다. 파일 이름과 `object.json` 규칙은 트래커와 같다.
   - **타입별 화면**: 객체를 열면 에디터 위아래에 그 타입의 화면이 붙는다. 문서형은 본문이 중심이고(decision 대체 사슬, meeting 액션 아이템과 이전·다음 미팅) 허브형은 연결이 중심이며 본문은 접힌 메모다(initiative의 project 진행률, person의 미팅 이력, component의 의존 관계). 속성 이름은 `mnt_`를 뗀 값으로 보이고 트래커 필드는 읽기 전용이다.
-  - **Atlas 탭(홈과 타입 인덱스)과 사이드바**: 왼쪽 리본 아이콘이나 명령 `Open Atlas`로 Atlas 탭을 연다. 이미 열려 있으면 그 탭으로 가고 마지막으로 본 화면을 기억한다. 자체 Atlas 사이드바(Home, 문서형·허브형 타입별 목록, 색상·객체 수)는 왼쪽 사이드바가 열려 있을 때 Atlas 탭이나 Atlas가 지원하는 9개 타입 객체 노트로 포커스가 가면 자동으로 표시되고, 그 외 노트로 가면 직전에 보던 왼쪽 탭(없으면 `minutiae-explorer` → 기본 파일 탐색기)으로 돌아간다. 명령 `Open Atlas Sidebar`로 직접 열 수도 있다. 타입 인덱스 제목 표시줄의 `◎ Atlas`를 누르면 Home으로 돌아간다. Home은 전체 객체 검색(ID, 제목), 빠른 만들기, 타입별 칸, 최근 수정, 검토 대기 decision, 열린 액션 아이템을 보인다. 타입 인덱스는 타입마다 모양이 다르다(decision 기록표, meeting 일정표, note 최근 수정 목록, issue 표와 트래커 입구, initiative·organization·component 카드, project initiative별 표, person 조직별 갤러리). 검색과 필터 칩으로 좁히고 `+ New`로 만든다. 객체 화면 제목 표시줄의 타입 이름을 누르면 그 타입의 인덱스가 열린다.
+  - **내부 탭**: 트래커처럼 Atlas 화면 안에 탭 바가 있다. 사이드바 항목, Home의 타입 칸, `◎ Atlas`, 객체 화면의 타입 이름을 그냥 누르면 현재 탭에서 이동하고 `Cmd/Ctrl`+클릭하면 새 탭으로 연다(사이드바는 가운데 클릭도 된다). 같은 화면이 이미 열려 있으면 그 탭으로 간다. 탭마다 이동 기록이 따로 있어 `‹` `›` 버튼, `Cmd/Ctrl+[` `Cmd/Ctrl+]`, `Esc`(뒤로)로 오간다. `[` `]`나 `Cmd/Ctrl+Shift+[` `]`로 탭을 바꾸고 `Cmd/Ctrl+W`나 가운데 클릭으로 닫는다. 우클릭 메뉴로 고정하거나 다른 탭을 닫는다. 탭, 기록, 고정은 Obsidian을 다시 시작해도 남는다. 목록에서 객체를 누르면 같은 자리에서 노트가 열리고 노트 위에도 탭 바가 보인다. 노트에서는 글자 입력과 겹치는 `[` `]` `Esc`를 쓰지 않고 `Cmd/Ctrl` 조합만 쓴다. Atlas 밖에서 연 노트에는 탭 바가 없다.
+  - **Atlas 화면(홈과 타입 인덱스)과 사이드바**: 왼쪽 리본 아이콘이나 명령 `Open Atlas`로 Atlas를 연다. 이미 열려 있으면 그 화면으로 간다. 자체 Atlas 사이드바(Home, 문서형·허브형 타입별 목록, 색상·객체 수)는 왼쪽 사이드바가 열려 있을 때 Atlas 탭이나 Atlas가 지원하는 9개 타입 객체 노트로 포커스가 가면 자동으로 표시되고, 그 외 노트로 가면 직전에 보던 왼쪽 탭(없으면 `minutiae-explorer` → 기본 파일 탐색기)으로 돌아간다. 명령 `Open Atlas Sidebar`로 직접 열 수도 있다. 타입 인덱스 제목 표시줄의 `◎ Atlas`를 누르면 Home으로 돌아간다. Home은 전체 객체 검색(ID, 제목), 빠른 만들기, 타입별 칸, 최근 수정, 검토 대기 decision, 열린 액션 아이템을 보인다. 타입 인덱스는 타입마다 모양이 다르다(decision 기록표, meeting 일정표, note 최근 수정 목록, issue 표와 트래커 입구, initiative·organization·component 카드, project initiative별 표, person 조직별 갤러리). 검색과 필터 칩으로 좁히고 `+ New`로 만든다. 객체 화면 제목 표시줄의 타입 이름을 누르면 그 타입의 인덱스가 열린다.
   - **만들기와 링크**: 명령 `New decision` 등(area 제외)으로 객체를 만들고 편집 중이면 커서 위치에 `[[<ID> <제목>|<제목>]]`을 넣는다. 화면의 버튼으로 관계를 미리 채운 객체(대체 결정, 다음 미팅 등)를 만든다. `@`를 입력하면 객체를 ID나 제목으로 찾아 링크한다. `Set object type`은 노트를 새 ID와 함께 타입 폴더로 옮긴다.
   - **공개 API**: 다른 플러그인은 `app.plugins.getPlugin("minutiae-atlas").api`로 Atlas 전용 타입(decision, meeting, note, person, organization, component)을 읽고 쓴다. 볼트 색인이 끝나기 전에는 `null`이다. `secrets/` 폴더의 노트는 없는 것으로 다룬다. 계약 타입은 `@minutiae/shared/atlasApi`의 `AtlasApi`다.
 
@@ -81,7 +82,7 @@ apps/tracker/      Minutiae Tracker 플러그인 (manifest.json · src/ · style
 apps/atlas/        Minutiae Atlas 플러그인 (manifest.json · src/ · styles.css · test/)
 apps/server/       Minutiae Server 플러그인 (manifest.json · src/ · styles.css · test/)
 apps/cli/          minutiae CLI와 에이전트 스킬 (플러그인이 아니라 실행 파일로 컴파일됨)
-packages/shared/   @minutiae/shared — 설정 로드·토글 공용 헬퍼, 트래커·Atlas API 계약과 필드 검증 (빌드 때 각 main.js에 번들됨)
+packages/shared/   @minutiae/shared — 설정 로드·토글 공용 헬퍼, 트래커·Atlas API 계약과 필드 검증, 뷰 내부 탭(모델·탭 바·단축키·CSS) (빌드 때 각 main.js와 styles.css에 번들됨)
 theme/             Minutiae 테마
 script/            build · deploy · setup
 dist/<id>/         빌드 결과물 (플러그인마다 main.js · manifest.json · styles.css)
@@ -91,7 +92,7 @@ dist/minutiae      CLI 실행 파일
 ## 새 플러그인 추가
 
 1. `apps/<dir>/manifest.json`에 새 id로 매니페스트를 쓴다.
-2. `apps/<dir>/src/main.ts`(필요하면 `settings.ts`, 기능 모듈)를 쓴다. 공용 코드는 `@minutiae/shared`에서 import한다.
+2. `apps/<dir>/src/main.ts`(필요하면 `settings.ts`, 기능 모듈)를 쓴다. 공용 코드는 `@minutiae/shared`에서 import한다. 공용 CSS는 `styles.css` 맨 위에 `@import "@minutiae/shared/<이름>.css";`로 쓰면 빌드가 그 자리에 넣는다.
 3. `apps/<dir>/styles.css`와 `apps/<dir>/test/`를 추가한다.
 4. Node 내장 모듈(`node:http` 등)을 쓰는 플러그인은 매니페스트에 `"isDesktopOnly": true`를 둔다. `script/build.ts`는 이 값이 `true`인 앱만 `target: "node"`로 빌드한다. 나머지는 `target: "browser"`로 빌드되어 내장 모듈이 브라우저 polyfill로 바뀐다.
 5. `bun run build`로 `dist/<id>/`에 `main.js`, `manifest.json`, `styles.css`가 생기는지 확인한다.

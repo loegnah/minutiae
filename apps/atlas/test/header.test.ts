@@ -33,7 +33,11 @@ describe("objectHeader", () => {
     const name = root.find("atlas-type-name");
     expect(name.attrs.get("aria-label")).toBe("Atlas에서 Initiative 인덱스 열기");
     name.dispatch("click", { metaKey: false, ctrlKey: false });
-    expect(typeIndexes).toEqual(["initiative"]);
+    name.dispatch("click", { metaKey: true, ctrlKey: false });
+    expect(typeIndexes).toEqual([
+      ["initiative", false],
+      ["initiative", true],
+    ]);
   });
 
   it("renames on a title change and restores the title when nothing was renamed", async () => {

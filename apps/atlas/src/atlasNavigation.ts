@@ -20,27 +20,3 @@ export function resolveAtlasScreen(
   }
   return null;
 }
-
-export interface AtlasTargetLeafOptions<TLeaf> {
-  newTab: boolean;
-  recent: TLeaf | null;
-  existingAtlasLeaf: TLeaf | null;
-  isAtlasLeaf: (leaf: TLeaf) => boolean;
-  isReusableObjectLeaf?: (leaf: TLeaf) => boolean;
-  isPinned?: (leaf: TLeaf) => boolean;
-}
-
-export function resolveAtlasTargetLeaf<TLeaf>({
-  newTab,
-  recent,
-  existingAtlasLeaf,
-  isAtlasLeaf,
-  isReusableObjectLeaf,
-  isPinned,
-}: AtlasTargetLeafOptions<TLeaf>): TLeaf | null {
-  if (newTab) return null;
-  if (recent && isAtlasLeaf(recent)) return recent;
-  if (existingAtlasLeaf) return existingAtlasLeaf;
-  if (recent && isReusableObjectLeaf?.(recent) && !isPinned?.(recent)) return recent;
-  return null;
-}

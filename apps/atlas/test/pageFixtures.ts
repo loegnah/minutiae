@@ -18,7 +18,7 @@ export function makeContext(object: AtlasObject, options: ContextOptions = {}) {
   const opened: [string, boolean][] = [];
   const expansions: boolean[] = [];
   const tracker = { opens: 0 };
-  const typeIndexes: ObjectType[] = [];
+  const typeIndexes: [ObjectType, boolean][] = [];
   const plans: CreatePlan[] = [];
   const pickerChoices: (readonly ObjectRef[])[] = [];
   const actions: PageActions = {
@@ -31,7 +31,7 @@ export function makeContext(object: AtlasObject, options: ContextOptions = {}) {
     writeField: async (_object, key, change) => {
       writes.push([key, change]);
     },
-    openTypeIndex: (type) => typeIndexes.push(type),
+    openTypeIndex: (type, newTab) => typeIndexes.push([type, newTab]),
     openInTracker: () => {
       tracker.opens += 1;
     },

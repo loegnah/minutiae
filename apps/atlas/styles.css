@@ -1,3 +1,5 @@
+@import "@minutiae/shared/tabBar.css";
+
 /* Colors come from the tracker; surfaces are flat, so sections are told apart by space and hairlines. */
 .minutiae-atlas-page {
   --mt-accent: var(--interactive-accent);
@@ -1168,10 +1170,12 @@
   font: 15px var(--font-interface);
 }
 
-/* Atlas tab: one screen; the Minutiae Explorer draws the nav */
+/* Atlas view: the tab bar over one screen; the Atlas sidebar draws the nav */
 .view-content.minutiae-atlas-home-view {
   --atlas-home-bg: var(--mt-surface);
   --atlas-raised: var(--mt-well);
+  display: flex;
+  flex-direction: column;
   padding: 0;
   overflow: hidden;
   background: var(--atlas-home-bg);
@@ -1183,11 +1187,20 @@
   --atlas-raised: var(--mt-elevated);
 }
 
+.atlas-tabbar-host {
+  --mt-line-w: 1px;
+  --mt-line-bold-w: 2px;
+  --mt-border: var(--mt-border-subtle);
+  --mt-column: var(--atlas-home-bg, var(--background-primary));
+  flex-shrink: 0;
+}
+
 .minutiae-atlas-page .atlas-home {
   display: grid;
+  flex: 1 1 auto;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  height: 100%;
+  min-height: 0;
   line-height: 1.5;
   font-size: 13.5px;
 }
@@ -1837,7 +1850,9 @@
 }
 
 /* Workspace tab: light ink on a solid fill, set through Obsidian's own tab variables so its state rules keep working */
-.workspace .mod-root .workspace-tab-header[data-type="minutiae-atlas-home"] {
+.workspace
+  .mod-root
+  .workspace-tab-header:is([data-type="minutiae-atlas-home"], .minutiae-atlas-tab) {
   --ma-tab-fill: oklch(0.46 0.115 48);
   --ma-tab-ink: oklch(0.94 0.025 48);
   --icon-opacity: 1;
@@ -1856,7 +1871,10 @@
   color: var(--ma-tab-ink);
 }
 
-.theme-dark .workspace .mod-root .workspace-tab-header[data-type="minutiae-atlas-home"] {
+.theme-dark
+  .workspace
+  .mod-root
+  .workspace-tab-header:is([data-type="minutiae-atlas-home"], .minutiae-atlas-tab) {
   --ma-tab-fill: oklch(0.32 0.08 48);
   --tab-background-active: oklch(0.42 0.105 48);
 }
@@ -1864,7 +1882,7 @@
 .workspace
   .mod-root
   .workspace-tabs:not(.mod-stacked)
-  .workspace-tab-header[data-type="minutiae-atlas-home"]:not(.is-active)
+  .workspace-tab-header:is([data-type="minutiae-atlas-home"], .minutiae-atlas-tab):not(.is-active)
   .workspace-tab-header-inner {
   background-color: var(--ma-tab-fill);
 }
@@ -1872,14 +1890,16 @@
 .workspace
   .mod-root
   .workspace-tabs:not(.mod-stacked)
-  .workspace-tab-header[data-type="minutiae-atlas-home"]:not(.is-active):hover
+  .workspace-tab-header:is([data-type="minutiae-atlas-home"], .minutiae-atlas-tab):not(
+    .is-active
+  ):hover
   .workspace-tab-header-inner {
   background-color: color-mix(in srgb, var(--tab-background-active) 40%, var(--ma-tab-fill));
 }
 
 .workspace
   .mod-root
-  .workspace-tab-header[data-type="minutiae-atlas-home"]:focus-visible
+  .workspace-tab-header:is([data-type="minutiae-atlas-home"], .minutiae-atlas-tab):focus-visible
   .workspace-tab-header-inner {
   box-shadow: inset 0 0 0 2px var(--ma-tab-ink);
 }
@@ -1888,6 +1908,6 @@
   .mod-root
   .workspace-tabs.mod-stacked
   .workspace-tab-container
-  .workspace-tab-header[data-type="minutiae-atlas-home"] {
+  .workspace-tab-header:is([data-type="minutiae-atlas-home"], .minutiae-atlas-tab) {
   background-color: var(--ma-tab-fill);
 }

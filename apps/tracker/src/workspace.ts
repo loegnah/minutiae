@@ -1,3 +1,12 @@
+import {
+  type KeyboardEventLike,
+  type TabShortcutAction,
+  isEditableTarget,
+  resolveTabShortcut,
+} from "@minutiae/shared/keyboard";
+import { bindMiddleClick } from "@minutiae/shared/middleClick";
+import type { TabHistoryDirection } from "@minutiae/shared/tabs";
+
 import { type BoardViewSource, createMemoryBoardViewSource } from "./boardView";
 import {
   type Choice,
@@ -12,7 +21,6 @@ import {
   priorityGlyph,
   statusGlyph,
 } from "./choices";
-import { bindMiddleClick } from "./middleClick";
 import {
   type Area,
   type FilterClause,
@@ -90,23 +98,19 @@ import {
   sortIssuesByCompletion,
 } from "./query";
 import {
-  type KeyboardEventLike,
   type NavigationDirection,
   type SelectedTrackerItem,
   type SelectionLayout,
-  type TabShortcutAction,
-  isEditableTarget,
   isInteractiveControlTarget,
   isItemInLayout,
   isSameSelectedItem,
   leaveKeyToOpenPicker,
   moveSelection,
-  resolveTabShortcut,
   resolveWorkspaceShortcut,
 } from "./shortcuts";
 import type { TrackerStore } from "./store";
 import { toPlainSummary } from "./summary";
-import { type TabHistoryDirection, trackerScopeKey } from "./tabs";
+import { trackerScopeKey } from "./tabs";
 
 function isModClick(event: MouseEvent): boolean {
   return event.metaKey || event.ctrlKey;

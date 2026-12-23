@@ -9,8 +9,8 @@ import type { AtlasScreen, HomeEnv } from "./types";
 /** What a screen needs to act: open objects, make new ones, jump to the tracker, move within Atlas. */
 export interface HomeContext {
   actions: PageActions;
-  /** Shows another screen in this tab. */
-  go(screen: AtlasScreen): void;
+  /** Shows another screen in the active tab, or in a tab of its own. */
+  go(screen: AtlasScreen, newTab: boolean): void;
 }
 
 export interface FilterChip {

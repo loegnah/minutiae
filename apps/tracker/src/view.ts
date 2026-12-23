@@ -1,3 +1,4 @@
+import { TabBar } from "@minutiae/shared/tabBar";
 import {
   Component,
   ItemView,
@@ -29,8 +30,9 @@ import {
   type BoardView,
   type StatusEntity,
 } from "./model";
+import type { TrackerScope } from "./query";
 import { SIDEBAR_SECTION_IDS, type SidebarSectionId, TrackerSidebar } from "./sidebar";
-import { TrackerTabBar } from "./tabBar";
+import { resolveScopeTitle, scopeIcon } from "./tabs";
 import { TrackerWorkspace } from "./workspace";
 
 export const TRACKER_VIEW_TYPE = "minutiae-tracker-view";
@@ -468,7 +470,7 @@ function showInitiativeContextMenu(
 export class TrackerView extends ItemView {
   private readonly plugin: MinutiaeTrackerPlugin;
   private workspace: TrackerWorkspace | null = null;
-  private tabBar: TrackerTabBar | null = null;
+  private tabBar: TabBar<TrackerScope> | null = null;
 
   constructor(leaf: WorkspaceLeaf, plugin: MinutiaeTrackerPlugin) {
     super(leaf);
@@ -492,12 +494,14 @@ export class TrackerView extends ItemView {
     this.contentEl.addClass("minutiae-tracker-view-content");
 
     const { tabs } = this.plugin;
-    this.tabBar = new TrackerTabBar({
+    this.tabBar = new TabBar({
       container: this.contentEl.createDiv({ cls: "minutiae-tracker-tabbar-host" }),
-      store: this.plugin.store,
-      getState: () => tabs.getState(),
-      getViews: () => this.plugin.getViews(),
-      subscribe: (listener) => tabs.subscribe(listener),
+      tabs,
+      describeScope: (scope) => ({
+        title: resolveScopeTitle(scope, this.plugin.store.getSnapshot(), this.plugin.getViews()),
+        icon: scopeIcon(scope),
+      }),
+      subscribeTitles: (listener) => this.plugin.store.subscribe(listener),
       renderIcon: setIcon,
       showContextMenu: (event, items) => {
         const menu = new TrackerMenu();
@@ -505,13 +509,6 @@ export class TrackerView extends ItemView {
           menu.addItem((item) => item.setTitle(title).setIcon(icon).onClick(onClick));
         }
         menu.showAtMouseEvent(event);
-      },
-      actions: {
-        onActivate: (tabId) => tabs.activate(tabId),
-        onClose: (tabId) => tabs.close(tabId),
-        onCloseOthers: (tabId) => tabs.closeOthers(tabId),
-        onSetPinned: (tabId, pinned) => tabs.setPinned(tabId, pinned),
-        onStepHistory: (direction) => tabs.step(direction),
       },
     });
     this.tabBar.mount();

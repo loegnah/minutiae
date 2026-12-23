@@ -14,8 +14,8 @@ export interface PageActions {
   renameTitle(object: AtlasObject, title: string): Promise<boolean>;
   /** Touches only `key` in the frontmatter. */
   writeField(object: AtlasObject, key: string, change: FieldChange): Promise<void>;
-  /** Opens the Atlas tab at the index of `type`. */
-  openTypeIndex(type: ObjectType): void;
+  /** Shows the index of `type` in the active Atlas tab, or in a tab of its own. */
+  openTypeIndex(type: ObjectType, newTab: boolean): void;
   /** Opens the tracker board; the tracker has no call that opens a single entity. */
   openInTracker(): void;
   linktextFor(path: string, sourcePath: string): string;

@@ -8,6 +8,7 @@ export class FakeElement {
   private readonly listeners = new Map<string, ((event: unknown) => void)[]>();
   private ownText = "";
   value = "";
+  scrollTop = 0;
   checked = false;
   disabled = false;
   selected = false;

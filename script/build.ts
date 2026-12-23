@@ -43,6 +43,18 @@ async function findApps(): Promise<AppInfo[]> {
   return apps;
 }
 
+const SHARED_STYLE_IMPORT = /^@import "(@minutiae\/shared\/[^"]+)";$/gm;
+
+/** Obsidian loads only a plugin's `styles.css`, so shared stylesheets are copied into it. */
+async function bundleStyles(source: string, target: string) {
+  let styles = await Bun.file(source).text();
+  for (const [statement, specifier] of styles.matchAll(SHARED_STYLE_IMPORT)) {
+    const shared = await Bun.file(Bun.resolveSync(specifier, process.cwd())).text();
+    styles = styles.replace(statement, () => shared.trimEnd());
+  }
+  await Bun.write(target, styles);
+}
+
 async function bundleApp(app: AppInfo) {
   const appOutdir = join(outdir, app.id);
   await mkdir(appOutdir, { recursive: true });
@@ -64,7 +76,7 @@ async function bundleApp(app: AppInfo) {
   }
   await Promise.all([
     copyFile(join(appsDir, app.dir, "manifest.json"), join(appOutdir, "manifest.json")),
-    copyFile(join(appsDir, app.dir, "styles.css"), join(appOutdir, "styles.css")),
+    bundleStyles(join(appsDir, app.dir, "styles.css"), join(appOutdir, "styles.css")),
   ]);
   console.log(`[${new Date().toLocaleTimeString()}] Built ${app.id} to ${appOutdir}/`);
 }

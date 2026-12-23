@@ -2,16 +2,19 @@ import { describe, expect, it } from "bun:test";
 
 import {
   type KeyboardEventLike,
+  isEditableTarget,
+  resolveTabShortcut,
+} from "@minutiae/shared/keyboard";
+
+import {
   type SelectedTrackerItem,
   type SelectionLayout,
   TRACKER_GLOBAL_COMMANDS,
   WORKSPACE_SHORTCUT_HELP,
   isDeleteIssueShortcut,
-  isEditableTarget,
   isInteractiveControlTarget,
   isItemInLayout,
   moveSelection,
-  resolveTabShortcut,
   resolveWorkspaceShortcut,
 } from "../src/shortcuts";
 

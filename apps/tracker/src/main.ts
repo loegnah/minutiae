@@ -1,5 +1,6 @@
 import { OBJECT_ROOT_FOLDER } from "@minutiae/shared/objectFolders";
 import { nextObjectId } from "@minutiae/shared/objectIds";
+import { TabsController, parseTabsState } from "@minutiae/shared/tabs";
 import type { TrackerApi } from "@minutiae/shared/trackerApi";
 import { Plugin, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
 
@@ -29,7 +30,7 @@ import {
   isFileInFolder,
   whenMetadataCacheSettled,
 } from "./store";
-import { TrackerTabsController, isScopeAvailable, parseTabsState } from "./tabs";
+import { isScopeAvailable, trackerScopes } from "./tabs";
 import {
   TRACKER_SIDEBAR_VIEW_TYPE,
   TRACKER_VIEW_TYPE,
@@ -42,7 +43,7 @@ export default class MinutiaeTrackerPlugin extends Plugin {
   store!: TrackerStore;
   /** Read by other plugins through `app.plugins.getPlugin(TRACKER_PLUGIN_ID)`. */
   api!: TrackerApi;
-  tabs!: TrackerTabsController;
+  tabs!: TabsController<TrackerScope>;
   private refreshTimer: number | null = null;
   private syncingSidebar = false;
   private sidebarSyncPromise: Promise<void> | null = null;
@@ -50,7 +51,7 @@ export default class MinutiaeTrackerPlugin extends Plugin {
 
   async onload(): Promise<void> {
     await this.loadSettings();
-    this.tabs = new TrackerTabsController(this.settings.tabs, (state) => {
+    this.tabs = new TabsController(trackerScopes, this.settings.tabs, (state) => {
       this.settings.tabs = state;
       void this.saveSettings();
     });
@@ -273,7 +274,7 @@ export default class MinutiaeTrackerPlugin extends Plugin {
           ? { ...(raw.labelColors as Record<string, string>) }
           : {},
       ...parseBoardViewState(raw),
-      tabs: parseTabsState(raw.tabs),
+      tabs: parseTabsState(trackerScopes, raw.tabs),
     };
   }
 

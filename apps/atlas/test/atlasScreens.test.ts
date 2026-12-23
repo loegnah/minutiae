@@ -1,60 +1,70 @@
 import { describe, expect, it } from "bun:test";
 
+import { TabsController, parseTabsState } from "@minutiae/shared/tabs";
+
 import { AtlasScreens } from "../src/home/atlasScreens";
+import { atlasScopes, currentScreen } from "../src/tabs";
 import { type FakeElement, fakeRoot } from "./fakeDom";
 import { homeEnv } from "./homeFixtures";
 import { makeContext } from "./pageFixtures";
 
-function click(element: FakeElement): void {
-  element.dispatch("click", { metaKey: false, ctrlKey: false });
+function click(element: FakeElement, metaKey = false): void {
+  element.dispatch("click", { metaKey, ctrlKey: false });
 }
 
 function setup() {
   const env = homeEnv();
   const root = fakeRoot();
   const fake = makeContext(env.graph.index.list()[0]);
-  const changes = { count: 0 };
+  const tabs = new TabsController(atlasScopes, parseTabsState(atlasScopes, null));
   const screens = new AtlasScreens(root, {
     env: () => env,
     actions: fake.ctx.actions,
     vaultName: "brain",
-    onScreenChange: () => {
-      changes.count += 1;
-    },
+    go: (screen, newTab) => (newTab ? tabs.open(screen) : tabs.navigate(screen)),
   });
-  return { screens, root, changes, ...fake };
+  tabs.subscribe(() => screens.show(currentScreen(tabs.getState())));
+  const title = () => root.find("atlas-home-title").text;
+  return { screens, root, tabs, title, ...fake };
 }
 
 describe("AtlasScreens", () => {
   it("starts at home", () => {
     const { screens, root } = setup();
     screens.show("home");
-    expect(screens.current()).toBe("home");
     expect(root.find("atlas-idtag").text).toBe("brain");
     expect(root.find("atlas-home-desc").text).toBe("객체 22개 · 오늘 수정 3개");
     expect(root.findAll("atlas-tile")).toHaveLength(9);
     expect(root.findAll("atlas-titlebar-home")).toHaveLength(0);
   });
 
-  it("goes to a type from a tile and home from the title bar, and tells the view", () => {
-    const { screens, root, changes } = setup();
+  it("moves the active tab from a tile and home from the title bar, and back through its history", () => {
+    const { screens, root, tabs, title } = setup();
     screens.show("home");
     click(root.findAll("atlas-tile")[1]);
-    expect(screens.current()).toBe("meeting");
-    expect(root.find("atlas-home-title").text).toBe("◷ Meetings");
+    expect(title()).toBe("◷ Meetings");
     expect(root.find("atlas-idtag").text).toBe("2");
     click(root.find("atlas-titlebar-home"));
-    expect(screens.current()).toBe("home");
-    click(root.findAll("atlas-tile")[0]);
-    expect(screens.current()).toBe("decision");
-    expect(changes.count).toBe(3);
+    expect(title()).toBe("Atlas");
+    expect(tabs.getState().tabs).toHaveLength(1);
+
+    tabs.step("back");
+    expect(title()).toBe("◷ Meetings");
+    tabs.step("back");
+    expect(title()).toBe("Atlas");
+    tabs.step("forward");
+    expect(title()).toBe("◷ Meetings");
   });
 
-  it("does not tell the view about a screen the view asked for", () => {
-    const { screens, changes } = setup();
-    screens.show("person");
-    expect(screens.current()).toBe("person");
-    expect(changes.count).toBe(0);
+  it("opens a modifier-clicked tile and home link in tabs of their own", () => {
+    const { screens, root, tabs, title } = setup();
+    screens.show("home");
+    click(root.findAll("atlas-tile")[1], true);
+    expect(tabs.getState().tabs.map((tab) => tab.scope)).toEqual(["home", "meeting"]);
+    expect(title()).toBe("◷ Meetings");
+    click(root.find("atlas-titlebar-home"), true);
+    expect(tabs.getState().tabs).toHaveLength(2);
+    expect(title()).toBe("Atlas");
   });
 
   it("gives an index a search box, a new button and chips", async () => {
@@ -112,6 +122,21 @@ describe("AtlasScreens", () => {
     screens.show("person");
     expect(root.find("atlas-search-input").value).toBe("");
     expect(root.findAll("atlas-pcard")).toHaveLength(3);
+  });
+
+  it("comes back with the search, chips and scroll position it had", () => {
+    const first = setup();
+    first.screens.show("decision");
+    click(first.root.findAll("atlas-fchip")[0]);
+    first.root.find("atlas-home-main").scrollTop = 120;
+    const second = setup();
+    second.screens.restore(first.screens.snapshot());
+    expect(second.root.findAll("atlas-idc").map((cell) => cell.text)).toEqual(["DEC-2"]);
+    expect(second.root.find("atlas-home-main").scrollTop).toBe(120);
+
+    second.screens.restore({ screen: "note", query: "alpha", chips: [], scrollTop: 0 });
+    expect(second.root.find("atlas-search-input").value).toBe("alpha");
+    expect(second.root.findAll("atlas-list-title")).toHaveLength(1);
   });
 
   it("leaves the drawn screen alone when nothing changed", () => {

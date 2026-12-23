@@ -13,11 +13,19 @@ export interface ScreensDeps {
   env(): HomeEnv;
   actions: PageActions;
   vaultName: string;
-  /** The user moved to another screen, so the view should save it. */
-  onScreenChange(): void;
+  /** The user asks for another screen; the tabs decide which one `show` gets. */
+  go: HomeContext["go"];
 }
 
-/** The Atlas tab: one screen, home or the index of a type; the explorer draws the nav. */
+/** What the user set on a screen, kept while a note takes the place of the view. */
+export interface ScreenSnapshot {
+  screen: AtlasScreen;
+  query: string;
+  chips: readonly string[];
+  scrollTop: number;
+}
+
+/** The content of the active Atlas tab: one screen, home or the index of a type; the explorer draws the nav. */
 export class AtlasScreens {
   private screen: AtlasScreen = HOME_SCREEN;
   private query = "";
@@ -33,15 +41,24 @@ export class AtlasScreens {
     root: HTMLElement,
     private readonly deps: ScreensDeps,
   ) {
-    this.ctx = { actions: deps.actions, go: (screen) => this.go(screen) };
+    this.ctx = { actions: deps.actions, go: deps.go };
     this.main = root.createDiv({ cls: "atlas-home-main" });
   }
 
-  current(): AtlasScreen {
-    return this.screen;
+  snapshot(): ScreenSnapshot {
+    const { screen, query, chips, main } = this;
+    return { screen, query, chips: [...chips], scrollTop: main.scrollTop };
   }
 
-  /** Shows a screen without telling the view; the view asked for it. */
+  restore({ screen, query, chips, scrollTop }: ScreenSnapshot): void {
+    this.show(screen);
+    this.query = query;
+    this.chips = new Set(chips);
+    if (this.frame) this.frame.search.value = query;
+    this.refresh();
+    this.main.scrollTop = scrollTop;
+  }
+
   show(screen: AtlasScreen): void {
     if (this.frame && screen === this.screen) {
       this.refresh();
@@ -74,11 +91,6 @@ export class AtlasScreens {
     else this.refreshIndex(frame, env, this.screen);
   }
 
-  private go(screen: AtlasScreen): void {
-    this.show(screen);
-    this.deps.onScreenChange();
-  }
-
   private frameSpec(screen: AtlasScreen): Parameters<typeof buildFrame>[2] {
     if (screen === HOME_SCREEN) {
       return {
@@ -96,7 +108,7 @@ export class AtlasScreens {
       title: `${look.glyph} ${TYPE_PLURALS[screen]}`,
       searchPlaceholder: `${look.label} 검색`,
       createType: screen,
-      onHome: () => this.go(HOME_SCREEN),
+      onHome: (newTab) => this.deps.go(HOME_SCREEN, newTab),
     };
   }
 

@@ -1,15 +1,17 @@
 import { ATLAS_VIEW_TYPE } from "@minutiae/shared/atlasApi";
-import { ItemView } from "obsidian";
-import type { App, ViewStateResult, WorkspaceLeaf } from "obsidian";
+import type { TabBar } from "@minutiae/shared/tabBar";
+import { ItemView, Platform, Scope } from "obsidian";
+import type { WorkspaceLeaf } from "obsidian";
 
-import { resolveAtlasTargetLeaf } from "../atlasNavigation";
+import { ATLAS_LEAF_ICON, ATLAS_LEAF_TITLE } from "../leafHeader";
 import type { ObjectGraph } from "../objectGraph";
 import type { ObjectIndex } from "../objectIndex";
 import type { PageActions } from "../page/context";
 import type { NoteLines } from "../page/noteLines";
-import { activateAtlasLeaf } from "../sidebarSync";
-import { AtlasScreens } from "./atlasScreens";
-import { type AtlasScreen, HOME_SCREEN, isAtlasScreen } from "./types";
+import { handleTabKeys } from "../tabKeys";
+import { type AtlasScope, type AtlasTabs, currentScreen } from "../tabs";
+import { createAtlasTabBar } from "../tabStrip";
+import { AtlasScreens, type ScreenSnapshot } from "./atlasScreens";
 
 export { ATLAS_VIEW_TYPE };
 export const OPEN_ATLAS_COMMAND = "open-atlas";
@@ -22,15 +24,16 @@ export interface AtlasViewDeps {
   graph: ObjectGraph;
   noteLines: NoteLines;
   actions: PageActions;
-  /** The tab shows another screen; the explorer nav follows it. */
-  onScreenChange(): void;
+  /** Shared by every Atlas view, and saved with the plugin's data. */
+  tabs: AtlasTabs;
+  /** Lets a view that comes back after a note continue where the last one stopped. */
+  resume: { snapshot: ScreenSnapshot | null };
 }
 
-/** The Atlas tab. Its state is the screen it shows: home or the index of a type. */
+/** The Atlas view: a tab bar over the screen of the active tab, home or the index of a type. */
 export class AtlasHomeView extends ItemView {
   private screens: AtlasScreens | null = null;
-  /** The screen asked for before the view is built. */
-  private requested: AtlasScreen = HOME_SCREEN;
+  private tabBar: TabBar<AtlasScope> | null = null;
   private redrawTimer: number | null = null;
 
   constructor(
@@ -45,31 +48,11 @@ export class AtlasHomeView extends ItemView {
   }
 
   getDisplayText(): string {
-    return "Atlas";
+    return ATLAS_LEAF_TITLE;
   }
 
   getIcon(): string {
-    return "map";
-  }
-
-  getState(): Record<string, unknown> {
-    return { screen: this.current() };
-  }
-
-  current(): AtlasScreen {
-    return this.screens?.current() ?? this.requested;
-  }
-
-  async setState(state: unknown, result: ViewStateResult): Promise<void> {
-    const screen = (state as { screen?: unknown } | null)?.screen;
-    if (isAtlasScreen(screen)) this.show(screen);
-    await super.setState(state, result);
-  }
-
-  show(screen: AtlasScreen): void {
-    this.requested = screen;
-    this.screens?.show(screen);
-    this.deps.onScreenChange();
+    return ATLAS_LEAF_ICON;
   }
 
   async onOpen(): Promise<void> {
@@ -77,9 +60,16 @@ export class AtlasHomeView extends ItemView {
     contentEl.empty();
     contentEl.tabIndex = -1;
     contentEl.addClasses(["minutiae-atlas-page", "minutiae-atlas-home-view"]);
-    const { objects, graph, noteLines, actions } = this.deps;
-    const { vault, workspace } = this.app;
-    this.screens = new AtlasScreens(contentEl.createDiv({ cls: "atlas-home" }), {
+    const { objects, graph, noteLines, actions, tabs, resume } = this.deps;
+    const { vault } = this.app;
+    this.tabBar = createAtlasTabBar(
+      contentEl.createDiv({ cls: "atlas-tabbar-host" }),
+      tabs,
+      objects,
+    );
+    this.tabBar.mount();
+
+    const screens = new AtlasScreens(contentEl.createDiv({ cls: "atlas-home" }), {
       env: () => ({
         graph,
         modifiedAt: (path) => vault.getFileByPath(path)?.stat.mtime ?? 0,
@@ -88,12 +78,33 @@ export class AtlasHomeView extends ItemView {
       }),
       actions,
       vaultName: vault.getName(),
-      onScreenChange: () => {
-        workspace.requestSaveLayout();
-        this.deps.onScreenChange();
-      },
+      go: (screen, newTab) => (newTab ? tabs.open(screen) : tabs.navigate(screen)),
     });
-    this.screens.show(this.requested);
+    this.screens = screens;
+    const screen = currentScreen(tabs.getState());
+    if (resume.snapshot?.screen === screen) screens.restore(resume.snapshot);
+    else screens.show(screen);
+    resume.snapshot = null;
+    this.register(
+      tabs.subscribe(() => {
+        const scope = tabs.getScope();
+        // The note of an object replaces this view, so its screen stays as it is until then.
+        if (typeof scope === "string") screens.show(scope);
+        else resume.snapshot = screens.snapshot();
+      }),
+    );
+
+    // View.scope keeps the tab keys to the active Atlas leaf and yields to modals and menus.
+    this.scope = new Scope(this.app.scope);
+    this.scope.register(null, null, (event) => {
+      const handled = handleTabKeys(event, {
+        tabs,
+        isMacOS: Platform.isMacOS,
+        isViewPinned: () => Boolean(this.leaf.getViewState().pinned),
+        leaveSearch: () => this.focusView(),
+      });
+      return handled ? false : undefined;
+    });
 
     const redraw = () => this.scheduleRedraw();
     this.register(objects.subscribe(redraw));
@@ -104,6 +115,9 @@ export class AtlasHomeView extends ItemView {
   async onClose(): Promise<void> {
     if (this.redrawTimer !== null) window.clearTimeout(this.redrawTimer);
     this.redrawTimer = null;
+    this.scope = null;
+    this.tabBar?.destroy();
+    this.tabBar = null;
     this.screens = null;
   }
 
@@ -118,40 +132,4 @@ export class AtlasHomeView extends ItemView {
       this.screens?.refresh();
     }, REDRAW_DELAY_MS);
   }
-}
-
-export interface OpenAtlasOptions {
-  newTab?: boolean;
-  reuseObjectLeaf?: (leaf: WorkspaceLeaf) => boolean;
-}
-
-/** Opens the Atlas tab the user saw last, reuses an unpinned object leaf when requested, or opens a new tab. */
-export async function openAtlas(
-  app: App,
-  screen?: AtlasScreen,
-  options?: OpenAtlasOptions,
-): Promise<WorkspaceLeaf> {
-  const { workspace } = app;
-  const target = resolveAtlasTargetLeaf({
-    newTab: options?.newTab ?? false,
-    recent: workspace.getMostRecentLeaf(),
-    existingAtlasLeaf: workspace.getLeavesOfType(ATLAS_VIEW_TYPE)[0] ?? null,
-    isAtlasLeaf: (leaf) => leaf.view.getViewType() === ATLAS_VIEW_TYPE,
-    isReusableObjectLeaf: options?.reuseObjectLeaf,
-    isPinned: (leaf) => Boolean(leaf.getViewState().pinned),
-  });
-  const leaf = target ?? workspace.getLeaf("tab");
-  const isAlreadyAtlas = leaf.view.getViewType() === ATLAS_VIEW_TYPE;
-  if (!isAlreadyAtlas || screen) {
-    await leaf.setViewState({
-      type: ATLAS_VIEW_TYPE,
-      active: true,
-      state: screen ? { screen } : {},
-    });
-  }
-  await activateAtlasLeaf(workspace, leaf);
-  if (leaf.view instanceof AtlasHomeView) {
-    leaf.view.focusView();
-  }
-  return leaf;
 }

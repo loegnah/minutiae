@@ -11,11 +11,16 @@
     "./entityApi": "./src/entityApi.ts",
     "./entityColors": "./src/entityColors.ts",
     "./frontmatterKeys": "./src/frontmatterKeys.ts",
+    "./keyboard": "./src/keyboard.ts",
+    "./middleClick": "./src/middleClick.ts",
     "./noteBody": "./src/noteBody.ts",
     "./objectFolders": "./src/objectFolders.ts",
     "./objectIds": "./src/objectIds.ts",
     "./objectTypes": "./src/objectTypes.ts",
     "./serverRecord": "./src/serverRecord.ts",
+    "./tabBar": "./src/tabBar.ts",
+    "./tabBar.css": "./src/tabBar.css",
+    "./tabs": "./src/tabs.ts",
     "./trackerApi": "./src/trackerApi.ts"
   }
 }

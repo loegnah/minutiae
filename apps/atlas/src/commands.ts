@@ -3,6 +3,7 @@ import type { App, Plugin } from "obsidian";
 
 import { createFromPlan, setObjectType } from "./objectCreator";
 import type { ObjectIndex } from "./objectIndex";
+import type { PageActions } from "./page/context";
 import { OBJECT_TYPES, type ObjectType } from "./schema";
 
 /** The editor the user types in, or null in reading mode and when no note is open. */
@@ -14,27 +15,35 @@ function activeSourceEditor(
 }
 
 /** With an editor the link goes in at the cursor; without one the new note opens. */
-async function runNewObject(app: App, type: ObjectType): Promise<void> {
+async function runNewObject(
+  app: App,
+  type: ObjectType,
+  openObject: PageActions["openObject"],
+): Promise<void> {
   const target = activeSourceEditor(app);
   const created = await createFromPlan(app, { type, prefill: {} });
   if (!created) return;
   const file = app.vault.getFileByPath(created.path);
   if (!file) return;
   if (!target) {
-    await app.workspace.getLeaf(false).openFile(file);
+    openObject(file.path, false);
     return;
   }
   const linktext = app.metadataCache.fileToLinktext(file, target.view.file?.path ?? "");
   target.editor.replaceSelection(`[[${linktext}|${created.title}]]`);
 }
 
-export function registerObjectCommands(plugin: Plugin, objects: ObjectIndex): void {
+export function registerObjectCommands(
+  plugin: Plugin,
+  objects: ObjectIndex,
+  openObject: PageActions["openObject"],
+): void {
   const { app } = plugin;
   for (const type of OBJECT_TYPES) {
     plugin.addCommand({
       id: `new-${type}`,
       name: `New ${type}`,
-      callback: () => void runNewObject(app, type),
+      callback: () => void runNewObject(app, type, openObject),
     });
   }
   plugin.addCommand({

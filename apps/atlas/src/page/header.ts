@@ -37,7 +37,7 @@ function renderTitleBar(parent: HTMLElement, ctx: LayoutContext): void {
   bar.createSpan({ cls: "atlas-type-glyph", text: look.glyph });
   const name = bar.createSpan({ cls: "atlas-type-name", text: look.label });
   name.setAttr("aria-label", `Atlas에서 ${look.label} 인덱스 열기`);
-  makeOpenable(name, () => ctx.actions.openTypeIndex(ctx.object.type));
+  makeOpenable(name, (newTab) => ctx.actions.openTypeIndex(ctx.object.type, newTab));
   if (ctx.object.id) bar.createSpan({ cls: "atlas-idtag", text: ctx.object.id });
   ctx.renderWidthToggle(bar);
 }

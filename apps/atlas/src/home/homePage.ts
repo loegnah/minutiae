@@ -175,7 +175,7 @@ export function renderHome(ctx: HomeContext, model: HomeModel, container: HTMLEl
         count,
         caption,
         color: resolveEntityColorHex(TYPE_LOOKS[type].color),
-        onOpen: () => ctx.go(type),
+        onOpen: (newTab) => ctx.go(type, newTab),
       });
     }
   }

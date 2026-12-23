@@ -1,3 +1,4 @@
+import { type OpenHandler, opensInNewLeaf } from "../page/blocks";
 import { taskButton } from "../page/layouts/common";
 import { TYPE_LOOKS } from "../page/typeLook";
 import { type ObjectType } from "../schema";
@@ -15,7 +16,7 @@ export interface FrameSpec {
   /** Fills the quick create row under the title. */
   quick?: (element: HTMLElement) => void;
   /** Adds a way back to the home screen at the start of the title bar. */
-  onHome?: () => void;
+  onHome?: OpenHandler;
 }
 
 /**
@@ -47,12 +48,13 @@ export function buildFrame(
   const page = parent.createDiv({ cls: "atlas-home-page" });
   const header = page.createDiv({ cls: "atlas-page-header" });
   const bar = header.createDiv({ cls: "atlas-titlebar" });
-  if (spec.onHome) {
+  const { onHome } = spec;
+  if (onHome) {
     const home = bar.createEl("button", {
       cls: "atlas-titlebar-home",
       text: `${HOME_GLYPH} Atlas`,
     });
-    home.addEventListener("click", spec.onHome);
+    home.addEventListener("click", (event) => onHome(opensInNewLeaf(event)));
     bar.createSpan({ cls: "atlas-titlebar-sep", text: "/" });
   }
   bar.createSpan({ text: `${spec.glyph} ${spec.barTitle}` });
