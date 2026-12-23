@@ -136,8 +136,10 @@ export function attachSplitExplorer(
   isFollowEnabled: () => boolean,
 ): SplitExplorerHandle {
   const { app, containerEl } = view;
-  const navFiles = containerEl.querySelector<HTMLElement>(":scope > .nav-files-container");
-  if (!navFiles) return { followActiveFile: () => {} };
+  // Obsidian 1.16 moved the tree from `containerEl` into `.view-content`.
+  const navFiles = containerEl.querySelector<HTMLElement>(".nav-files-container");
+  const paneHost = navFiles?.parentElement;
+  if (!navFiles || !paneHost) return { followActiveFile: () => {} };
   let selectedFolderPath: string | null = null;
   let topRatio = DEFAULT_TOP_RATIO;
   let bottomRatio = DEFAULT_BOTTOM_RATIO;
@@ -457,7 +459,7 @@ export function attachSplitExplorer(
     evt.preventDefault();
     const which = resizer.getAttribute("data-resizer");
     const startY = evt.clientY;
-    const leafH = containerEl.clientHeight || 1;
+    const hostH = paneHost.clientHeight || 1;
     const startTopH = navFiles.getBoundingClientRect().height;
     const startMidH = splitEl.getBoundingClientRect().height;
     const startBotH = recentEl.getBoundingClientRect().height;
@@ -472,11 +474,11 @@ export function attachSplitExplorer(
       if (which === "top") {
         const maxTop = Math.max(minH, startTopH + startMidH - minH);
         const nextTopH = Math.min(maxTop, Math.max(minH, startTopH + dy));
-        topRatio = Number(((nextTopH / leafH) * 100).toFixed(2));
+        topRatio = Number(((nextTopH / hostH) * 100).toFixed(2));
       } else {
         const maxBot = Math.max(minH, startMidH + startBotH - minH);
         const nextBotH = Math.min(maxBot, Math.max(minH, startBotH - dy));
-        bottomRatio = Number(((nextBotH / leafH) * 100).toFixed(2));
+        bottomRatio = Number(((nextBotH / hostH) * 100).toFixed(2));
       }
       applyRatios();
     };

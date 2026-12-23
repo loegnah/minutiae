@@ -1,23 +1,33 @@
 /* Minutiae Explorer tab: folders on top, files below */
-.workspace-leaf-content[data-type="minutiae-explorer"] > .nav-files-container {
+/* Obsidian 1.16+ wraps the tree in a scrolling, padded .view-content; older versions have no wrapper. */
+.workspace-leaf-content[data-type="minutiae-explorer"] > .view-content:has(> .nav-files-container) {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.workspace-leaf-content[data-type="minutiae-explorer"] .nav-files-container {
   flex: 0 0 var(--minutiae-top-ratio, 36%);
   min-height: 64px;
   padding-bottom: 6px;
   border-bottom: none;
 }
 
-.workspace-leaf-content[data-type="minutiae-explorer"] > .nav-files-container .nav-file {
+.workspace-leaf-content[data-type="minutiae-explorer"] .nav-files-container .nav-file {
   display: none !important;
 }
 
 .workspace-leaf-content[data-type="minutiae-explorer"]
-  > .nav-files-container
+  .nav-files-container
   .nav-folder-children:not(:has(> .nav-folder)) {
   display: none;
 }
 
 .workspace-leaf-content[data-type="minutiae-explorer"]
-  > .nav-files-container
+  .nav-files-container
   .nav-folder:not(.mod-root)
   > .nav-folder-title {
   color: color-mix(in srgb, var(--text-accent) 85%, var(--text-normal));
@@ -25,7 +35,7 @@
 }
 
 .workspace-leaf-content[data-type="minutiae-explorer"]
-  > .nav-files-container
+  .nav-files-container
   .nav-folder:not(.mod-root)
   :where(.nav-folder)
   > .nav-folder-title {
@@ -34,7 +44,7 @@
 }
 
 .workspace-leaf-content[data-type="minutiae-explorer"]
-  > .nav-files-container
+  .nav-files-container
   .nav-folder:not(.mod-root)
   :where(.nav-folder .nav-folder)
   > .nav-folder-title {
@@ -43,7 +53,7 @@
 }
 
 .workspace-leaf-content[data-type="minutiae-explorer"]
-  > .nav-files-container
+  .nav-files-container
   .nav-folder:not(.mod-root)
   :where(.nav-folder .nav-folder .nav-folder)
   > .nav-folder-title {
@@ -52,14 +62,14 @@
 }
 
 .workspace-leaf-content[data-type="minutiae-explorer"]
-  > .nav-files-container
+  .nav-files-container
   .nav-folder:not(.mod-root)
   > .nav-folder-title:hover {
   color: var(--text-accent);
 }
 
 .workspace-leaf-content[data-type="minutiae-explorer"]
-  > .nav-files-container
+  .nav-files-container
   .nav-folder-title.minutiae-selected-folder {
   background-color: var(
     --nav-item-background-active,
