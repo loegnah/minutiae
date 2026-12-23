@@ -1,0 +1,9 @@
+{
+  "author": "loegnah",
+  "description": "Fast search over Minutiae notes that learns what you pick.",
+  "id": "minutiae-search",
+  "isDesktopOnly": false,
+  "minAppVersion": "1.8.7",
+  "name": "Minutiae Search",
+  "version": "0.1.0"
+}

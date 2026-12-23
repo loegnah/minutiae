@@ -1,5 +1,6 @@
+import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
+
 import type { ObjectRef } from "../objectIndex";
-import { TYPE_LOOKS } from "./typeLook";
 
 export type BadgeTone = "ok" | "prog" | "warn" | "dead" | "blue" | "red";
 

@@ -21,6 +21,7 @@
     "./tabBar": "./src/tabBar.ts",
     "./tabBar.css": "./src/tabBar.css",
     "./tabs": "./src/tabs.ts",
-    "./trackerApi": "./src/trackerApi.ts"
+    "./trackerApi": "./src/trackerApi.ts",
+    "./typeLooks": "./src/typeLooks.ts"
   }
 }

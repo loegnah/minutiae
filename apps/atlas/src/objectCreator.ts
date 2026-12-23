@@ -1,4 +1,5 @@
 import { SHARED_FRONTMATTER_KEYS } from "@minutiae/shared/frontmatterKeys";
+import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
 import { Notice } from "obsidian";
 import type { App, TFile } from "obsidian";
 
@@ -14,7 +15,6 @@ import { chooseOne, promptTitle } from "./dialogs";
 import type { ObjectIndex, ObjectRef } from "./objectIndex";
 import { createObjectVault } from "./obsidianVault";
 import { renderObjectRow } from "./page/linkPicker";
-import { TYPE_LOOKS } from "./page/typeLook";
 import { OBJECT_TYPES, type ObjectType } from "./schema";
 
 function reportFailure(error: unknown): void {

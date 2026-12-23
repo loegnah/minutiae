@@ -1,6 +1,7 @@
+import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
+
 import { type OpenHandler, opensInNewLeaf } from "../page/blocks";
 import { taskButton } from "../page/layouts/common";
-import { TYPE_LOOKS } from "../page/typeLook";
 import { type ObjectType } from "../schema";
 import type { HomeContext } from "./common";
 import { HOME_GLYPH } from "./types";

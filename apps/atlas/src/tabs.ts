@@ -6,10 +6,10 @@ import {
   getActiveTab,
   parseTabsState,
 } from "@minutiae/shared/tabs";
+import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
 
 import { type AtlasScreen, HOME_SCREEN, TYPE_PLURALS, isAtlasScreen } from "./home/types";
 import type { ObjectIndex } from "./objectIndex";
-import { TYPE_LOOKS } from "./page/typeLook";
 
 const DATA_KEY = "tabs";
 

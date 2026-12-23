@@ -1,4 +1,5 @@
 import { resolveEntityColorHex } from "@minutiae/shared/entityColors";
+import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
 
 import { rankObjects } from "../mention";
 import { meetingActionItems } from "../objectGraph";
@@ -6,7 +7,6 @@ import { type AtlasObject, type ObjectRef, refOf } from "../objectIndex";
 import { layoutGrid, objectList, objectListItem, panel } from "../page/blocks";
 import { dateOnly, plainTaskText } from "../page/format";
 import { DATE_KEY, statusOf, taskButton } from "../page/layouts/common";
-import { TYPE_LOOKS } from "../page/typeLook";
 import { OBJECT_TYPES, type ObjectType, TYPE_SCHEMAS } from "../schema";
 import { type HomeContext } from "./common";
 import { groupHead, tile } from "./homeBlocks";

@@ -1,5 +1,6 @@
 import { resolveEntityColorHex } from "@minutiae/shared/entityColors";
 import { SHARED_FRONTMATTER_KEYS } from "@minutiae/shared/frontmatterKeys";
+import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
 
 import { makeOpenable } from "./blocks";
 import type { LayoutContext } from "./context";
@@ -12,7 +13,6 @@ import {
   renderFieldValue,
   textChange,
 } from "./fieldEditors";
-import { TYPE_LOOKS } from "./typeLook";
 
 export interface HeaderOptions {
   /** Rows to leave out on top of the object key and the description. */

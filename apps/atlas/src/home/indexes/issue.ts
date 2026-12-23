@@ -1,7 +1,8 @@
+import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
+
 import { connectedObjects, issueStatusOf } from "../../objectGraph";
 import { type AtlasObject, type ObjectRef, refOf } from "../../objectIndex";
 import { chip, objectChip, objectList, panel, statusBadge } from "../../page/blocks";
-import { TYPE_LOOKS } from "../../page/typeLook";
 import {
   chipIdOf,
   compareIdsDescending,

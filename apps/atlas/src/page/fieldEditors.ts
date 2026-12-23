@@ -1,11 +1,11 @@
 import { SHARED_FRONTMATTER_KEYS } from "@minutiae/shared/frontmatterKeys";
 import { buildObjectFileName, sanitizeFileName } from "@minutiae/shared/objectIds";
+import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
 
 import type { AtlasObject } from "../objectIndex";
 import { type FieldSpec, fieldLabel, fieldsOfType } from "../schema";
 import { chip } from "./blocks";
 import type { CleanupRegistry, PageActions } from "./context";
-import { TYPE_LOOKS } from "./typeLook";
 import { parseWikilink, toValueList, toWikilink } from "./wikilink";
 
 /** What an edit does to one frontmatter key. */

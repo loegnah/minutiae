@@ -1,7 +1,7 @@
 import { resolveEntityColorHex } from "@minutiae/shared/entityColors";
+import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
 
 import type { ObjectIndexReader } from "../objectGraph";
-import { TYPE_LOOKS } from "../page/typeLook";
 import { OBJECT_TYPES, TYPE_SCHEMAS } from "../schema";
 import { type AtlasScreen, HOME_SCREEN, TYPE_PLURALS } from "./types";
 

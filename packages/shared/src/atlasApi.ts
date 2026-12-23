@@ -9,6 +9,13 @@ import {
 export const ATLAS_PLUGIN_ID = "minutiae-atlas";
 export const ATLAS_VIEW_TYPE = "minutiae-atlas-home";
 
+/** What other plugins may call on the Atlas plugin itself. */
+export interface AtlasPlugin {
+  readonly api: AtlasApi | null;
+  /** From Atlas an object opens in its tabs; from any other note it opens as Obsidian opens links. */
+  openObject(path: string, newLeaf: boolean): void;
+}
+
 /** Types Atlas alone owns; the ones it shares with the tracker are written through `TrackerApi`. */
 export type AtlasEntityType = Exclude<AtlasObjectType, TrackerObjectType>;
 

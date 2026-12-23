@@ -1,6 +1,6 @@
 # Minutiae
 
-Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 플러그인 5개와 공용 패키지 1개를 빌드한다.
+Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 플러그인 6개와 공용 패키지 1개를 빌드한다.
 
 ## 플러그인
 
@@ -26,6 +26,11 @@ Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 �
   - **Atlas 화면(홈과 타입 인덱스)과 사이드바**: 왼쪽 리본 아이콘이나 명령 `Open Atlas`로 Atlas를 연다. 이미 열려 있으면 그 화면으로 간다. 자체 Atlas 사이드바(Home, 문서형·허브형 타입별 목록, 색상·객체 수)는 왼쪽 사이드바가 열려 있을 때 Atlas 탭이나 Atlas가 지원하는 9개 타입 객체 노트로 포커스가 가면 자동으로 표시되고, 그 외 노트로 가면 직전에 보던 왼쪽 탭(없으면 `minutiae-explorer` → 기본 파일 탐색기)으로 돌아간다. 명령 `Open Atlas Sidebar`로 직접 열 수도 있다. 타입 인덱스 제목 표시줄의 `◎ Atlas`를 누르면 Home으로 돌아간다. Home은 전체 객체 검색(ID, 제목), 빠른 만들기, 타입별 칸, 최근 수정, 검토 대기 decision, 열린 액션 아이템을 보인다. 타입 인덱스는 타입마다 모양이 다르다(decision 기록표, meeting 일정표, note 최근 수정 목록, issue 표와 트래커 입구, initiative·organization·component 카드, project initiative별 표, person 조직별 갤러리). 검색과 필터 칩으로 좁히고 `+ New`로 만든다. 객체 화면 제목 표시줄의 타입 이름을 누르면 그 타입의 인덱스가 열린다.
   - **만들기와 링크**: 명령 `New decision` 등(area 제외)으로 객체를 만들고 편집 중이면 커서 위치에 `[[<ID> <제목>|<제목>]]`을 넣는다. 화면의 버튼으로 관계를 미리 채운 객체(대체 결정, 다음 미팅 등)를 만든다. `@`를 입력하면 객체를 ID나 제목으로 찾아 링크한다. `Set object type`은 노트를 새 ID와 함께 타입 폴더로 옮긴다.
   - **공개 API**: 다른 플러그인은 `app.plugins.getPlugin("minutiae-atlas").api`로 Atlas 전용 타입(decision, meeting, note, person, organization, component)을 읽고 쓴다. 볼트 색인이 끝나기 전에는 `null`이다. `secrets/` 폴더의 노트는 없는 것으로 다룬다. 계약 타입은 `@minutiae/shared/atlasApi`의 `AtlasApi`다.
+
+- **Minutiae Search** (`apps/search`, id `minutiae-search`)
+  - **검색 모달**: 명령 `Open search`로 연다. 기본 단축키는 없으며 `설정 → 단축키`에서 지정한다. `minutiae/` 폴더의 노트만 `secrets/`까지 포함해 ID, 제목, 상위 항목 이름, 설명, 본문에서 찾고, 결과마다 타입과 상위 항목을 보여준다. 단어를 여러 개 쓰면 모두 들어 있는 노트만 나온다(`유지보수 otr`). 제목은 한글을 입력하는 도중에도 맞춰 보고, 결과가 하나도 없을 때만 제목의 오타를 허용한다. `Enter`로 열고 `Cmd/Ctrl+Enter`로 새 탭에 연다. Atlas 화면에서 열면 Atlas 탭에서 열린다.
+  - **타입으로 좁히기**: `Tab`이나 `#`으로 타입 목록을 열고 `#is`, `#이슈`처럼 이름을 이어 쳐 좁힌다. `Enter`나 `Tab`으로 고르고, 빈 칸에서 `Backspace`나 `Shift+Tab`으로 해제한다.
+  - **추천**: 같은 검색어로 자주 고른 노트를 위로 올리고, 검색어가 없으면 자주 고르거나 최근에 연 노트를 보여준다. 선택 기록은 2주마다 절반으로 약해지며 기기마다 따로 저장된다.
 
 - **Minutiae Server** (`apps/server`, id `minutiae-server`, 데스크톱 전용)
   - **로컬 MCP 서버**: Obsidian이 켜져 있는 동안 `http://127.0.0.1:44000/mcp`에서 Streamable HTTP MCP 서버를 연다. 모바일에서는 로드되지 않는다.
@@ -80,6 +85,7 @@ apps/pack/         Minutiae Pack 플러그인 (manifest.json · src/ · styles.c
 apps/explorer/     Minutiae Explorer 플러그인 (manifest.json · src/ · styles.css · test/)
 apps/tracker/      Minutiae Tracker 플러그인 (manifest.json · src/ · styles.css · test/)
 apps/atlas/        Minutiae Atlas 플러그인 (manifest.json · src/ · styles.css · test/)
+apps/search/       Minutiae Search 플러그인 (manifest.json · src/ · styles.css · test/)
 apps/server/       Minutiae Server 플러그인 (manifest.json · src/ · styles.css · test/)
 apps/cli/          minutiae CLI와 에이전트 스킬 (플러그인이 아니라 실행 파일로 컴파일됨)
 packages/shared/   @minutiae/shared — 설정 로드·토글 공용 헬퍼, 트래커·Atlas API 계약과 필드 검증, 뷰 내부 탭(모델·탭 바·단축키·CSS) (빌드 때 각 main.js와 styles.css에 번들됨)

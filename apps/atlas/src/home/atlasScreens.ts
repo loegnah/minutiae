@@ -1,5 +1,6 @@
+import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
+
 import type { PageActions } from "../page/context";
-import { TYPE_LOOKS } from "../page/typeLook";
 import type { ObjectType } from "../schema";
 import { type ChipView, type HomeContext, type PreparedIndex } from "./common";
 import { type ScreenFrame, buildFrame } from "./frame";

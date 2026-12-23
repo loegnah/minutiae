@@ -1,4 +1,4 @@
-import type { AtlasApi } from "@minutiae/shared/atlasApi";
+import type { AtlasApi, AtlasPlugin } from "@minutiae/shared/atlasApi";
 import { isAtlasObjectType } from "@minutiae/shared/objectTypes";
 import { TabsController } from "@minutiae/shared/tabs";
 import { MarkdownView, Plugin, TFile, type WorkspaceLeaf } from "obsidian";
@@ -71,7 +71,7 @@ function isAtlasObjectLeaf(leaf: WorkspaceLeaf, objects: Pick<ObjectIndex, "get"
 
 type SidebarRequest = { kind: "sync"; leaf: WorkspaceLeaf | null } | { kind: "open" };
 
-export default class MinutiaeAtlasPlugin extends Plugin {
+export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
   readonly objects = new ObjectIndex();
   readonly graph = new ObjectGraph(this.objects, createLinkResolver(this.app));
   /** Read by other plugins through `app.plugins.getPlugin(ATLAS_PLUGIN_ID)`; null until the vault is indexed. */
@@ -348,8 +348,7 @@ export default class MinutiaeAtlasPlugin extends Plugin {
     return { kind: "note", path, isObject: this.objects.get(path) !== null };
   }
 
-  /** From Atlas an object opens in its tabs; from any other note it opens as Obsidian opens links. */
-  private openObject(path: string, newLeaf: boolean): void {
+  openObject(path: string, newLeaf: boolean): void {
     const { vault, workspace } = this.app;
     if (this.atlasLeaf.carriesTabs(workspace.getMostRecentLeaf())) {
       this.openScope({ object: path }, newLeaf);

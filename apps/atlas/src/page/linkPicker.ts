@@ -1,10 +1,10 @@
+import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
 import { AbstractInputSuggest } from "obsidian";
 import type { App } from "obsidian";
 
 import type { AtlasObject, ObjectIndex, ObjectRef } from "../objectIndex";
 import type { LinkTarget } from "../schema";
 import { filterPickerObjects } from "./objectQuery";
-import { TYPE_LOOKS } from "./typeLook";
 
 /** One suggestion row: type glyph, title, then the id and the type name. */
 export function renderObjectRow(element: HTMLElement, object: ObjectRef): void {
