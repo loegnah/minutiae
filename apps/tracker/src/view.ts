@@ -616,7 +616,7 @@ export class TrackerView extends ItemView {
     });
 
     if (this.app.workspace.layoutReady && !this.plugin.isSyncingSidebar()) {
-      void this.plugin.ensureSidebarRevealed(this.leaf);
+      void this.plugin.ensureSidebarRevealed(this.leaf, { auto: true });
     }
   }
 

@@ -3,6 +3,7 @@ import { MarkdownView, Menu, Platform, Scope, setIcon } from "obsidian";
 import type { App, WorkspaceLeaf } from "obsidian";
 
 import type { ObjectIndex } from "./objectIndex";
+import { TABBAR_HOST_CLASS, attachNoteTabHost, detachNoteTabHost } from "./page/pageClasses";
 import { handleModTabKeys } from "./tabKeys";
 import { type AtlasScope, type AtlasTabs, describeScope } from "./tabs";
 
@@ -45,6 +46,8 @@ export class NoteTabStrip {
     if (view !== this.view) {
       this.removeBar();
       if (view) this.addBar(view);
+    } else if (view && this.element) {
+      attachNoteTabHost(view.contentEl, this.element);
     }
     if (leaf && view && isActive) this.addKeys(leaf);
     else this.removeKeys();
@@ -57,15 +60,15 @@ export class NoteTabStrip {
 
   private addBar(view: MarkdownView): void {
     this.view = view;
-    this.element = createDiv({ cls: "minutiae-atlas-page atlas-tabbar-host" });
-    view.contentEl.before(this.element);
+    this.element = createDiv({ cls: `minutiae-atlas-page ${TABBAR_HOST_CLASS}` });
+    attachNoteTabHost(view.contentEl, this.element);
     this.bar = createAtlasTabBar(this.element, this.tabs, this.objects);
     this.bar.mount();
   }
 
   private removeBar(): void {
     this.bar?.destroy();
-    this.element?.remove();
+    detachNoteTabHost(this.view?.contentEl ?? null, this.element);
     this.view = null;
     this.element = null;
     this.bar = null;

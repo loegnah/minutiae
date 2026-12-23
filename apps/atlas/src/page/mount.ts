@@ -14,7 +14,13 @@ import {
 import type { ExpandedBodies } from "./expandedBodies";
 import { layoutFor } from "./layouts";
 import type { NoteLines } from "./noteLines";
-import { ABOVE_CLASS, BELOW_CLASS, WIDE_PAGE_CLASS, rootClasses } from "./pageClasses";
+import {
+  ABOVE_CLASS,
+  BELOW_CLASS,
+  TABBAR_HOST_CLASS,
+  WIDE_PAGE_CLASS,
+  rootClasses,
+} from "./pageClasses";
 import type { PageWidth } from "./pageWidth";
 import { createWidthToggle, syncWidthToggle } from "./widthToggle";
 
@@ -40,7 +46,12 @@ interface MountedPage {
 }
 
 function isAtlasContainer(element: Element | null): boolean {
-  return !!element && (element.hasClass(ABOVE_CLASS) || element.hasClass(BELOW_CLASS));
+  return (
+    !!element &&
+    (element.hasClass(ABOVE_CLASS) ||
+      element.hasClass(BELOW_CLASS) ||
+      element.hasClass(TABBAR_HOST_CLASS))
+  );
 }
 
 // The only place that knows Obsidian's editor and reading-view DOM.

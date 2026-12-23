@@ -935,17 +935,146 @@
   grid-template-columns: minmax(0, 1fr) minmax(200px, 280px);
 }
 
-@container (max-width: 640px) {
+@container (max-width: 780px) {
   .minutiae-atlas-page .atlas-grid.is-three,
   .minutiae-atlas-page .atlas-grid.is-four {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@container (max-width: 460px) {
+@container (max-width: 640px) {
   .minutiae-atlas-page .atlas-grid.is-two,
   .minutiae-atlas-page .atlas-grid.is-three,
+  .minutiae-atlas-page .atlas-grid.is-four,
   .minutiae-atlas-page .atlas-grid.is-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .minutiae-atlas-page .atlas-grid.is-four:has(> .atlas-stat) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .minutiae-atlas-above,
+  .minutiae-atlas-below,
+  .minutiae-atlas-page .atlas-stack,
+  .minutiae-atlas-page .atlas-home-page,
+  .minutiae-atlas-page .atlas-home-body {
+    gap: 18px;
+  }
+
+  .minutiae-atlas-above > .atlas-grid {
+    gap: 16px;
+  }
+
+  .minutiae-atlas-page input.atlas-title-input,
+  .minutiae-atlas-page .atlas-home-title {
+    font-size: 22px;
+  }
+
+  .minutiae-atlas-page .atlas-home-head {
+    gap: 12px;
+  }
+
+  .minutiae-atlas-page .atlas-home-controls {
+    width: 100%;
+  }
+
+  .minutiae-atlas-page label.atlas-search {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .minutiae-atlas-page .atlas-table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+  }
+
+  .minutiae-atlas-page .atlas-table th,
+  .minutiae-atlas-page .atlas-table td {
+    padding: 8px 10px;
+  }
+
+  .minutiae-atlas-page .atlas-gallery {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .minutiae-atlas-page .atlas-pcard {
+    flex-direction: row;
+    text-align: left;
+    gap: 12px;
+    padding: 10px 12px;
+  }
+
+  .minutiae-atlas-page .atlas-pcard .atlas-avatar.is-large {
+    width: 40px;
+    height: 40px;
+    font-size: 16px;
+    flex-shrink: 0;
+  }
+}
+
+@container (max-width: 520px) {
+  .minutiae-atlas-type-person .atlas-objhead {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 8px;
+  }
+
+  .minutiae-atlas-type-person .atlas-objhead > *,
+  .minutiae-atlas-type-person .atlas-objhead > .atlas-head-before {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .minutiae-atlas-type-person .atlas-avatar.is-large {
+    width: 48px;
+    height: 48px;
+    font-size: 18px;
+  }
+
+  .minutiae-atlas-page .atlas-day {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 10px 0 10px 10px;
+  }
+
+  .minutiae-atlas-page .atlas-mtg {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    padding: 6px;
+  }
+
+  .minutiae-atlas-page .atlas-mtg-title {
+    flex: 1 1 100%;
+    white-space: normal;
+  }
+}
+
+@container (max-width: 480px) {
+  .minutiae-atlas-page .atlas-fields {
+    grid-template-columns: minmax(68px, 92px) minmax(0, 1fr);
+    gap: 4px 10px;
+  }
+
+  .minutiae-atlas-page input.atlas-link-input {
+    width: min(160px, 100%);
+    flex: 1 1 110px;
+  }
+
+  .minutiae-atlas-page .atlas-list li {
+    padding: 8px 4px;
+    gap: 8px;
+  }
+
+  .minutiae-atlas-page .atlas-list-id {
+    min-width: 44px;
+  }
+}
+
+@container (max-width: 320px) {
+  .minutiae-atlas-page .atlas-grid.is-four:has(> .atlas-stat) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -1134,7 +1263,13 @@
 @container (max-width: 520px) {
   .minutiae-atlas-page .atlas-deps {
     grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
+    justify-items: stretch;
+    gap: 10px;
+  }
+
+  .minutiae-atlas-page .atlas-deps-arrow {
+    justify-self: center;
+    transform: rotate(90deg);
   }
 }
 
@@ -1193,6 +1328,44 @@
   --mt-border: var(--mt-border-subtle);
   --mt-column: var(--atlas-home-bg, var(--background-primary));
   flex-shrink: 0;
+}
+
+.workspace-leaf-content[data-type="markdown"] > .view-content.minutiae-atlas-has-tabbar {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.workspace-leaf-content[data-type="markdown"]
+  > .view-content.minutiae-atlas-has-tabbar
+  > :is(.markdown-source-view, .markdown-reading-view) {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+
+/* Obsidian phone sets --view-top-spacing: 0 on markdown leaves and shifts clearance into the scroller;
+   align the tab-bar note container with Home/Tracker views instead so the strip stays below the fixed header. */
+body.is-phone:is(.is-floating-nav, .auto-full-screen)
+  .mod-root
+  .workspace-leaf-content[data-type="markdown"]
+  > .view-content.minutiae-atlas-has-tabbar {
+  --atlas-note-top-clearance: calc(
+    var(--safe-area-inset-top, 0px) + var(--view-header-height, var(--header-height, 44px)) + 8px
+  );
+  margin-top: var(--atlas-note-top-clearance);
+  height: calc(100% - var(--atlas-note-top-clearance));
+  mask-image: none;
+  -webkit-mask-image: none;
+  --view-top-spacing-markdown: 0px;
+}
+
+body.is-phone:is(.is-floating-nav, .auto-full-screen)
+  .mod-root
+  .workspace-leaf-content[data-type="markdown"]
+  > .view-content.minutiae-atlas-has-tabbar
+  > :is(.markdown-source-view, .markdown-reading-view) {
+  --view-top-spacing-markdown: 0px;
 }
 
 .minutiae-atlas-page .atlas-home {
@@ -1308,7 +1481,8 @@
   gap: 8px;
   border: var(--mt-frame);
   color: var(--mt-text-faint);
-  min-width: 320px;
+  min-width: min(320px, 100%);
+  max-width: 100%;
   padding: 0 12px;
   border-radius: var(--mt-radius-lg);
   background: var(--atlas-raised);
@@ -1421,19 +1595,17 @@
   gap: 32px;
 }
 
-@container (max-width: 640px) {
+@container (max-width: 780px) {
   .minutiae-atlas-page .atlas-grid.is-five {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-
-  .minutiae-atlas-page .atlas-grid.is-wide-side {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
-@container (max-width: 460px) {
-  .minutiae-atlas-page .atlas-grid.is-five {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@container (max-width: 640px) {
+  .minutiae-atlas-page .atlas-grid.is-five,
+  .minutiae-atlas-page .atlas-grid.is-wide-side {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
   }
 }
 
@@ -1910,4 +2082,107 @@
   .workspace-tab-container
   .workspace-tab-header:is([data-type="minutiae-atlas-home"], .minutiae-atlas-tab) {
   background-color: var(--ma-tab-fill);
+}
+
+/* Mobile and narrow-pane adaptations */
+@media (max-width: 960px) {
+  .minutiae-atlas-page > .markdown-source-view > .cm-editor > .cm-scroller > .cm-sizer,
+  .minutiae-atlas-page > .markdown-reading-view > .markdown-preview-view > .markdown-preview-sizer {
+    border-image: none;
+  }
+
+  .minutiae-atlas-page .atlas-width-toggle {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .minutiae-atlas-page .atlas-home-main {
+    padding: 18px 20px 56px;
+  }
+}
+
+@media (max-width: 640px) {
+  .minutiae-atlas-page .atlas-home-main {
+    padding: 14px 12px 48px;
+  }
+}
+
+body.is-mobile .minutiae-atlas-page > .markdown-source-view > .cm-editor > .cm-scroller > .cm-sizer,
+body.is-mobile
+  .minutiae-atlas-page
+  > .markdown-reading-view
+  > .markdown-preview-view
+  > .markdown-preview-sizer {
+  border-image: none;
+}
+
+body.is-mobile .minutiae-atlas-page .atlas-width-toggle {
+  display: none;
+}
+
+body.is-phone .minutiae-atlas-page .atlas-home-main {
+  padding: 14px 12px 48px;
+}
+
+body.is-phone:is(.is-floating-nav, .auto-full-screen) .minutiae-atlas-page .atlas-home-main {
+  padding: 14px 12px calc(var(--view-bottom-spacing, 0px) + 48px);
+}
+
+body.is-mobile .minutiae-atlas-page input.atlas-input,
+body.is-mobile .minutiae-atlas-page select.atlas-select {
+  min-height: 34px;
+  padding: 0 8px;
+  background: var(--mt-fill);
+}
+
+body.is-mobile .minutiae-atlas-page dd > .atlas-input:first-child,
+body.is-mobile .minutiae-atlas-page dd > .atlas-select:first-child {
+  margin-left: 0;
+}
+
+body.is-mobile .minutiae-atlas-page button.atlas-btn,
+body.is-mobile .minutiae-atlas-page button.atlas-fchip {
+  min-height: 32px;
+  padding: 5px 12px;
+}
+
+body.is-mobile .minutiae-atlas-page .atlas-chip {
+  padding: 4px 10px;
+}
+
+body.is-mobile .minutiae-atlas-page .atlas-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  min-height: 22px;
+  margin-right: -4px;
+}
+
+body.is-mobile .minutiae-atlas-sidebar-view button.minutiae-atlas-nav-item {
+  height: 36px;
+}
+
+@media (hover: none) {
+  .minutiae-atlas-page input.atlas-input,
+  .minutiae-atlas-page select.atlas-select {
+    min-height: 34px;
+    padding: 0 8px;
+    background: var(--mt-fill);
+  }
+
+  .minutiae-atlas-page dd > .atlas-input:first-child,
+  .minutiae-atlas-page dd > .atlas-select:first-child {
+    margin-left: 0;
+  }
+
+  .minutiae-atlas-page .atlas-tile:active,
+  .minutiae-atlas-page .atlas-card.is-link:active,
+  .minutiae-atlas-page .atlas-pcard.is-link:active,
+  .minutiae-atlas-page .atlas-list li.is-link:active,
+  .minutiae-atlas-page .atlas-node.is-link:active,
+  .minutiae-atlas-page .atlas-mtg:active {
+    background: var(--mt-selected);
+  }
 }

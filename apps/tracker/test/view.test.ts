@@ -3509,3 +3509,77 @@ describe("TrackerSidebar initiative reordering", () => {
     sidebar.destroy();
   });
 });
+
+describe("TrackerWorkspace mobile Kanban renewal", () => {
+  it("switches active mobile status tab, creates issues in active status, and marks status strip ignore-swipe", () => {
+    const created: { status?: string; projectId?: string | null }[] = [];
+    const { container, workspace } = createWorkspaceHarness({
+      onCreateIssue: (defaults) => created.push(defaults),
+    });
+
+    const board = container.querySelector(".minutiae-tracker-kanban")!;
+    const tabList = container.querySelector(".minutiae-tracker-mobile-status-tabs")!;
+    expect(tabList.dataset.ignoreSwipe).toBe("true");
+    const tabs = container.querySelectorAll(".minutiae-tracker-mobile-status-tab");
+    expect(tabs.map((tab) => tab.dataset.mobileStatus)).toEqual([
+      "backlog",
+      "todo",
+      "progressing",
+      "done",
+    ]);
+
+    expect(board.dataset.mobileActiveStatus).toBe("backlog");
+    expect(
+      container
+        .querySelector('.minutiae-tracker-column[data-status="backlog"]')!
+        .classList.contains("is-mobile-active"),
+    ).toBe(true);
+
+    const todoTab = container.querySelector(
+      '.minutiae-tracker-mobile-status-tab[data-mobile-status="todo"]',
+    )!;
+    todoTab.dispatch("click");
+    expect(board.dataset.mobileActiveStatus).toBe("todo");
+    expect(
+      container
+        .querySelector('.minutiae-tracker-column[data-status="todo"]')!
+        .classList.contains("is-mobile-active"),
+    ).toBe(true);
+    expect(
+      container
+        .querySelector('.minutiae-tracker-column[data-status="backlog"]')!
+        .classList.contains("is-mobile-active"),
+    ).toBe(false);
+
+    const addBtn = container.querySelector(".minutiae-tracker-mobile-status-add")!;
+    addBtn.dispatch("click");
+    expect(created).toEqual([{ status: "todo", projectId: null }]);
+
+    workspace.destroy();
+  });
+
+  it("opens quick status menu from Kanban card status button without triggering card edit", () => {
+    const edited: string[] = [];
+    const quickStatus: string[] = [];
+    const { container, workspace } = createWorkspaceHarness({
+      onEditIssue: (issue) => edited.push(issue.id),
+      onQuickStatusMenu: (entity) => quickStatus.push(entity.id),
+    });
+
+    const card = container.querySelector('.minutiae-tracker-card[data-issue-id="ISS-4"]')!;
+    const statusBtn = card.querySelector(".minutiae-tracker-card-status-btn")!;
+    expect(statusBtn).toBeDefined();
+
+    let stopped = false;
+    statusBtn.dispatch("click", {
+      stopPropagation() {
+        stopped = true;
+      },
+    });
+    expect(stopped).toBe(true);
+    expect(quickStatus).toEqual(["ISS-4"]);
+    expect(edited).toEqual([]);
+
+    workspace.destroy();
+  });
+});

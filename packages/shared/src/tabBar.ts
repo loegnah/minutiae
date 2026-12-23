@@ -51,6 +51,7 @@ export class TabBar<Scope> {
     this.navEl = this.el("div", "minutiae-tabbar-nav");
     this.listEl = this.el("div", "minutiae-tabbar-tabs");
     this.listEl.setAttribute("role", "tablist");
+    this.listEl.dataset.ignoreSwipe = "true";
     this.rootEl.appendChild(this.navEl);
     this.rootEl.appendChild(this.listEl);
     this.container.appendChild(this.rootEl);
@@ -73,6 +74,7 @@ export class TabBar<Scope> {
     this.renderHistoryButtons(state);
     this.listEl.innerHTML = "";
 
+    let activeTabEl: HTMLElement | null = null;
     for (const tab of state.tabs) {
       const active = tab.id === state.activeTabId;
       const { title, icon } = this.describeScope(tab.scope);
@@ -112,7 +114,9 @@ export class TabBar<Scope> {
       );
 
       this.listEl.appendChild(tabEl);
+      if (active) activeTabEl = tabEl;
     }
+    activeTabEl?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
   }
 
   private createTabButton(

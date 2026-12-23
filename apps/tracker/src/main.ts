@@ -2,7 +2,7 @@ import { OBJECT_ROOT_FOLDER } from "@minutiae/shared/objectFolders";
 import { nextObjectId } from "@minutiae/shared/objectIds";
 import { TabsController, parseTabsState } from "@minutiae/shared/tabs";
 import type { TrackerApi } from "@minutiae/shared/trackerApi";
-import { Plugin, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
+import { Platform, Plugin, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
 
 import { createTrackerApi } from "./api";
 import { type BoardViewSource, parseBoardViewState, replaceBoardView } from "./boardView";
@@ -313,10 +313,12 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       if (existing.length === 0) {
         await leaf.setViewState({ type: TRACKER_VIEW_TYPE, active: true });
       }
-      try {
-        await this.revealTrackerSidebarLeaf();
-      } catch {
-        // Focusing the tracker tab must still succeed even if sidebar reveal fails.
+      if (this.shouldAutoRevealSidebar()) {
+        try {
+          await this.revealTrackerSidebarLeaf();
+        } catch {
+          // Focusing the tracker tab must still succeed even if sidebar reveal fails.
+        }
       }
       await revealAndFocusLeaf(this.app.workspace, leaf, (focusedLeaf) => {
         if (focusedLeaf.view instanceof TrackerView) {
@@ -324,6 +326,12 @@ export default class MinutiaeTrackerPlugin extends Plugin {
         }
       });
     });
+  }
+
+  private shouldAutoRevealSidebar(): boolean {
+    if (Platform.isPhone) return false;
+    if (Platform.isMobile && this.app.workspace.rightSplit?.collapsed) return false;
+    return true;
   }
 
   private async revealTrackerSidebarLeaf(): Promise<void> {
@@ -345,7 +353,7 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       TRACKER_SIDEBAR_VIEW_TYPE,
     );
     if (action.kind === "reveal-tracker-sidebar") {
-      await this.ensureSidebarRevealed(leaf);
+      await this.ensureSidebarRevealed(leaf, { auto: true });
       return;
     }
     if (action.kind === "reveal-outline") {
@@ -355,7 +363,11 @@ export default class MinutiaeTrackerPlugin extends Plugin {
     }
   }
 
-  async ensureSidebarRevealed(keepActiveLeaf?: WorkspaceLeaf): Promise<void> {
+  async ensureSidebarRevealed(
+    keepActiveLeaf?: WorkspaceLeaf,
+    { auto = false }: { auto?: boolean } = {},
+  ): Promise<void> {
+    if (auto && !this.shouldAutoRevealSidebar()) return;
     if (this.sidebarSyncPromise) {
       const alreadyRevealingTracker =
         this.sidebarSyncKind === "tracker" || this.sidebarSyncKind === "focus";

@@ -336,6 +336,8 @@ export class TrackerWorkspace {
   private lastRenderedScopeKey = "all";
   private readonly collapsedProjectGroups = new Set<string>();
   private readonly collapsedLanes = new Set<string>();
+  private mobileIssueStatus: KanbanStatus | null = null;
+  private mobileProjectStatus: ProjectStatus | null = null;
   private openPopover: OpenPopover = null;
   private selectedItem: SelectedTrackerItem | null = null;
   private selectionLayout: SelectionLayout = { kind: "list", items: [] };
@@ -2342,8 +2344,43 @@ export class TrackerWorkspace {
       snapshot,
       visibleStatuses.flatMap((status) => grouped[status]),
     );
+    const activeMobileStatus = this.resolveMobileKanbanStatus(
+      this.mobileProjectStatus,
+      visibleStatuses,
+      (status) => grouped[status].length,
+    );
+    this.mobileProjectStatus = activeMobileStatus;
+
     const board = this.el("div", `minutiae-tracker-kanban${lanes ? " is-laned" : ""}`);
     const columnScrollRestores: { el: HTMLElement; top: number }[] = [];
+    const initClause = this.getEffectiveProjectFilters().initiative;
+    const filteredInitiativeId =
+      initClause && initClause.operator === "is" && initClause.values.length === 1
+        ? initClause.values[0]
+        : null;
+    const mobileBar = this.createMobileStatusBar({
+      statuses: visibleStatuses.map((status) => ({
+        status,
+        label: PROJECT_STATUS_META[status].label,
+        tone: PROJECT_STATUS_META[status].tone,
+        count: grouped[status].length,
+      })),
+      activeStatus: activeMobileStatus,
+      onSelect: (status) => {
+        this.mobileProjectStatus = status;
+        this.applyMobileKanbanStatus(board, status);
+      },
+      onAdd: () => {
+        const status = this.mobileProjectStatus ?? activeMobileStatus;
+        this.actions.onCreateProject({
+          initiativeId: filteredInitiativeId,
+          ...this.scopedProjectDefaults(),
+          status,
+        });
+      },
+      addLabel: "Add project",
+    });
+    board.appendChild(mobileBar);
 
     if (lanes) {
       const headerRow = this.el("div", "minutiae-tracker-lane-columns");
@@ -2361,11 +2398,15 @@ export class TrackerWorkspace {
         );
         laneEl.dataset.laneKey = lane.key;
         laneEl.appendChild(this.createLaneHeader(snapshot, lane, lane.projects.length, collapsed));
+        const laneGrouped = groupProjectsByStatus(lane.projects);
+        laneEl.dataset.mobileNonEmpty = visibleStatuses
+          .filter((status) => laneGrouped[status].length > 0)
+          .join(",");
         if (!collapsed) {
-          const laneGrouped = groupProjectsByStatus(lane.projects);
           const row = this.el("div", "minutiae-tracker-lane-row");
           for (const status of visibleStatuses) {
             const cell = this.el("div", `${projectColumnClass(status)} minutiae-tracker-lane-cell`);
+            cell.dataset.mobileStatus = status;
             cell.appendChild(
               this.createProjectColumnBody(
                 snapshot,
@@ -2386,11 +2427,16 @@ export class TrackerWorkspace {
         }
         board.appendChild(laneEl);
       }
+      board.appendChild(
+        this.el("div", "minutiae-tracker-mobile-lane-empty", "No projects in this status"),
+      );
       this.selectionLayout = { kind: "lanes", lanes: laneSelections };
     } else {
       for (const status of visibleStatuses) {
         const body = this.createProjectColumnBody(snapshot, grouped[status], status, nestedIssues);
-        board.appendChild(this.createProjectKanbanColumn(status, grouped[status].length, body));
+        const column = this.createProjectKanbanColumn(status, grouped[status].length, body);
+        column.dataset.mobileStatus = status;
+        board.appendChild(column);
         const savedColumnTop = prevColumnScrollTops?.get(status);
         if (savedColumnTop !== undefined) {
           columnScrollRestores.push({ el: body, top: savedColumnTop });
@@ -2405,6 +2451,7 @@ export class TrackerWorkspace {
     }
 
     this.bodyEl.appendChild(board);
+    this.applyMobileKanbanStatus(board, activeMobileStatus);
     board.scrollLeft = prevScroll.left;
     board.scrollTop = prevScroll.top;
     for (const entry of columnScrollRestores) {
@@ -2536,6 +2583,15 @@ export class TrackerWorkspace {
     top.appendChild(topLeft);
 
     const topRight = this.el("div", "minutiae-tracker-card-top-right");
+    if (this.actions.onQuickStatusMenu) {
+      topRight.appendChild(
+        this.createCardStatusButton(
+          project,
+          PROJECT_STATUS_META[project.status].label,
+          PROJECT_STATUS_META[project.status].tone,
+        ),
+      );
+    }
     if (nestedIssues) topRight.appendChild(this.createAddProjectIssueButton(project));
     const editBtn = this.el("button", "minutiae-tracker-mini-btn", "Edit");
     editBtn.type = "button";
@@ -2884,7 +2940,42 @@ export class TrackerWorkspace {
       snapshot,
       issues.filter((issue) => renderedStatuses.has(issue.status)),
     );
+    const issueCountForColumn = (status: KanbanStatus): number =>
+      status === "todo" && visibleStatuses.has("paused")
+        ? grouped.todo.length + grouped.paused.length
+        : grouped[status].length;
+    const activeMobileStatus = this.resolveMobileKanbanStatus(
+      this.mobileIssueStatus,
+      statuses,
+      issueCountForColumn,
+    );
+    this.mobileIssueStatus = activeMobileStatus;
+
     const board = this.el("div", `minutiae-tracker-kanban${lanes ? " is-laned" : ""}`);
+    const mobileBar = this.createMobileStatusBar({
+      statuses: statuses.map((status) => ({
+        status,
+        label:
+          status === "todo" && visibleStatuses.has("paused") && grouped.paused.length > 0
+            ? `${ISSUE_STATUS_META.todo.label}/${ISSUE_STATUS_META.paused.label}`
+            : ISSUE_STATUS_META[status].label,
+        tone: status === "done" ? "done" : ISSUE_STATUS_META[status].tone,
+        count: issueCountForColumn(status),
+      })),
+      activeStatus: activeMobileStatus,
+      onSelect: (status) => {
+        this.mobileIssueStatus = status;
+        this.applyMobileKanbanStatus(board, status);
+      },
+      onAdd: () => {
+        const status = this.mobileIssueStatus ?? activeMobileStatus;
+        const projectId = this.scope.kind === "project" ? this.scope.projectId : null;
+        this.actions.onCreateIssue({ status, projectId });
+      },
+      addLabel: "Add issue",
+    });
+    board.appendChild(mobileBar);
+
     const laneSelections: SelectedTrackerItem[][][] = [];
     const collectSelectable = (cells: readonly KanbanCell[]) => {
       laneSelections.push(
@@ -2928,6 +3019,15 @@ export class TrackerWorkspace {
           `minutiae-tracker-lane${collapsed ? " is-collapsed" : ""}`,
         );
         laneEl.dataset.laneKey = lane.key;
+        laneEl.dataset.mobileNonEmpty = statuses
+          .filter((status) =>
+            lane.issues.some((issue) =>
+              status === "todo" && visibleStatuses.has("paused")
+                ? issue.status === "todo" || issue.status === "paused"
+                : issue.status === status,
+            ),
+          )
+          .join(",");
         laneEl.appendChild(this.createLaneHeader(snapshot, lane, lane.issues.length, collapsed));
         if (cells) {
           const row = this.el("div", "minutiae-tracker-lane-row");
@@ -2938,6 +3038,7 @@ export class TrackerWorkspace {
               "div",
               `${kanbanColumnClass(cell.status)} minutiae-tracker-lane-cell${scrollCapped ? " is-scroll-capped" : ""}`,
             );
+            cellEl.dataset.mobileStatus = cell.status;
             cellEl.appendChild(cell.body);
             row.appendChild(cellEl);
           }
@@ -2946,13 +3047,22 @@ export class TrackerWorkspace {
         }
         board.appendChild(laneEl);
       }
+      board.appendChild(
+        this.el("div", "minutiae-tracker-mobile-lane-empty", "No issues in this status"),
+      );
     } else {
       const cells = this.createKanbanCells(snapshot, issues, statuses, visibleStatuses);
       const shownDoneCount = cells.find((cell) => cell.status === "done")?.selectable.length ?? 0;
       for (const cell of cells) {
-        board.appendChild(
-          this.createKanbanColumn(cell.status, grouped, visibleStatuses, cell.body, shownDoneCount),
+        const column = this.createKanbanColumn(
+          cell.status,
+          grouped,
+          visibleStatuses,
+          cell.body,
+          shownDoneCount,
         );
+        column.dataset.mobileStatus = cell.status;
+        board.appendChild(column);
         const savedTop = prevColumnScrollTops?.get(cell.status);
         if (savedTop !== undefined) columnScrollRestores.push({ el: cell.body, top: savedTop });
       }
@@ -2963,6 +3073,7 @@ export class TrackerWorkspace {
       ? { kind: "lanes", lanes: laneSelections }
       : { kind: "columns", columns: laneSelections[0] ?? [] };
     this.bodyEl.appendChild(board);
+    this.applyMobileKanbanStatus(board, activeMobileStatus);
     board.scrollLeft = prevScroll.left;
     board.scrollTop = prevScroll.top;
     for (const entry of columnScrollRestores) {
@@ -3446,6 +3557,15 @@ export class TrackerWorkspace {
 
     const top = this.el("div", "minutiae-tracker-card-top minutiae-tracker-issue-card-top");
     top.appendChild(this.el("div", "minutiae-tracker-card-title", issue.title));
+    if (this.actions.onQuickStatusMenu) {
+      top.appendChild(
+        this.createCardStatusButton(
+          issue,
+          ISSUE_STATUS_META[issue.status].label,
+          ISSUE_STATUS_META[issue.status].tone,
+        ),
+      );
+    }
     card.appendChild(top);
 
     const date = resolveIssueCardDate(issue);
@@ -3615,6 +3735,112 @@ export class TrackerWorkspace {
     el.title = tooltip;
     el.setAttribute("aria-label", tooltip);
     return el;
+  }
+
+  private createCardStatusButton(
+    entity: StatusEntity,
+    label: string,
+    tone: string,
+  ): HTMLButtonElement {
+    const btn = this.el("button", "minutiae-tracker-card-status-btn");
+    btn.type = "button";
+    btn.title = `Change status (${label})`;
+    btn.setAttribute("aria-label", `Change status for ${entity.title}`);
+    btn.appendChild(this.el("span", `minutiae-tracker-status-dot is-tone-${tone}`));
+    btn.appendChild(this.el("span", "minutiae-tracker-card-status-label", label));
+    btn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      this.actions.onQuickStatusMenu?.(entity, btn);
+    });
+    return btn;
+  }
+
+  private resolveMobileKanbanStatus<T extends string>(
+    current: T | null,
+    statuses: readonly T[],
+    countOf: (status: T) => number,
+  ): T {
+    if (current && statuses.includes(current)) return current;
+    const progressing = statuses.find((status) => status === "progressing" && countOf(status) > 0);
+    if (progressing) return progressing;
+    const firstNonEmpty = statuses.find((status) => countOf(status) > 0);
+    return firstNonEmpty ?? statuses[0];
+  }
+
+  private createMobileStatusBar<T extends string>(options: {
+    statuses: readonly { status: T; label: string; tone: string; count: number }[];
+    activeStatus: T;
+    onSelect: (status: T) => void;
+    onAdd: () => void;
+    addLabel: string;
+  }): HTMLElement {
+    const bar = this.el("div", "minutiae-tracker-mobile-status-bar");
+    const tabs = this.el("div", "minutiae-tracker-mobile-status-tabs");
+    tabs.setAttribute("role", "tablist");
+    tabs.dataset.ignoreSwipe = "true";
+    for (const entry of options.statuses) {
+      const btn = this.el("button", "minutiae-tracker-mobile-status-tab");
+      btn.type = "button";
+      btn.dataset.mobileStatus = entry.status;
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", String(entry.status === options.activeStatus));
+      btn.classList.toggle("is-active", entry.status === options.activeStatus);
+      btn.appendChild(
+        entry.tone === "done"
+          ? this.el("span", "minutiae-tracker-done-glyph")
+          : this.el("span", `minutiae-tracker-status-dot is-tone-${entry.tone}`),
+      );
+      btn.appendChild(this.el("span", "minutiae-tracker-mobile-status-label", entry.label));
+      btn.appendChild(this.el("span", "minutiae-tracker-mobile-status-count", String(entry.count)));
+      btn.addEventListener("click", () => options.onSelect(entry.status));
+      tabs.appendChild(btn);
+    }
+    bar.appendChild(tabs);
+
+    const addBtn = this.el(
+      "button",
+      "minutiae-tracker-icon-btn minutiae-tracker-mobile-status-add",
+      "+",
+    );
+    addBtn.type = "button";
+    addBtn.title = options.addLabel;
+    addBtn.setAttribute("aria-label", options.addLabel);
+    addBtn.addEventListener("click", () => options.onAdd());
+    bar.appendChild(addBtn);
+    return bar;
+  }
+
+  private applyMobileKanbanStatus(board: HTMLElement, activeStatus: string): void {
+    board.dataset.mobileActiveStatus = activeStatus;
+    let activeTab: HTMLElement | null = null;
+    for (const tab of Array.from(
+      board.querySelectorAll(".minutiae-tracker-mobile-status-tab"),
+    ) as HTMLElement[]) {
+      const active = tab.dataset.mobileStatus === activeStatus;
+      tab.classList.toggle("is-active", active);
+      tab.setAttribute("aria-selected", String(active));
+      if (active) activeTab = tab;
+    }
+    activeTab?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
+
+    for (const column of Array.from(
+      board.querySelectorAll(".minutiae-tracker-column"),
+    ) as HTMLElement[]) {
+      if (!column.dataset.mobileStatus) continue;
+      column.classList.toggle("is-mobile-active", column.dataset.mobileStatus === activeStatus);
+    }
+
+    const lanes = Array.from(board.querySelectorAll(".minutiae-tracker-lane")) as HTMLElement[];
+    if (lanes.length > 0) {
+      let nonEmptyCount = 0;
+      for (const lane of lanes) {
+        const nonEmptyStatuses = (lane.dataset.mobileNonEmpty ?? "").split(",").filter(Boolean);
+        const hasItems = nonEmptyStatuses.includes(activeStatus);
+        if (hasItems) nonEmptyCount += 1;
+        lane.classList.toggle("is-mobile-empty", !hasItems);
+      }
+      board.classList.toggle("is-mobile-all-empty", nonEmptyCount === 0);
+    }
   }
 
   private createPriorityIcon(issue: Issue): HTMLElement {

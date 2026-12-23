@@ -419,7 +419,10 @@ body {
 }
 
 /* Editor / Note view container: pure accent inner shadow & nearly invisible scrollbar */
-.workspace-split.mod-root .workspace-leaf-content[data-type="markdown"] > .view-content {
+body:not(.is-mobile)
+  .workspace-split.mod-root
+  .workspace-leaf-content[data-type="markdown"]
+  > .view-content {
   position: relative;
   width: auto;
   margin: 4px 8px 8px 8px;
@@ -427,7 +430,10 @@ body {
   overflow: hidden;
 }
 
-.workspace-split.mod-root .workspace-leaf-content[data-type="markdown"] > .view-content::after {
+body:not(.is-mobile)
+  .workspace-split.mod-root
+  .workspace-leaf-content[data-type="markdown"]
+  > .view-content::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -439,7 +445,8 @@ body {
     inset 0 2px 14px color-mix(in srgb, var(--text-accent) 9%, transparent);
 }
 
-.workspace-split.mod-root
+body:not(.is-mobile)
+  .workspace-split.mod-root
   .workspace-leaf.mod-active
   .workspace-leaf-content[data-type="markdown"]
   > .view-content::after {

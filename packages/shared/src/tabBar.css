@@ -26,6 +26,8 @@
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
 }
 
 .minutiae-tabbar .minutiae-tab {
@@ -154,4 +156,77 @@
 /* State changes are instant, like the desktops this borrows from */
 .minutiae-tabbar * {
   transition: none !important;
+}
+
+body.is-mobile .minutiae-tabbar {
+  gap: 4px;
+  padding: 4px 6px 0;
+}
+
+body.is-mobile .minutiae-tabbar .minutiae-tabbar-nav {
+  height: 36px;
+}
+
+body.is-mobile .minutiae-tabbar .minutiae-tab {
+  min-width: 68px;
+  max-width: 170px;
+  height: 34px;
+  padding: 0 4px 0 10px;
+}
+
+body.is-mobile .minutiae-tabbar .minutiae-tab.is-active {
+  height: 36px;
+}
+
+body.is-mobile .minutiae-tabbar .minutiae-tab-close,
+body.is-mobile .minutiae-tabbar .minutiae-tab-pin {
+  width: 24px;
+  height: 24px;
+  --icon-size: 13px;
+}
+
+body.is-mobile .minutiae-tabbar .minutiae-tab-history {
+  width: 28px;
+  height: 28px;
+  --icon-size: 16px;
+}
+
+@media (hover: none), (max-width: 640px) {
+  .minutiae-tabbar {
+    gap: 4px;
+    padding: 4px 6px 0;
+  }
+
+  .minutiae-tabbar .minutiae-tabbar-nav {
+    height: 36px;
+  }
+
+  .minutiae-tabbar .minutiae-tab {
+    min-width: 68px;
+    max-width: 170px;
+    height: 34px;
+    padding: 0 4px 0 10px;
+  }
+
+  .minutiae-tabbar .minutiae-tab.is-active {
+    height: 36px;
+  }
+
+  .minutiae-tabbar .minutiae-tab-close,
+  .minutiae-tabbar .minutiae-tab-pin {
+    width: 24px;
+    height: 24px;
+    --icon-size: 13px;
+  }
+
+  .minutiae-tabbar .minutiae-tab-history {
+    width: 28px;
+    height: 28px;
+    --icon-size: 16px;
+  }
+
+  .minutiae-tabbar .minutiae-tab:active,
+  .minutiae-tabbar .minutiae-tab-history:active:not(:disabled) {
+    background: var(--mt-selected);
+  }
 }
