@@ -1075,6 +1075,81 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     sidebar.destroy();
   });
 
+  it("opens a new issue for a Shift-clicked sidebar project without changing scope", () => {
+    const doc = new MockDocument();
+    const container = doc.createElement("div");
+    container.isConnectedRoot = true;
+    const vault = new SimpleVaultAdapter();
+    vault.seed(
+      "minutiae/object/project/PRJ-1 Board.md",
+      trackerFrontmatter({ type: "project", status: "progressing", order: 1000 }),
+    );
+    const store = new TrackerStore(vault);
+    store.refresh();
+
+    const selectedScopes: TrackerScope[] = [];
+    const openedTabs: TrackerScope[] = [];
+    const createdIssues: { projectId?: string | null }[] = [];
+    const sidebar = new TrackerSidebar({
+      container: container as unknown as HTMLElement,
+      store,
+      getScope: () => ({ kind: "all" }),
+      getViews: () => [],
+      doc: doc as unknown as Document,
+      actions: {
+        onSelectScope: (scope) => selectedScopes.push(scope),
+        onOpenScopeInNewTab: (scope) => openedTabs.push(scope),
+        onCreateView() {},
+        onCreateInitiative() {},
+        onCreateProject() {},
+        onCreateIssue: (defaults) => createdIssues.push(defaults),
+      },
+    });
+    sidebar.mount();
+
+    const projectBtn = container.querySelector(
+      '.minutiae-tracker-nav-item[data-project-id="PRJ-1"]',
+    )!;
+    let prevented = false;
+    projectBtn.dispatch("click", {
+      shiftKey: true,
+      preventDefault() {
+        prevented = true;
+      },
+    });
+    expect(prevented).toBe(true);
+    expect(createdIssues).toEqual([{ projectId: "PRJ-1" }]);
+    expect(selectedScopes).toEqual([]);
+    expect(openedTabs).toEqual([]);
+
+    projectBtn.dispatch("click", { shiftKey: true, metaKey: true });
+    expect(createdIssues).toEqual([{ projectId: "PRJ-1" }]);
+    expect(openedTabs).toEqual([{ kind: "project", projectId: "PRJ-1" }]);
+
+    projectBtn.dispatch("click", { shiftKey: true, ctrlKey: true });
+    expect(openedTabs).toEqual([
+      { kind: "project", projectId: "PRJ-1" },
+      { kind: "project", projectId: "PRJ-1" },
+    ]);
+
+    projectBtn.dispatch("click");
+    expect(selectedScopes).toEqual([{ kind: "project", projectId: "PRJ-1" }]);
+
+    const addIssueBtn = projectBtn.parentNode!.querySelector(".minutiae-tracker-nav-item-add")!;
+    expect(addIssueBtn.getAttribute("aria-label")).toBe("New issue in Board");
+    expect(addIssueBtn.parentNode).not.toBe(projectBtn);
+    let stopped = false;
+    addIssueBtn.dispatch("click", {
+      stopPropagation() {
+        stopped = true;
+      },
+    });
+    expect(stopped).toBe(true);
+    expect(createdIssues).toEqual([{ projectId: "PRJ-1" }, { projectId: "PRJ-1" }]);
+    expect(selectedScopes).toEqual([{ kind: "project", projectId: "PRJ-1" }]);
+    sidebar.destroy();
+  });
+
   it("collapses sidebar sections, reports the collapsed set, and restores it on remount", () => {
     const doc = new MockDocument();
     const container = doc.createElement("div");
@@ -2977,97 +3052,6 @@ describe("TrackerWorkspace and TrackerSidebar entity colors", () => {
       .find((lane) => lane.dataset.laneKey === "project:PRJ-1")!
       .querySelector(".minutiae-tracker-lane-header")!;
     expect(colorOf(prjLaneAfterOverride)).toBe("#dc2626");
-  });
-});
-
-describe("TrackerWorkspace waiting projects", () => {
-  function seedWaitingProjects(vault: SimpleVaultAdapter, store: TrackerStore) {
-    vault.seed(
-      "minutiae/object/project/PRJ-3 Paused work.md",
-      trackerFrontmatter({
-        type: "project",
-        initiative: "INI-1",
-        status: "paused",
-        order: 1000,
-      }),
-    );
-    vault.seed(
-      "minutiae/object/project/PRJ-4 Needs next issue.md",
-      trackerFrontmatter({
-        type: "project",
-        status: "progressing",
-        order: 2000,
-      }),
-    );
-    vault.seed(
-      "minutiae/object/project/PRJ-5 Later.md",
-      trackerFrontmatter({
-        type: "project",
-        status: "planned",
-        order: 1000,
-      }),
-    );
-    vault.seed(
-      "minutiae/object/issue/ISS-5 Finished.md",
-      trackerFrontmatter({
-        type: "issue",
-        status: "done",
-        project: "PRJ-3",
-      }),
-    );
-    vault.seed(
-      "minutiae/object/issue/ISS-6 Someday.md",
-      trackerFrontmatter({
-        type: "issue",
-        status: "backlog",
-        project: "PRJ-4",
-      }),
-    );
-    store.refresh();
-  }
-
-  const waitingItems = (container: MockElement) =>
-    container
-      .querySelectorAll(".minutiae-tracker-waiting-item")
-      .map((item) => [
-        item.dataset.projectId,
-        item.querySelector(".minutiae-tracker-waiting-name")!.textContent,
-        item.querySelector(".minutiae-tracker-entity-status")!.textContent,
-      ]);
-
-  it("hides the strip while every active project has a todo or progressing issue", () => {
-    const { container } = createWorkspaceHarness();
-    expect(container.querySelector(".minutiae-tracker-waiting")).toBeNull();
-  });
-
-  it("lists waiting projects with their status and opens a new issue for the clicked one", () => {
-    const created: { status?: string; projectId?: string | null }[] = [];
-    const { container, vault, store } = createWorkspaceHarness({
-      onCreateIssue: (defaults) => created.push(defaults),
-    });
-    seedWaitingProjects(vault, store);
-
-    expect(waitingItems(container)).toEqual([
-      ["PRJ-4", "Needs next issue", "Progressing"],
-      ["PRJ-3", "Paused work", "Paused"],
-    ]);
-
-    container
-      .querySelector('.minutiae-tracker-waiting-item[data-project-id="PRJ-3"]')!
-      .dispatch("click");
-    expect(created).toEqual([{ status: "todo", projectId: "PRJ-3" }]);
-  });
-
-  it("shows the strip in List view and hides it inside a single project", () => {
-    const { container, workspace, vault, store } = createWorkspaceHarness();
-    seedWaitingProjects(vault, store);
-
-    workspace.setViewMode("list");
-    expect(waitingItems(container).map(([id]) => id)).toEqual(["PRJ-4", "PRJ-3"]);
-    expect(container.querySelector(".minutiae-tracker-list")).not.toBeNull();
-
-    workspace.setScope({ kind: "project", projectId: "PRJ-4" });
-    expect(container.querySelector(".minutiae-tracker-waiting")).toBeNull();
   });
 });
 

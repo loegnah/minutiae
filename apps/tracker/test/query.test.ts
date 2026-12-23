@@ -17,7 +17,6 @@ import {
   getProjectStats,
   getVisibleIssueStatuses,
   getVisibleProjectStatuses,
-  getWaitingProjects,
   groupInitiativesByArea,
   groupIssuesByProject,
   groupIssuesByStatus,
@@ -577,110 +576,5 @@ describe("entity color inheritance", () => {
 
     const updatedInitiative: Initiative = { ...coloredInitiative, color: "indigo" };
     expect(resolveProjectColor(inheritingProject, [updatedInitiative])).toBe("#4f46e5");
-  });
-});
-
-describe("getWaitingProjects", () => {
-  const project = (
-    id: string,
-    status: Project["status"],
-    extra: Partial<Project> = {},
-  ): Project => ({
-    ...projects[0],
-    id,
-    title: `Project ${id}`,
-    status,
-    order: null,
-    filePath: `minutiae/object/project/${id}.md`,
-    basename: id,
-    ...extra,
-  });
-  const issue = (id: string, status: Issue["status"], projectRef: string): Issue => ({
-    ...issues[0],
-    id,
-    status,
-    projectRef,
-    filePath: `minutiae/object/issue/${id}.md`,
-    basename: id,
-  });
-  const ids = (list: readonly Project[]) => list.map((item) => item.id);
-
-  it("keeps only progressing, ongoing, and paused projects", () => {
-    const statusSnapshot: TrackerSnapshot = {
-      areas,
-      initiatives,
-      projects: [
-        project("PRJ-1", "planned"),
-        project("PRJ-2", "progressing"),
-        project("PRJ-3", "ongoing"),
-        project("PRJ-4", "paused"),
-        project("PRJ-5", "completed"),
-        project("PRJ-6", "canceled"),
-      ],
-      issues: [],
-    };
-    expect(ids(getWaitingProjects(statusSnapshot, { kind: "all" }))).toEqual([
-      "PRJ-2",
-      "PRJ-3",
-      "PRJ-4",
-    ]);
-  });
-
-  it("drops projects with a todo or progressing issue, however the issue refers to them", () => {
-    const issueSnapshot: TrackerSnapshot = {
-      areas,
-      initiatives,
-      projects: [
-        project("PRJ-1", "progressing"),
-        project("PRJ-2", "progressing", { title: "Has todo by title" }),
-        project("PRJ-3", "ongoing"),
-        project("PRJ-4", "paused"),
-      ],
-      issues: [
-        issue("ISS-1", "progressing", "PRJ-1"),
-        issue("ISS-2", "todo", "Has todo by title"),
-        issue("ISS-3", "backlog", "PRJ-3"),
-        issue("ISS-4", "paused", "PRJ-3"),
-        issue("ISS-5", "done", "PRJ-4"),
-        issue("ISS-6", "canceled", "PRJ-4"),
-      ],
-    };
-    expect(ids(getWaitingProjects(issueSnapshot, { kind: "all" }))).toEqual(["PRJ-3", "PRJ-4"]);
-  });
-
-  it("orders by status first, then by the manual project order", () => {
-    const orderSnapshot: TrackerSnapshot = {
-      areas,
-      initiatives,
-      projects: [
-        project("PRJ-1", "paused", { order: 1000 }),
-        project("PRJ-2", "ongoing", { order: 2000 }),
-        project("PRJ-3", "progressing", { order: 3000 }),
-        project("PRJ-4", "progressing", { order: 1000 }),
-        project("PRJ-5", "ongoing"),
-      ],
-      issues: [],
-    };
-    expect(ids(getWaitingProjects(orderSnapshot, { kind: "all" }))).toEqual([
-      "PRJ-4",
-      "PRJ-3",
-      "PRJ-2",
-      "PRJ-5",
-      "PRJ-1",
-    ]);
-  });
-
-  it("returns none outside the all-issues scope", () => {
-    const scopeSnapshot: TrackerSnapshot = {
-      areas,
-      initiatives,
-      projects: [project("PRJ-1", "progressing", { initiativeRef: "INI-1" })],
-      issues: [],
-    };
-    expect(ids(getWaitingProjects(scopeSnapshot, { kind: "all" }))).toEqual(["PRJ-1"]);
-    expect(
-      getWaitingProjects(scopeSnapshot, { kind: "initiative", initiativeId: "INI-1" }),
-    ).toEqual([]);
-    expect(getWaitingProjects(scopeSnapshot, { kind: "project", projectId: "PRJ-1" })).toEqual([]);
   });
 });

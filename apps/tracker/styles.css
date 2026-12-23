@@ -447,7 +447,13 @@
   border: var(--mt-line-w) solid transparent;
 }
 
-.minutiae-tracker-sidebar-view .minutiae-tracker-nav-item:hover {
+.minutiae-tracker-sidebar-view .minutiae-tracker-nav-item:hover,
+.minutiae-tracker-sidebar-view
+  .minutiae-tracker-nav-row:hover
+  .minutiae-tracker-nav-item:not(.is-active),
+.minutiae-tracker-sidebar-view
+  .minutiae-tracker-nav-row:focus-within
+  .minutiae-tracker-nav-item:not(.is-active) {
   background: var(--mt-hover);
   color: var(--mt-text);
 }
@@ -531,10 +537,70 @@
   color: var(--mt-text-faint);
 }
 
+.minutiae-tracker-nav-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
 .minutiae-tracker-nav-item-count {
   font-variant-numeric: tabular-nums;
   color: var(--mt-text-faint);
   flex-shrink: 0;
+}
+
+.minutiae-tracker-sidebar-view .minutiae-tracker-nav-item-add {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  opacity: 0;
+  pointer-events: none;
+  color: var(--mt-text-muted);
+  --icon-size: 14px;
+  --icon-stroke: 2px;
+}
+
+.minutiae-tracker-sidebar-view .minutiae-tracker-nav-item-add:hover {
+  background: var(--mt-selected);
+  color: var(--mt-text-strong);
+}
+
+.minutiae-tracker-sidebar-view .minutiae-tracker-nav-row:hover .minutiae-tracker-nav-item,
+.minutiae-tracker-sidebar-view .minutiae-tracker-nav-row:focus-within .minutiae-tracker-nav-item {
+  padding-right: 26px;
+}
+
+.minutiae-tracker-nav-row:hover .minutiae-tracker-nav-item-count,
+.minutiae-tracker-nav-row:focus-within .minutiae-tracker-nav-item-count {
+  opacity: 0;
+}
+
+.minutiae-tracker-sidebar-view .minutiae-tracker-nav-row:hover .minutiae-tracker-nav-item-add,
+.minutiae-tracker-sidebar-view
+  .minutiae-tracker-nav-row:focus-within
+  .minutiae-tracker-nav-item-add {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .minutiae-tracker-nav-row .minutiae-tracker-nav-item-count {
+    opacity: 0;
+  }
+
+  .minutiae-tracker-sidebar-view .minutiae-tracker-nav-row .minutiae-tracker-nav-item {
+    padding-right: 34px;
+  }
+
+  .minutiae-tracker-sidebar-view .minutiae-tracker-nav-item-add {
+    width: 28px;
+    height: 28px;
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 .minutiae-tracker-nav-empty {
@@ -1158,66 +1224,6 @@
   flex-direction: column;
   gap: 16px;
   border-top: var(--mt-frame-bold);
-}
-
-/* Waiting projects strip above the issue board */
-.minutiae-tracker-waiting {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.minutiae-tracker-waiting-heading {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--mt-text-muted);
-  font-size: var(--font-ui-smaller);
-  font-weight: 600;
-}
-
-.minutiae-tracker-waiting-list {
-  display: flex;
-  gap: 6px;
-  min-width: 0;
-  overflow-x: auto;
-  padding: 2px;
-}
-
-.minutiae-tracker-root .minutiae-tracker-waiting-item {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 280px;
-  height: auto;
-  padding: 3px 8px;
-  color: var(--mt-text);
-  font-size: var(--font-ui-smaller);
-  background: var(--mt-surface);
-  border: var(--mt-frame);
-  border-radius: var(--mt-radius-sm);
-  box-shadow: none;
-  cursor: pointer;
-}
-
-.minutiae-tracker-root .minutiae-tracker-waiting-item:hover {
-  background: var(--mt-surface-hover);
-  border-color: var(--mt-border-strong);
-}
-
-.minutiae-tracker-root .minutiae-tracker-waiting-item:focus-visible {
-  box-shadow: var(--mt-focus-ring);
-}
-
-.minutiae-tracker-waiting-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Overview Grid */
@@ -4210,10 +4216,6 @@
     height: 32px;
   }
 
-  .minutiae-tracker-waiting {
-    padding: 6px 12px;
-  }
-
   .minutiae-tracker-body {
     padding: 10px 12px 16px;
     gap: 12px;
@@ -4487,6 +4489,21 @@ body.is-mobile .minutiae-tracker-popover-item {
 
 body.is-mobile .minutiae-tracker-sidebar-view .minutiae-tracker-nav-item {
   height: 36px;
+}
+
+body.is-mobile .minutiae-tracker-nav-row .minutiae-tracker-nav-item-count {
+  opacity: 0;
+}
+
+body.is-mobile .minutiae-tracker-sidebar-view .minutiae-tracker-nav-row .minutiae-tracker-nav-item {
+  padding-right: 34px;
+}
+
+body.is-mobile .minutiae-tracker-sidebar-view .minutiae-tracker-nav-item-add {
+  width: 28px;
+  height: 28px;
+  opacity: 1;
+  pointer-events: auto;
 }
 
 body.is-mobile .modal:has(> .minutiae-tracker-modal) > .modal-close-button {

@@ -65,6 +65,8 @@ interface NavItemSpec {
   dataset?: Record<string, string>;
   onSelect(event: MouseEvent): void;
   onContextMenu?(event: MouseEvent): void;
+  /** Rendered on the right in place of the count on hover. */
+  add?: { title: string; onClick(): void };
   /** Rendered indented under this item, like issues under a project group. */
   children?: readonly NavItemSpec[];
   /** Set when the item and its children can be dragged to reorder the section. */
@@ -207,10 +209,21 @@ export class TrackerSidebar {
         // An inherited initiative color would repeat the parent row's color on every child.
         color: resolveEntityColorHex(project.color),
         dataset: { projectId: project.id },
-        onSelect: (event) => this.selectScope({ kind: "project", projectId: project.id }, event),
+        onSelect: (event) => {
+          if (event.shiftKey && !event.metaKey && !event.ctrlKey) {
+            event.preventDefault();
+            this.actions.onCreateIssue({ projectId: project.id });
+            return;
+          }
+          this.selectScope({ kind: "project", projectId: project.id }, event);
+        },
         onContextMenu: this.actions.onContextMenuProject
           ? (event) => this.actions.onContextMenuProject?.(project, event)
           : undefined,
+        add: {
+          title: `New issue in ${project.title}`,
+          onClick: () => this.actions.onCreateIssue({ projectId: project.id }),
+        },
       };
     };
     const projectsByStatus = groupProjectsByStatus(snapshot.projects);
@@ -472,7 +485,21 @@ export class TrackerSidebar {
         onContextMenu(event);
       });
     }
-    return btn;
+    if (!spec.add) return btn;
+    const row = this.el("div", "minutiae-tracker-nav-row");
+    row.appendChild(btn);
+    const { title, onClick } = spec.add;
+    const addBtn = this.el("button", "minutiae-tracker-icon-btn minutiae-tracker-nav-item-add");
+    addBtn.type = "button";
+    addBtn.title = title;
+    addBtn.setAttribute("aria-label", title);
+    this.setIcon(addBtn, "plus", "+");
+    addBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      onClick();
+    });
+    row.appendChild(addBtn);
+    return row;
   }
 
   private setIcon(el: HTMLElement, icon: string, fallbackText?: string): void {

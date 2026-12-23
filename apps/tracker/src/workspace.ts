@@ -74,7 +74,6 @@ import {
   getProjectsForInitiative,
   getVisibleIssueStatuses,
   getVisibleProjectStatuses,
-  getWaitingProjects,
   groupIssuesIntoLanes,
   laneTitle,
   groupInitiativesByArea,
@@ -2020,7 +2019,6 @@ export class TrackerWorkspace {
         this.getEffectiveIssueFilters(),
       );
 
-      this.renderWaitingProjects(snapshot);
       if (this.getEffectiveViewMode() === "kanban") {
         this.renderKanban(snapshot, filteredIssues, prevKanbanScroll, prevColumnScrollTops);
       } else {
@@ -2035,40 +2033,6 @@ export class TrackerWorkspace {
       this.selectedItem = null;
     }
     this.syncSelectionDom(false);
-  }
-
-  /** A single scrollable row, so the board below keeps its height. */
-  private renderWaitingProjects(snapshot: TrackerSnapshot): void {
-    const projects = getWaitingProjects(snapshot, this.scope);
-    if (projects.length === 0) return;
-
-    const strip = this.el("section", "minutiae-tracker-waiting");
-    strip.setAttribute("aria-label", "Waiting projects");
-    const heading = this.el("div", "minutiae-tracker-waiting-heading");
-    heading.appendChild(this.el("span", "minutiae-tracker-waiting-title", "Waiting projects"));
-    heading.appendChild(this.el("span", "minutiae-tracker-column-count", String(projects.length)));
-    strip.appendChild(heading);
-
-    const list = this.el("div", "minutiae-tracker-waiting-list");
-    for (const project of projects) {
-      const meta = PROJECT_STATUS_META[project.status];
-      const item = this.el("button", "minutiae-tracker-waiting-item");
-      item.type = "button";
-      item.dataset.projectId = project.id;
-      item.title = `New issue in ${project.title}`;
-      item.appendChild(this.el("span", `minutiae-tracker-status-dot is-tone-${meta.tone}`));
-      item.appendChild(this.el("span", "minutiae-tracker-waiting-name", project.title));
-      item.appendChild(
-        this.el("span", `minutiae-tracker-entity-status is-${project.status}`, meta.label),
-      );
-      // A backlog issue would not count as committed, so the project would stay waiting.
-      item.addEventListener("click", () =>
-        this.actions.onCreateIssue({ status: "todo", projectId: project.id }),
-      );
-      list.appendChild(item);
-    }
-    strip.appendChild(list);
-    this.bodyEl.appendChild(strip);
   }
 
   private renderInitiativesOverview(snapshot: TrackerSnapshot): void {
