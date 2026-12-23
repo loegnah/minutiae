@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 
-import { TabsController } from "@minutiae/shared/tabs";
+import { TabsController, createTabsState } from "@minutiae/shared/tabs";
 
 import { AtlasLeafSync, type ShownInLeaf } from "../src/atlasLeaf";
-import { type AtlasScope, atlasScopes, objectPathOf, parseAtlasTabs } from "../src/tabs";
+import { type AtlasScope, atlasScopes, objectPathOf } from "../src/tabs";
 
 interface Leaf {
   shown: ShownInLeaf;
@@ -17,7 +17,7 @@ function setup(...shown: ShownInLeaf[]) {
   const state = { recent: leaves[0] ?? null, ignoredShows: 0, missing: new Set<string>() };
   const shows: AtlasScope[] = [];
   const labelled: (Leaf | null)[] = [];
-  const tabs = new TabsController(atlasScopes, parseAtlasTabs(null));
+  const tabs = new TabsController(atlasScopes, createTabsState(atlasScopes));
   const sync: AtlasLeafSync<Leaf> = new AtlasLeafSync<Leaf>(tabs, {
     leaves: () => leaves,
     recent: () => state.recent,

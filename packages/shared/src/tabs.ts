@@ -1,3 +1,4 @@
+import { type LocalStore, loadLocalState } from "./localState";
 import { nextObjectId } from "./objectIds";
 
 /** What a tab shows is up to the app: it names its scopes, compares them by key, and reads saved ones. */
@@ -28,7 +29,7 @@ export interface TabsState<Scope> {
 }
 
 const TAB_ID_PREFIX = "TAB";
-/** Bounds each stack so the tabs saved in settings stay small. */
+/** Bounds each stack so the saved tabs stay small. */
 export const TAB_HISTORY_LIMIT = 50;
 
 function createTab<Scope>(
@@ -283,6 +284,18 @@ export function parseTabsState<Scope>(scopes: TabScopes<Scope>, raw: unknown): T
       ? value.activeTabId
       : tabs[0].id;
   return { tabs, activeTabId };
+}
+
+/** Keeps open tabs on this device; `legacy` is the tabs older versions left in data.json. */
+export function createLocalTabs<Scope>(
+  store: LocalStore,
+  key: string,
+  scopes: TabScopes<Scope>,
+  legacy: unknown,
+): TabsController<Scope> {
+  const save = (state: TabsState<Scope>) => store.saveLocalStorage(key, state);
+  const initial = parseTabsState(scopes, loadLocalState(store, key, legacy));
+  return new TabsController(scopes, initial, save);
 }
 
 /** Owns the open tabs; scope readers see the active tab's scope. */

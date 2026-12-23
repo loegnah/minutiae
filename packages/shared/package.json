@@ -12,6 +12,7 @@
     "./entityColors": "./src/entityColors.ts",
     "./frontmatterKeys": "./src/frontmatterKeys.ts",
     "./keyboard": "./src/keyboard.ts",
+    "./localState": "./src/localState.ts",
     "./middleClick": "./src/middleClick.ts",
     "./noteBody": "./src/noteBody.ts",
     "./objectFolders": "./src/objectFolders.ts",

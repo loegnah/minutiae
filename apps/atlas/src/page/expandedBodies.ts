@@ -1,14 +1,6 @@
-const DATA_KEY = "expandedBodies";
-
-/** Reads the notes whose body was left open from the plugin's saved data; anything else is dropped. */
-export function parseExpandedBodies(data: unknown): string[] {
-  const raw =
-    data !== null && typeof data === "object" ? (data as Record<string, unknown>)[DATA_KEY] : null;
+/** Reads the saved notes whose body was left open; anything else is dropped. */
+export function parseExpandedBodies(raw: unknown): string[] {
   return Array.isArray(raw) ? raw.filter((path): path is string => typeof path === "string") : [];
-}
-
-export function expandedBodiesData(paths: readonly string[]): Record<string, string[]> {
-  return { [DATA_KEY]: [...paths] };
 }
 
 /** The hub notes whose body is shown instead of folded; `onChange` receives the new list to save. */

@@ -4,14 +4,11 @@ import {
   type TabsController,
   type TabsState,
   getActiveTab,
-  parseTabsState,
 } from "@minutiae/shared/tabs";
 import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
 
 import { type AtlasScreen, HOME_SCREEN, TYPE_PLURALS, isAtlasScreen } from "./home/types";
 import type { ObjectIndex } from "./objectIndex";
-
-const DATA_KEY = "tabs";
 
 /** A tab shows an Atlas screen or the note of an object. */
 export type AtlasScope = AtlasScreen | { object: string };
@@ -33,16 +30,6 @@ export const atlasScopes: TabScopes<AtlasScope> = {
   key: (scope) => (typeof scope === "string" ? scope : `object:${scope.object}`),
   parse: parseScope,
 };
-
-export function parseAtlasTabs(data: unknown): TabsState<AtlasScope> {
-  const raw =
-    data !== null && typeof data === "object" ? (data as Record<string, unknown>)[DATA_KEY] : null;
-  return parseTabsState(atlasScopes, raw);
-}
-
-export function atlasTabsData(state: TabsState<AtlasScope>): Record<string, unknown> {
-  return { [DATA_KEY]: state };
-}
 
 /** The screen of the active tab, or the one its object was opened from. */
 export function currentScreen(state: TabsState<AtlasScope>): AtlasScreen {

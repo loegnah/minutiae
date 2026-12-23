@@ -1,24 +1,19 @@
-import { type TabsState, createTabsState } from "@minutiae/shared/tabs";
 import { App, PluginSettingTab, Setting } from "obsidian";
 
 import { type DefaultBoardViews, createDefaultBoardViews } from "./boardView";
 import type MinutiaeTrackerPlugin from "./main";
 import type { BoardView } from "./model";
-import type { TrackerScope } from "./query";
-import { trackerScopes } from "./tabs";
 
 export interface TrackerSettings {
   labelColors: Record<string, string>;
   defaultViews: DefaultBoardViews;
   views: BoardView[];
-  tabs: TabsState<TrackerScope>;
 }
 
 export const DEFAULT_SETTINGS: TrackerSettings = {
   labelColors: {},
   defaultViews: createDefaultBoardViews(),
   views: [],
-  tabs: createTabsState(trackerScopes),
 };
 
 export function parseLabelColorsText(input: string): Record<string, string> {

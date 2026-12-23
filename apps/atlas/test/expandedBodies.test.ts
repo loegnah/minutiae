@@ -1,22 +1,13 @@
 import { describe, expect, it } from "bun:test";
 
-import {
-  ExpandedBodies,
-  expandedBodiesData,
-  parseExpandedBodies,
-} from "../src/page/expandedBodies";
+import { ExpandedBodies, parseExpandedBodies } from "../src/page/expandedBodies";
 
 describe("saved data", () => {
   it("reads the saved paths and drops anything else", () => {
-    expect(parseExpandedBodies({ expandedBodies: ["a.md", 3, "b.md"] })).toEqual(["a.md", "b.md"]);
-    expect(parseExpandedBodies({ expandedBodies: "a.md" })).toEqual([]);
+    expect(parseExpandedBodies(["a.md", 3, "b.md"])).toEqual(["a.md", "b.md"]);
     expect(parseExpandedBodies(null)).toEqual([]);
     expect(parseExpandedBodies(undefined)).toEqual([]);
     expect(parseExpandedBodies("x")).toEqual([]);
-  });
-
-  it("writes the shape it reads", () => {
-    expect(parseExpandedBodies(expandedBodiesData(["a.md"]))).toEqual(["a.md"]);
   });
 });
 

@@ -1,23 +1,24 @@
 import { describe, expect, it } from "bun:test";
 
 import type { KeyboardEventLike } from "@minutiae/shared/keyboard";
-import { TabsController, getActiveTab } from "@minutiae/shared/tabs";
+import { createLocalTabs, getActiveTab, parseTabsState } from "@minutiae/shared/tabs";
 
 import { handleModTabKeys, handleTabKeys } from "../src/tabKeys";
-import {
-  atlasScopes,
-  atlasTabsData,
-  currentScreen,
-  describeScope,
-  parseAtlasTabs,
-  renameObjectScope,
-} from "../src/tabs";
+import { atlasScopes, currentScreen, describeScope, renameObjectScope } from "../src/tabs";
 
-function setup({ isViewPinned = false } = {}) {
-  const saved: { data: unknown } = { data: null };
-  const tabs = new TabsController(atlasScopes, parseAtlasTabs(null), (state) => {
-    saved.data = JSON.parse(JSON.stringify(atlasTabsData(state)));
-  });
+function setup({
+  isViewPinned = false,
+  local = null as unknown,
+  legacy = undefined as unknown,
+} = {}) {
+  const saved = { data: local };
+  const store = {
+    loadLocalStorage: () => saved.data,
+    saveLocalStorage: (_key: string, data: unknown) => {
+      saved.data = JSON.parse(JSON.stringify(data));
+    },
+  };
+  const tabs = createLocalTabs(store, "tabs", atlasScopes, legacy);
   const focus = { left: 0 };
   const press = (event: KeyboardEventLike) =>
     handleTabKeys(event, {
@@ -39,8 +40,8 @@ const ESCAPE = { key: "Escape", code: "Escape" };
 
 describe("Atlas tabs", () => {
   it("starts with one Home tab when nothing usable is saved", () => {
-    for (const data of [null, {}, { tabs: { tabs: [{ id: "TAB-1", scope: "area" }] } }]) {
-      const { tabs } = parseAtlasTabs(data);
+    for (const data of [null, {}, { tabs: [{ id: "TAB-1", scope: "area" }] }]) {
+      const { tabs } = parseTabsState(atlasScopes, data);
       expect(tabs.map((tab) => tab.scope)).toEqual(["home"]);
     }
   });
@@ -50,13 +51,23 @@ describe("Atlas tabs", () => {
     tabs.setPinned(tabs.getState().activeTabId, true);
     tabs.navigate("decision");
     tabs.navigate("person");
-    const restored = parseAtlasTabs(saved.data);
+    const restored = setup({ local: saved.data }).tabs.getState();
     expect(restored).toEqual(tabs.getState());
     expect(restored.tabs.map((tab) => [tab.scope, Boolean(tab.pinned)])).toEqual([
       ["home", true],
       ["person", false],
     ]);
     expect(getActiveTab(restored).back).toEqual(["decision"]);
+  });
+
+  it("moves tabs from data.json to this device once, then ignores data.json", () => {
+    const legacy = { tabs: [{ id: "TAB-1", scope: "person" }], activeTabId: "TAB-1" };
+    const moved = setup({ legacy });
+    expect(moved.screens()).toEqual(["person"]);
+    expect(moved.saved.data).toEqual(legacy);
+
+    const local = { tabs: [{ id: "TAB-1", scope: "note" }], activeTabId: "TAB-1" };
+    expect(setup({ local, legacy }).screens()).toEqual(["note"]);
   });
 
   it("names tabs as the sidebar names its rows", () => {
@@ -74,7 +85,7 @@ describe("Atlas tabs", () => {
     tabs.navigate({ object: "a.md" });
     tabs.navigate("person");
     tabs.mapScopes(renameObjectScope("a.md", "b.md"));
-    expect(parseAtlasTabs(saved.data)).toEqual(tabs.getState());
+    expect(parseTabsState(atlasScopes, saved.data)).toEqual(tabs.getState());
     tabs.step("back");
     expect(tabs.getScope()).toEqual({ object: "b.md" });
     expect(currentScreen(tabs.getState())).toBe("note");

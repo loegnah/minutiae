@@ -1,11 +1,16 @@
 import { OBJECT_ROOT_FOLDER } from "@minutiae/shared/objectFolders";
 import { nextObjectId } from "@minutiae/shared/objectIds";
-import { TabsController, parseTabsState } from "@minutiae/shared/tabs";
+import { type TabsController, createLocalTabs } from "@minutiae/shared/tabs";
 import type { TrackerApi } from "@minutiae/shared/trackerApi";
 import { Platform, Plugin, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
 
 import { createTrackerApi } from "./api";
-import { type BoardViewSource, parseBoardViewState, replaceBoardView } from "./boardView";
+import {
+  type BoardViewSource,
+  isDefaultBoardView,
+  parseBoardViewState,
+  replaceBoardView,
+} from "./boardView";
 import {
   AreaModal,
   CustomViewModal,
@@ -38,6 +43,9 @@ import {
   TrackerView,
 } from "./view";
 
+const TABS_STORAGE_KEY = "minutiae-tracker-tabs";
+const DEFAULT_VIEWS_STORAGE_KEY = "minutiae-tracker-default-views";
+
 export default class MinutiaeTrackerPlugin extends Plugin {
   settings: TrackerSettings = { ...DEFAULT_SETTINGS };
   store!: TrackerStore;
@@ -51,10 +59,6 @@ export default class MinutiaeTrackerPlugin extends Plugin {
 
   async onload(): Promise<void> {
     await this.loadSettings();
-    this.tabs = new TabsController(trackerScopes, this.settings.tabs, (state) => {
-      this.settings.tabs = state;
-      void this.saveSettings();
-    });
 
     this.store = new TrackerStore(createObsidianVaultAdapter(this.app));
     this.api = createTrackerApi(this.store);
@@ -195,7 +199,8 @@ export default class MinutiaeTrackerPlugin extends Plugin {
   /** The calling workspace re-renders itself; only the sidebar counts need a refresh. */
   async saveViewInPlace(updated: BoardView): Promise<void> {
     Object.assign(this.settings, replaceBoardView(this.settings, updated));
-    await this.saveSettings();
+    if (isDefaultBoardView(updated)) this.saveDefaultViews();
+    else await this.saveSettings();
     for (const leaf of this.app.workspace.getLeavesOfType(TRACKER_SIDEBAR_VIEW_TYPE)) {
       if (leaf.view instanceof TrackerSidebarView) {
         leaf.view.refresh();
@@ -273,13 +278,24 @@ export default class MinutiaeTrackerPlugin extends Plugin {
         raw.labelColors && typeof raw.labelColors === "object"
           ? { ...(raw.labelColors as Record<string, string>) }
           : {},
-      ...parseBoardViewState(raw),
-      tabs: parseTabsState(trackerScopes, raw.tabs),
+      ...parseBoardViewState({
+        ...raw,
+        defaultViews: this.app.loadLocalStorage(DEFAULT_VIEWS_STORAGE_KEY) ?? raw.defaultViews,
+      }),
     };
+    this.saveDefaultViews();
+    this.tabs = createLocalTabs(this.app, TABS_STORAGE_KEY, trackerScopes, raw.tabs);
+    if ("tabs" in raw || "defaultViews" in raw) await this.saveSettings();
+  }
+
+  /** Layout and filters of the built-in boards change all the time, so they stay out of the synced data.json. */
+  private saveDefaultViews(): void {
+    this.app.saveLocalStorage(DEFAULT_VIEWS_STORAGE_KEY, this.settings.defaultViews);
   }
 
   async saveSettings(): Promise<void> {
-    await this.saveData(this.settings);
+    const { labelColors, views } = this.settings;
+    await this.saveData({ labelColors, views });
   }
 
   async applySettings(): Promise<void> {

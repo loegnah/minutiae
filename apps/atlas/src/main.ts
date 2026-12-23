@@ -1,6 +1,7 @@
 import type { AtlasApi, AtlasPlugin } from "@minutiae/shared/atlasApi";
+import { loadLocalState } from "@minutiae/shared/localState";
 import { isAtlasObjectType } from "@minutiae/shared/objectTypes";
-import { TabsController } from "@minutiae/shared/tabs";
+import { createLocalTabs } from "@minutiae/shared/tabs";
 import { MarkdownView, Plugin, TFile, type WorkspaceLeaf } from "obsidian";
 
 import { createAtlasApi } from "./api";
@@ -23,12 +24,12 @@ import {
   toGraphFile,
   toIndexedFile,
 } from "./obsidianVault";
-import { ExpandedBodies, expandedBodiesData, parseExpandedBodies } from "./page/expandedBodies";
+import { ExpandedBodies, parseExpandedBodies } from "./page/expandedBodies";
 import { PageMounter } from "./page/mount";
 import { NoteLines } from "./page/noteLines";
 import { onNoteLoad } from "./page/noteLoad";
 import { createPageActions } from "./page/pageActions";
-import { PageWidth, parseWidePages, widePagesData } from "./page/pageWidth";
+import { PageWidth } from "./page/pageWidth";
 import { AtlasSidebarView } from "./sidebar";
 import {
   ATLAS_SIDEBAR_VIEW_TYPE,
@@ -42,15 +43,16 @@ import {
   type AtlasScope,
   type AtlasTabs,
   atlasScopes,
-  atlasTabsData,
   currentScreen,
   objectPathOf,
-  parseAtlasTabs,
   renameObjectScope,
 } from "./tabs";
 import { NoteTabStrip } from "./tabStrip";
 
 const OPEN_ATLAS_SIDEBAR_COMMAND = "open-atlas-sidebar";
+const TABS_STORAGE_KEY = "minutiae-atlas-tabs";
+const EXPANDED_BODIES_STORAGE_KEY = "minutiae-atlas-expanded-bodies";
+const WIDE_PAGES_STORAGE_KEY = "minutiae-atlas-wide-pages";
 
 function snapshotLeaf(
   leaf: WorkspaceLeaf | null,
@@ -86,22 +88,20 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
 
   async onload(): Promise<void> {
     const { metadataCache, vault, workspace } = this.app;
-    const loaded: unknown = await this.loadData();
-    const expandedPaths = parseExpandedBodies(loaded);
-    const widePages = parseWidePages(loaded);
-    const openTabs = parseAtlasTabs(loaded);
-    let saved: Record<string, unknown> = {
-      ...atlasTabsData(openTabs),
-      ...expandedBodiesData(expandedPaths),
-      ...widePagesData(widePages),
-    };
-    const save = (part: Record<string, unknown>) => {
-      saved = { ...saved, ...part };
-      void this.saveData(saved);
-    };
-    const bodies = new ExpandedBodies(expandedPaths, (paths) => save(expandedBodiesData(paths)));
-    const pageWidth = new PageWidth(widePages, (wide) => save(widePagesData(wide)));
-    this.tabs = new TabsController(atlasScopes, openTabs, (state) => save(atlasTabsData(state)));
+    // Older versions kept this state in data.json, which syncs and conflicts between devices.
+    const legacy = ((await this.loadData()) ?? {}) as Record<string, unknown>;
+    const bodies = new ExpandedBodies(
+      parseExpandedBodies(
+        loadLocalState(this.app, EXPANDED_BODIES_STORAGE_KEY, legacy.expandedBodies),
+      ),
+      (paths) => this.app.saveLocalStorage(EXPANDED_BODIES_STORAGE_KEY, paths),
+    );
+    const pageWidth = new PageWidth(
+      loadLocalState(this.app, WIDE_PAGES_STORAGE_KEY, legacy.widePages) === true,
+      (wide) => this.app.saveLocalStorage(WIDE_PAGES_STORAGE_KEY, wide),
+    );
+    this.tabs = createLocalTabs(this.app, TABS_STORAGE_KEY, atlasScopes, legacy.tabs);
+    if (Object.keys(legacy).length > 0) await this.saveData({});
     this.atlasLeaf = this.createLeafSync();
     this.register(this.tabs.subscribe(() => void this.atlasLeaf.showActive()));
     const noteLines = new NoteLines(createNoteSource(this.app));
