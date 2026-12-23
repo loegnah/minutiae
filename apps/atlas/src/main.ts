@@ -26,6 +26,7 @@ import {
 import { ExpandedBodies, expandedBodiesData, parseExpandedBodies } from "./page/expandedBodies";
 import { PageMounter } from "./page/mount";
 import { NoteLines } from "./page/noteLines";
+import { onNoteLoad } from "./page/noteLoad";
 import { createPageActions } from "./page/pageActions";
 import { PageWidth, parseWidePages, widePagesData } from "./page/pageWidth";
 import { AtlasSidebarView } from "./sidebar";
@@ -195,6 +196,12 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
       refreshPages();
       this.refreshSidebars();
     };
+    this.register(
+      onNoteLoad(MarkdownView.prototype, (view) => {
+        if (workspace.layoutReady) this.atlasLeaf.followLeaf();
+        pages.mountNow(view);
+      }),
+    );
     this.registerEvent(
       workspace.on("file-open", () => {
         refreshAll();

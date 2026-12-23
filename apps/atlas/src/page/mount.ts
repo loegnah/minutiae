@@ -123,6 +123,11 @@ export class PageMounter {
     }, REFRESH_DELAY_MS);
   }
 
+  /** Lays the page out at once, so the note never shows in Obsidian's own layout first. */
+  mountNow(view: MarkdownView): void {
+    this.mount(view, true);
+  }
+
   unmountAll(): void {
     if (this.refreshTimer !== null) window.clearTimeout(this.refreshTimer);
     this.refreshTimer = null;
@@ -282,7 +287,9 @@ export class PageMounter {
   private observe(view: MarkdownView, page: MountedPage, sizer: HTMLElement): void {
     for (const observer of page.observers) observer.disconnect();
     const onMutation = (records: MutationRecord[]) => {
-      if (!changesOnlyAtlasNodes(records)) this.mount(view, false);
+      // The reading view can drop the page's own nodes when it renders a new note.
+      const inPlace = page.above.parentElement === sizer && page.below.parentElement === sizer;
+      if (!inPlace || !changesOnlyAtlasNodes(records)) this.mount(view, false);
     };
     const sizerObserver = new MutationObserver(onMutation);
     sizerObserver.observe(sizer, { childList: true });

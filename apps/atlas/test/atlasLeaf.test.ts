@@ -114,6 +114,18 @@ describe("AtlasLeafSync", () => {
     expect(tabs.getScope()).toEqual(object("a.md"));
   });
 
+  it("settles as soon as the leaf has the requested note, before Obsidian finishes opening it", async () => {
+    const { leaves, labelled, tabs, sync, settle } = setup({ kind: "atlas" });
+    tabs.navigate(object("a.md"));
+    sync.followLeaf();
+    expect(labelled).toEqual([]);
+    leaves[0].shown = note("a.md");
+    sync.followLeaf();
+    expect(labelled).toEqual([leaves[0]]);
+    await settle();
+    expect(tabs.getScope()).toEqual(object("a.md"));
+  });
+
   it("keeps the leaf as Atlas while a followed link is still loading", async () => {
     const { leaves, labelled, tabs, sync, settle } = setup({ kind: "atlas" });
     tabs.navigate(object("a.md"));

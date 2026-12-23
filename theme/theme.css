@@ -418,13 +418,18 @@ body {
   background-color: var(--table-row-alt-background-hover);
 }
 
-/* Editor / Note view container: pure accent inner shadow & nearly invisible scrollbar */
+/* Editor / Note view container: pure accent inner shadow & nearly invisible scrollbar.
+   With the Atlas tab bar only the note below it gets the frame, so the bar stays where the Atlas lists have it. */
 body:not(.is-mobile)
   .workspace-split.mod-root
   .workspace-leaf-content[data-type="markdown"]
-  > .view-content {
+  :is(
+    .view-content:not(.minutiae-atlas-has-tabbar),
+    .minutiae-atlas-has-tabbar > :is(.markdown-source-view, .markdown-reading-view)
+  ) {
   position: relative;
-  width: auto;
+  /* The reading view has an inline width of 100%, which would add the margin on top. */
+  width: auto !important;
   margin: 4px 8px 8px 8px;
   border-radius: 10px;
   overflow: hidden;
@@ -433,7 +438,10 @@ body:not(.is-mobile)
 body:not(.is-mobile)
   .workspace-split.mod-root
   .workspace-leaf-content[data-type="markdown"]
-  > .view-content::after {
+  :is(
+    .view-content:not(.minutiae-atlas-has-tabbar),
+    .minutiae-atlas-has-tabbar > :is(.markdown-source-view, .markdown-reading-view)
+  )::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -449,7 +457,10 @@ body:not(.is-mobile)
   .workspace-split.mod-root
   .workspace-leaf.mod-active
   .workspace-leaf-content[data-type="markdown"]
-  > .view-content::after {
+  :is(
+    .view-content:not(.minutiae-atlas-has-tabbar),
+    .minutiae-atlas-has-tabbar > :is(.markdown-source-view, .markdown-reading-view)
+  )::after {
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--text-accent) 22%, transparent),
     inset 0 2px 18px color-mix(in srgb, var(--text-accent) 15%, transparent);

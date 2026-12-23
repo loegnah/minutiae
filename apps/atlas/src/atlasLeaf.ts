@@ -69,8 +69,8 @@ export class AtlasLeafSync<Leaf> {
 
   /** The workspace moved: brings the tabs along, or lets go of a leaf that left Atlas. */
   followLeaf(): void {
-    if (this.showing) return;
     const leaf = this.current();
+    if (this.showing && !(leaf && showsScope(this.port.shown(leaf), this.tabs.getScope()))) return;
     if (leaf) {
       const shown = this.port.shown(leaf);
       if (shown.kind === "loading") return;
