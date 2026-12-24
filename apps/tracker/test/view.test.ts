@@ -656,6 +656,33 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     ).toEqual(["PRJ-1"]);
   });
 
+  it("lists teams, opens one with only its initiatives, and returns to the list when it is deleted", async () => {
+    const { container, workspace, store } = createWorkspaceHarness();
+    const team = await store.createTeam({ title: "Work" });
+    await store.createTeam({ title: "Empty" });
+    await store.updateInitiative("INI-1", { teamId: team.id });
+    await store.createInitiative({ title: "Loose" });
+
+    workspace.setScope({ kind: "teams" });
+    const cards = container.querySelectorAll(".minutiae-tracker-overview-card");
+    expect(cards.map((card) => card.dataset.teamId)).toEqual(["TEAM-1", "TEAM-2"]);
+    expect(
+      cards[1].querySelector(".minutiae-tracker-overview-card-meta")!.querySelector("span")!
+        .textContent,
+    ).toBe("0 initiatives · 0 projects · 0/0 done");
+
+    cards[0].dispatch("click");
+    expect(workspace.getScope()).toEqual({ kind: "team", teamId: "TEAM-1" });
+    expect(
+      container
+        .querySelectorAll(".minutiae-tracker-overview-card")
+        .map((card) => card.dataset.initiativeId),
+    ).toEqual(["INI-1"]);
+
+    await store.deleteEntity("team", team.id);
+    expect(workspace.getScope()).toEqual({ kind: "teams" });
+  });
+
   it("preserves Kanban horizontal scroll and column scroll across store updates", async () => {
     const { container, store } = createWorkspaceHarness();
 
@@ -937,7 +964,7 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
         .querySelector(".minutiae-tracker-nav-group")!
         .querySelectorAll(".minutiae-tracker-nav-item-label")
         .map((label) => label.textContent),
-    ).toEqual(["Issue", "Project", "Initiative"]);
+    ).toEqual(["Issue", "Project", "Initiative", "Team"]);
     expect(
       sidebarContainer
         .querySelectorAll(".minutiae-tracker-nav-item-label")
@@ -947,6 +974,10 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
       .querySelector('.minutiae-tracker-nav-item[data-scope="initiatives"]')!
       .dispatch("click");
     expect(workspace.getScope()).toEqual({ kind: "initiatives" });
+    sidebarContainer
+      .querySelector('.minutiae-tracker-nav-item[data-scope="teams"]')!
+      .dispatch("click");
+    expect(workspace.getScope()).toEqual({ kind: "teams" });
     sidebarContainer
       .querySelector('.minutiae-tracker-nav-item[data-scope="projects"]')!
       .dispatch("click");

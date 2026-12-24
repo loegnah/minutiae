@@ -36,6 +36,8 @@ export function getEntitiesOfType(
 export type TrackerScope =
   | { kind: "all" }
   | { kind: "initiatives" }
+  | { kind: "teams" }
+  | { kind: "team"; teamId: string }
   | { kind: "projects" }
   | { kind: "initiative"; initiativeId: string }
   | { kind: "project"; projectId: string }
@@ -303,12 +305,7 @@ export function getProjectsForInitiative(
 }
 
 export function getIssuesInScope(snapshot: TrackerSnapshot, scope: TrackerScope): Issue[] {
-  if (
-    scope.kind === "all" ||
-    scope.kind === "initiatives" ||
-    scope.kind === "projects" ||
-    scope.kind === "view"
-  ) {
+  if (scope.kind !== "project" && scope.kind !== "initiative") {
     return [...snapshot.issues];
   }
 

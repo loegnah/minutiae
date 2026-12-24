@@ -17,7 +17,7 @@ Obsidian 편의 기능(QoL) 모음. Bun 워크스페이스 모노레포에서 �
   - **이슈·프로젝트 칸반·리스트 뷰 & Display**: 이슈(`backlog`, `todo`, `paused`, `progressing`, `done`, `canceled`)와 프로젝트(`planned`, `paused`, `progressing`, `ongoing`, `completed`, `canceled`) 모두 칸반(드래그앤드롭 상태 이동·순서 정렬)과 리스트 뷰를 제공한다. `Display` 팝오버와 컬럼 숨김 버튼으로 상태를 완전히 숨기거나 다시 표시할 수 있다. 이슈 칸반은 기본으로 각 컬럼 안의 이슈를 프로젝트 헤더 아래에 트리 형태로 묶어 보여 주며(그룹별 접기 지원), `Display → Group by project` 스위치로 끌 수 있다.
   - **Linear 스타일 필터 & 커스텀 뷰**: 속성별 `is` / `is not` 다중 필터 칩(`+ Filter`), `Save as view`, Tracker 사이드바의 `Views` 섹션에서 커스텀 뷰를 생성·편집·조회할 수 있다. 우클릭 컨텍스트 메뉴로 편집·상태/우선순위 변경·삭제를 바로 실행한다.
   - **공개 API**: 다른 플러그인은 `app.plugins.getPlugin("minutiae-tracker").api`로 team, initiative, project, issue를 읽고 쓴다. `secrets/` 폴더의 노트는 없는 것으로 다룬다. 계약 타입은 `@minutiae/shared/trackerApi`의 `TrackerApi`다.
-  - **사이드바**: Views와 프로젝트 목록을 Minutiae Explorer 탭 안에 보여준다. Tracker 탭으로 가면 자동으로 열린다(폰, 그리고 왼쪽 사이드바를 접은 태블릿은 제외). Minutiae Explorer가 켜져 있어야 한다.
+  - **사이드바**: Issue·Project·Initiative·Team 화면, Views와 프로젝트 목록을 Minutiae Explorer 탭 안에 보여준다. Tracker 탭으로 가면 자동으로 열린다(폰, 그리고 왼쪽 사이드바를 접은 태블릿은 제외). Minutiae Explorer가 켜져 있어야 한다.
   - **전역 커맨드 및 뷰 내부 키보드 단축키**: 트래커 열기·사이드바·이슈/프로젝트/이니셔티브/Team/뷰 생성·스코프 이동 커맨드는 기본 전역 단축키 없이 등록되며 `설정 → 단축키`에서 원하는 키를 자유롭게 지정할 수 있다. 트래커 뷰 내부에서는 `C`/`Shift+P`/`Shift+I`/`Shift+V`(생성), `V`(칸반↔리스트), `/`(검색), `F`(필터), `D`(Display), `1`~`3`(스코프 이동), `J`/`K`/`H`/`L`(카드·행 탐색), `Enter`/`E`/`O`/`S`/`P`(열기·편집·노트·상태·우선순위), `?`(단축키 안내)를 지원한다.
   - **가운데 클릭으로 다음 상태**: 보드의 카드나 리스트 행을 마우스 가운데 버튼으로 클릭하면 다음 상태로 넘어간다. 이슈는 `backlog → todo → progressing → done`, 프로젝트는 `planned → progressing → completed`, 이니셔티브는 `planned → active → completed` 순서다. `paused`는 `progressing`으로 돌아가고, `ongoing` 프로젝트는 `completed`로 넘어간다. 완료·취소 상태는 바뀌지 않는다.
 

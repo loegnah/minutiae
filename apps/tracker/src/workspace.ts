@@ -405,8 +405,10 @@ export class TrackerWorkspace {
       : defaults.issues;
   }
 
-  private getActiveBoardKind(): "issues" | "projects" | "initiatives" {
-    if (this.scope.kind === "initiatives") return "initiatives";
+  /** "overview" covers the initiative and team cards, which have no filters or layouts. */
+  private getActiveBoardKind(): "issues" | "projects" | "overview" {
+    const { kind } = this.scope;
+    if (kind === "initiatives" || kind === "teams" || kind === "team") return "overview";
     return this.getActiveView().target;
   }
 
@@ -680,7 +682,7 @@ export class TrackerWorkspace {
         return true;
       }
       case "create-initiative": {
-        this.actions.onCreateInitiative();
+        this.actions.onCreateInitiative(this.scopedInitiativeDefaults());
         return true;
       }
       case "create-view": {
@@ -689,19 +691,19 @@ export class TrackerWorkspace {
         return true;
       }
       case "toggle-view-mode": {
-        if (boardKind === "initiatives") return false;
+        if (boardKind === "overview") return false;
         this.setViewMode(this.getEffectiveViewMode() === "kanban" ? "list" : "kanban");
         return true;
       }
       case "focus-search": {
-        if (boardKind === "initiatives" || !this.searchInputEl) return false;
+        if (boardKind === "overview" || !this.searchInputEl) return false;
         if (this.openPopover) this.closePopover();
         this.searchInputEl.focus?.();
         this.searchInputEl.select?.();
         return true;
       }
       case "toggle-filter": {
-        if (boardKind === "initiatives") return false;
+        if (boardKind === "overview") return false;
         this.openPopover =
           this.openPopover?.kind === "filter" ? null : { kind: "filter", activeField: null };
         const snap = this.store.getSnapshot();
@@ -710,7 +712,7 @@ export class TrackerWorkspace {
         return true;
       }
       case "toggle-display": {
-        if (boardKind === "initiatives") return false;
+        if (boardKind === "overview") return false;
         this.openPopover = this.openPopover?.kind === "display" ? null : { kind: "display" };
         const snap = this.store.getSnapshot();
         this.renderHeader(snap);
@@ -718,7 +720,7 @@ export class TrackerWorkspace {
         return true;
       }
       case "clear-filters": {
-        if (boardKind === "initiatives") return false;
+        if (boardKind === "overview") return false;
         if (boardKind === "projects") {
           this.updateEffectiveProjectFilters(createEmptyProjectFilters(), true);
         } else {
@@ -970,6 +972,8 @@ export class TrackerWorkspace {
       !snapshot.initiatives.some((item) => item.id === scope.initiativeId)
     ) {
       this.writeScope({ kind: "initiatives" });
+    } else if (scope.kind === "team" && !snapshot.teams.some((item) => item.id === scope.teamId)) {
+      this.writeScope({ kind: "teams" });
     } else if (
       scope.kind === "project" &&
       !snapshot.projects.some((item) => item.id === scope.projectId)
@@ -1039,6 +1043,20 @@ export class TrackerWorkspace {
     if (this.scope.kind === "initiatives") {
       title = "Initiatives";
       subtitle = `${snapshot.initiatives.length} initiatives`;
+    } else if (this.scope.kind === "teams") {
+      title = "Teams";
+      subtitle = `${snapshot.teams.length} teams`;
+    } else if (this.scope.kind === "team") {
+      const { teamId } = this.scope;
+      const breadcrumb = this.el("div", "minutiae-tracker-breadcrumb");
+      const teamsCrumb = this.el("button", "minutiae-tracker-crumb-btn", "Teams");
+      teamsCrumb.type = "button";
+      teamsCrumb.addEventListener("click", (event) => this.drillDown({ kind: "teams" }, event));
+      breadcrumb.appendChild(teamsCrumb);
+      breadcrumb.appendChild(this.el("span", "minutiae-tracker-crumb-sep", "/"));
+      breadcrumb.appendChild(this.el("span", "minutiae-tracker-crumb-current", teamId));
+      left.appendChild(breadcrumb);
+      title = snapshot.teams.find((item) => item.id === teamId)?.title ?? teamId;
     } else if (this.scope.kind === "projects") {
       title = "Projects";
       subtitle = `${snapshot.projects.length} projects`;
@@ -1160,7 +1178,7 @@ export class TrackerWorkspace {
       left.appendChild(this.el("div", "minutiae-tracker-subtitle", subtitle));
     }
 
-    if (boardKind !== "initiatives") {
+    if (boardKind !== "overview") {
       const canceledLink = this.createCanceledLink(snapshot);
       if (canceledLink) right.appendChild(canceledLink);
       right.appendChild(this.createDisplayControl(boardKind));
@@ -1192,19 +1210,23 @@ export class TrackerWorkspace {
       right.appendChild(toggle);
     }
 
-    if (boardKind === "initiatives") {
-      if (this.actions.onCreateTeam) {
+    if (boardKind === "overview") {
+      if (this.actions.onCreateTeam && this.scope.kind !== "team") {
         const newTeamBtn = this.el("button", "minutiae-tracker-secondary-btn", "+ New Team");
         newTeamBtn.type = "button";
         newTeamBtn.dataset.action = "create-team";
         newTeamBtn.addEventListener("click", () => this.actions.onCreateTeam?.());
         right.appendChild(newTeamBtn);
       }
-      const newInitBtn = this.el("button", "minutiae-tracker-primary-btn", "+ New Initiative");
-      newInitBtn.type = "button";
-      newInitBtn.title = "New initiative (Shift+I)";
-      newInitBtn.addEventListener("click", () => this.actions.onCreateInitiative());
-      right.appendChild(newInitBtn);
+      if (this.scope.kind !== "teams") {
+        const newInitBtn = this.el("button", "minutiae-tracker-primary-btn", "+ New Initiative");
+        newInitBtn.type = "button";
+        newInitBtn.title = "New initiative (Shift+I)";
+        newInitBtn.addEventListener("click", () =>
+          this.actions.onCreateInitiative(this.scopedInitiativeDefaults()),
+        );
+        right.appendChild(newInitBtn);
+      }
     } else if (boardKind === "projects") {
       const newPrjBtn = this.el("button", "minutiae-tracker-primary-btn", "+ New Project");
       newPrjBtn.type = "button";
@@ -1402,7 +1424,7 @@ export class TrackerWorkspace {
   private renderToolbar(snapshot: TrackerSnapshot): void {
     this.toolbarEl.innerHTML = "";
     const boardKind = this.getActiveBoardKind();
-    if (boardKind === "initiatives") {
+    if (boardKind === "overview") {
       this.searchInputEl = null;
       this.toolbarEl.classList.add("is-hidden");
       return;
@@ -2006,8 +2028,9 @@ export class TrackerWorkspace {
     this.selectionLayout = { kind: "list", items: [] };
 
     const boardKind = this.getActiveBoardKind();
-    if (boardKind === "initiatives") {
-      this.renderInitiativesOverview(snapshot);
+    if (boardKind === "overview") {
+      if (this.scope.kind === "teams") this.renderTeamsOverview(snapshot);
+      else this.renderInitiativesOverview(snapshot);
     } else if (boardKind === "projects") {
       this.renderProjectsView(snapshot, prevKanbanScroll, prevColumnScrollTops);
       this.bodyEl.scrollLeft = prevScrollLeft;
@@ -2054,7 +2077,10 @@ export class TrackerWorkspace {
       return;
     }
 
-    const sections = groupInitiativesByTeam(snapshot.initiatives, snapshot.teams);
+    const { scope } = this;
+    const sections = groupInitiativesByTeam(snapshot.initiatives, snapshot.teams).filter(
+      (section) => scope.kind !== "team" || section.team?.id === scope.teamId,
+    );
     this.selectionLayout = {
       kind: "grid",
       items: sections.flatMap((section) =>
@@ -2080,6 +2106,90 @@ export class TrackerWorkspace {
       }
       this.bodyEl.appendChild(sectionEl);
     }
+  }
+
+  private scopedInitiativeDefaults(): { teamId: string } | undefined {
+    return this.scope.kind === "team" ? { teamId: this.scope.teamId } : undefined;
+  }
+
+  private renderTeamsOverview(snapshot: TrackerSnapshot): void {
+    if (snapshot.teams.length === 0) {
+      const empty = this.el("div", "minutiae-tracker-empty-state");
+      empty.appendChild(this.el("div", "minutiae-tracker-empty-title", "No teams yet"));
+      empty.appendChild(
+        this.el("div", "minutiae-tracker-empty-desc", "Group related initiatives under a team."),
+      );
+      this.bodyEl.appendChild(empty);
+      return;
+    }
+    const grid = this.el("div", "minutiae-tracker-overview-grid");
+    for (const { team, initiatives } of groupInitiativesByTeam(
+      snapshot.initiatives,
+      snapshot.teams,
+    )) {
+      if (team) grid.appendChild(this.createTeamOverviewCard(snapshot, team, initiatives));
+    }
+    this.bodyEl.appendChild(grid);
+  }
+
+  private createTeamOverviewCard(
+    snapshot: TrackerSnapshot,
+    team: Team,
+    initiatives: readonly Initiative[],
+  ): HTMLElement {
+    const card = this.el("div", "minutiae-tracker-overview-card");
+    card.dataset.teamId = team.id;
+
+    const top = this.el("div", "minutiae-tracker-overview-card-top");
+    top.appendChild(this.el("span", "minutiae-tracker-id", team.id));
+    card.appendChild(top);
+
+    // A real button, so the card can be reached and opened from the keyboard.
+    const title = this.el("div", "minutiae-tracker-overview-card-title");
+    const openBtn = this.el("button", "minutiae-tracker-crumb-btn", team.title);
+    openBtn.type = "button";
+    title.appendChild(openBtn);
+    card.appendChild(title);
+    if (team.description) {
+      card.appendChild(
+        this.el("div", "minutiae-tracker-overview-card-desc", toPlainSummary(team.description)),
+      );
+    }
+
+    const stats = initiatives.map((initiative) => getInitiativeStats(initiative, snapshot));
+    const projects = stats.reduce((sum, item) => sum + item.projectCount, 0);
+    const done = stats.reduce((sum, item) => sum + item.doneIssues, 0);
+    const total = stats.reduce((sum, item) => sum + item.totalIssues, 0);
+    const meta = this.el("div", "minutiae-tracker-overview-card-meta");
+    meta.appendChild(
+      this.el(
+        "span",
+        undefined,
+        `${initiatives.length} initiatives · ${projects} projects · ${done}/${total} done`,
+      ),
+    );
+    const { onEditTeam, onContextMenuTeam } = this.actions;
+    if (onEditTeam) {
+      const actions = this.el("div", "minutiae-tracker-card-actions");
+      const editBtn = this.el("button", "minutiae-tracker-mini-btn", "Edit");
+      editBtn.type = "button";
+      editBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        onEditTeam(team);
+      });
+      actions.appendChild(editBtn);
+      meta.appendChild(actions);
+    }
+    card.appendChild(meta);
+
+    card.addEventListener("click", (event) =>
+      this.drillDown({ kind: "team", teamId: team.id }, event),
+    );
+    this.bindContextMenu(
+      card,
+      onContextMenuTeam ? (event) => onContextMenuTeam(team, event) : undefined,
+    );
+    return card;
   }
 
   private createTeamSectionHeader(section: TeamInitiativeGroup): HTMLElement {

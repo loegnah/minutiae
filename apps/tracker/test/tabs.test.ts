@@ -435,6 +435,10 @@ describe("resolveScopeTitle", () => {
     expect(resolveScopeTitle({ kind: "all" }, snapshot, views)).toBe("All Issues");
     expect(resolveScopeTitle({ kind: "projects" }, snapshot, views)).toBe("Projects");
     expect(resolveScopeTitle({ kind: "initiatives" }, snapshot, views)).toBe("Initiatives");
+    expect(resolveScopeTitle({ kind: "teams" }, snapshot, views)).toBe("Teams");
+    for (const scope of [{ kind: "teams" }, { kind: "team", teamId: "TEAM-1" }]) {
+      expect(trackerScopes.parse(scope)).toEqual(scope as TrackerScope);
+    }
     expect(resolveScopeTitle({ kind: "project", projectId: "PRJ-1" }, snapshot, views)).toBe(
       "Board",
     );

@@ -97,7 +97,10 @@ export default class MinutiaeTrackerPlugin extends Plugin {
         new ProjectModal(this.app, this.store, { defaultInitiativeId }).open();
       },
       "create-initiative": () => {
-        new InitiativeModal(this.app, this.store).open();
+        const scope = this.getScope();
+        const defaultTeamId =
+          this.isTrackerViewActive() && scope.kind === "team" ? scope.teamId : null;
+        new InitiativeModal(this.app, this.store, null, defaultTeamId).open();
       },
       "create-team": () => {
         new TeamModal(this.app, this.store).open();

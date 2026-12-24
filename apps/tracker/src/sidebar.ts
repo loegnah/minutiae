@@ -173,6 +173,14 @@ export class TrackerSidebar {
         dataset: { scope: "initiatives" },
         onSelect: (event: MouseEvent) => this.selectScope({ kind: "initiatives" }, event),
       },
+      {
+        icon: "users",
+        label: "Team",
+        count: snapshot.teams.length,
+        active: scope.kind === "teams" || scope.kind === "team",
+        dataset: { scope: "teams" },
+        onSelect: (event: MouseEvent) => this.selectScope({ kind: "teams" }, event),
+      },
     ]) {
       primary.appendChild(this.createNavItem(item));
     }
