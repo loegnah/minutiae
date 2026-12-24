@@ -3,13 +3,11 @@ import { initiativeOverview } from "../../objectGraph";
 import { type ObjectRef, refOf } from "../../objectIndex";
 import {
   avatar,
-  card,
   layoutGrid,
   makeOpenable,
   objectList,
   panel,
-  progressPercent,
-  progressTrack,
+  projectCard,
   statGrid,
   timeline,
 } from "../blocks";
@@ -37,7 +35,6 @@ export interface ProjectCardModel {
   status: string;
   done: number;
   total: number;
-  percent: number;
 }
 
 export interface InitiativeModel {
@@ -71,7 +68,6 @@ export function initiativeModel({ object, graph }: ModelEnv): InitiativeModel {
       status,
       done: progress.done,
       total: progress.total,
-      percent: progressPercent(progress.done, progress.total),
     })),
     decisions: overview.decisions.slice(0, RECENT_LIMIT).map(decisionRow),
     decisionCount: overview.decisions.length,
@@ -104,20 +100,7 @@ function renderProjects(ctx: LayoutContext, model: InitiativeModel, container: H
     return;
   }
   const grid = layoutGrid(body, "three");
-  for (const project of model.projects) {
-    const { body: cardBody } = card(grid, {
-      title: project.ref.title,
-      id: project.ref.id,
-      glyph: "▣",
-      status: project.status,
-      onOpen: (newLeaf) => openObject(project.ref.path, newLeaf),
-    });
-    progressTrack(cardBody, project.percent);
-    cardBody.createDiv({
-      cls: "atlas-card-caption",
-      text: `${project.done}/${project.total} issues`,
-    });
-  }
+  for (const project of model.projects) projectCard(grid, project, openObject);
 }
 
 function renderPeople(ctx: LayoutContext, model: InitiativeModel, container: HTMLElement): void {

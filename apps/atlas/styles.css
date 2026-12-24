@@ -1779,6 +1779,20 @@
   white-space: nowrap;
 }
 
+.minutiae-atlas-page .atlas-mtg-state {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 140px;
+  gap: 10px;
+}
+
+@container (max-width: 520px) {
+  .minutiae-atlas-page .atlas-mtg-state {
+    width: auto;
+  }
+}
+
 .minutiae-atlas-page .atlas-mtg:hover {
   background: var(--mt-hover);
 }

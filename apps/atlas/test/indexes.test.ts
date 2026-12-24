@@ -245,12 +245,21 @@ describe("project index", () => {
       "◆ Core2",
       "initiative 없음1",
     ]);
-    expect(root.findAll("atlas-idc").map((cell) => cell.text)).toEqual(["PRJ-1", "PRJ-2", "PRJ-3"]);
-    expect(root.findAll("atlas-minitrack-count").map((cell) => cell.text)).toEqual([
-      "1/2",
-      "0/1",
-      "0/0",
+    const grids = root.findAll("atlas-grid");
+    expect(
+      grids.map((grid) => grid.findAll("atlas-card-id").map((element) => element.text)),
+    ).toEqual([["▣ PRJ-1", "▣ PRJ-2"], ["▣ PRJ-3"]]);
+    expect(root.findAll("atlas-card-caption").map((element) => element.text)).toEqual([
+      "1/2 issues",
+      "0/1 issues",
+      "0/0 issues",
     ]);
+  });
+
+  it("opens a project from its card", () => {
+    const { root, opened } = rendered(prepare("project"));
+    click(root.findAll("atlas-card")[0]);
+    expect(opened).toEqual([[expect.stringContaining("PRJ-1 P1"), false]]);
   });
 
   it("filters by status, with progressing covering ongoing", () => {

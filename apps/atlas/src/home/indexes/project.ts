@@ -1,8 +1,8 @@
 import { projectOverview, projectStatusOf } from "../../objectGraph";
 import { type ObjectRef, refOf } from "../../objectIndex";
-import { miniTrack, objectList, panel, statusBadge } from "../../page/blocks";
+import { layoutGrid, objectList, panel, projectCard } from "../../page/blocks";
 import { chipIdOf, compareTitles, defineIndex, linkedObject, refOrNull } from "../common";
-import { dataTable, groupHead, linkCell } from "../homeBlocks";
+import { groupHead } from "../homeBlocks";
 
 const STATUS_CHIPS = [
   ["progressing", "진행 중", ["progressing", "ongoing"]],
@@ -66,22 +66,11 @@ export const projectIndex = defineIndex<ProjectIndexModel>({
       objectList(body, [], "일치하는 project 없음");
       return;
     }
-    const open = (ref: ObjectRef) => (newLeaf: boolean) => actions.openObject(ref.path, newLeaf);
     for (const group of model.groups) {
       const label = group.initiative ? `◆ ${group.initiative.title}` : "initiative 없음";
       groupHead(body, label, group.rows.length);
-      dataTable(
-        body,
-        ["ID", "제목", "상태", "진행"],
-        group.rows.map((row) => ({
-          cells: [
-            linkCell(row.ref.id ?? "", open(row.ref), "atlas-idc"),
-            linkCell(row.ref.title, open(row.ref), "atlas-tt"),
-            (cell) => statusBadge(cell, row.status),
-            (cell) => miniTrack(cell, row),
-          ],
-        })),
-      );
+      const grid = layoutGrid(body, "three");
+      for (const row of group.rows) projectCard(grid, row, actions.openObject);
     }
   },
 });

@@ -142,8 +142,8 @@ describe("AtlasScreens", () => {
   it("leaves the drawn screen alone when nothing changed", () => {
     const { screens, root } = setup();
     screens.show("project");
-    const table = root.find("atlas-table");
+    const card = root.find("atlas-card");
     screens.refresh();
-    expect(root.find("atlas-table")).toBe(table);
+    expect(root.find("atlas-card")).toBe(card);
   });
 });

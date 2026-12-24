@@ -117,11 +117,13 @@ export const meetingIndex = defineIndex<MeetingIndexModel>({
           "atlas-mtg-title",
         )(meeting);
         if (row.attendees.length > 0) avatarGroup(meeting, row.attendees);
+        // Drawn even when empty, so the attendees line up across rows.
+        const state = meeting.createSpan({ cls: "atlas-mtg-state" });
         if (row.actions.total > 0) {
-          miniTrack(meeting, row.actions);
-          meeting.createSpan({ cls: "atlas-faint", text: "액션" });
+          miniTrack(state, row.actions);
+          state.createSpan({ cls: "atlas-faint", text: "액션" });
         } else if (row.upcoming) {
-          meeting.createSpan({ cls: "atlas-badge is-blue", text: "예정" });
+          state.createSpan({ cls: "atlas-badge is-blue", text: "예정" });
         }
       }
     }

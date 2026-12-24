@@ -118,7 +118,7 @@ export function progressTrack(parent: HTMLElement, percent: number, large = fals
   return track;
 }
 
-/** A short bar with its count beside it, for rows of a table. */
+/** A short bar with its count beside it, for a row. */
 export function miniTrack(
   parent: HTMLElement,
   options: { done: number; total: number },
@@ -295,6 +295,25 @@ export function card(
   title.createSpan({ text: options.title });
   if (options.onOpen) makeOpenable(element, options.onOpen);
   return { card: element, body: element.createDiv({ cls: "atlas-card-body" }) };
+}
+
+/** A project as a card: its status and how many of its issues are done. */
+export function projectCard(
+  parent: HTMLElement,
+  project: { ref: ObjectRef; status: string; done: number; total: number },
+  openObject: OpenObject,
+): HTMLElement {
+  const { ref, status, done, total } = project;
+  const { card: element, body } = card(parent, {
+    title: ref.title,
+    id: ref.id,
+    glyph: TYPE_LOOKS.project.glyph,
+    status,
+    onOpen: (newLeaf) => openObject(ref.path, newLeaf),
+  });
+  progressTrack(body, progressPercent(done, total));
+  body.createDiv({ cls: "atlas-card-caption", text: `${done}/${total} issues` });
+  return element;
 }
 
 export interface TimelineItem {

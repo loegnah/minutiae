@@ -88,7 +88,6 @@ describe("initiative page", () => {
         status: "progressing",
         done: 2,
         total: 3,
-        percent: 67,
       },
     ]);
     expect(model.decisions.map((row) => [row.ref.id, row.badge])).toEqual([
