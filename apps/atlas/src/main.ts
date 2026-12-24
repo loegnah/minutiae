@@ -1,8 +1,9 @@
 import type { AtlasApi, AtlasPlugin } from "@minutiae/shared/atlasApi";
 import { loadLocalState } from "@minutiae/shared/localState";
 import { isAtlasObjectType } from "@minutiae/shared/objectTypes";
+import { SingleTabController } from "@minutiae/shared/singleTab";
 import { createLocalTabs } from "@minutiae/shared/tabs";
-import { MarkdownView, Plugin, TFile, type WorkspaceLeaf } from "obsidian";
+import { MarkdownView, Platform, Plugin, TFile, type WorkspaceLeaf } from "obsidian";
 
 import { createAtlasApi } from "./api";
 import { AtlasLeafSync, type ShownInLeaf } from "./atlasLeaf";
@@ -31,6 +32,7 @@ import { onNoteLoad } from "./page/noteLoad";
 import { createPageActions } from "./page/pageActions";
 import { PageWidth } from "./page/pageWidth";
 import { AtlasSidebarView } from "./sidebar";
+import { NoteSidebarButton } from "./sidebarButton";
 import {
   ATLAS_SIDEBAR_VIEW_TYPE,
   type AtlasSidebarWorkspace,
@@ -100,7 +102,9 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
       loadLocalState(this.app, WIDE_PAGES_STORAGE_KEY, legacy.widePages) === true,
       (wide) => this.app.saveLocalStorage(WIDE_PAGES_STORAGE_KEY, wide),
     );
-    this.tabs = createLocalTabs(this.app, TABS_STORAGE_KEY, atlasScopes, legacy.tabs);
+    this.tabs = Platform.isPhone
+      ? new SingleTabController(atlasScopes)
+      : createLocalTabs(this.app, TABS_STORAGE_KEY, atlasScopes, legacy.tabs);
     if (Object.keys(legacy).length > 0) await this.saveData({});
     this.atlasLeaf = this.createLeafSync();
     this.register(this.tabs.subscribe(() => void this.atlasLeaf.showActive()));
@@ -164,6 +168,7 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
           actions,
           tabs: this.tabs,
           resume,
+          openSidebar: () => void this.openAtlasSidebar(),
         }),
     );
     this.registerView(
@@ -191,14 +196,17 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
     this.registerEditorSuggest(new ObjectLinkSuggest(this.app, this.objects));
 
     const refreshPages = () => pages.scheduleRefresh();
+    const refreshSidebarButton = this.createSidebarButtonRefresh();
     const refreshAll = () => {
       if (workspace.layoutReady) this.atlasLeaf.followLeaf();
+      refreshSidebarButton();
       refreshPages();
       this.refreshSidebars();
     };
     this.register(
       onNoteLoad(MarkdownView.prototype, (view) => {
         if (workspace.layoutReady) this.atlasLeaf.followLeaf();
+        refreshSidebarButton();
         pages.mountNow(view);
       }),
     );
@@ -225,6 +233,7 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
     this.register(
       this.objects.subscribe(() => {
         refreshPages();
+        refreshSidebarButton();
         if (workspace.layoutReady) {
           void this.syncSidebarForLeaf(workspace.getMostRecentLeaf());
         }
@@ -308,12 +317,24 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
     );
   }
 
+  /** A phone has no tab bar on the note, so the note header leads to the other screens. */
+  private createSidebarButtonRefresh(): () => void {
+    if (!Platform.isPhone) return () => {};
+    const button = new NoteSidebarButton(() => void this.openAtlasSidebar());
+    this.register(() => button.release());
+    return () => {
+      const leaf = this.app.workspace.getMostRecentLeaf();
+      const showsObject = leaf?.view instanceof MarkdownView && this.screenOf(leaf) !== null;
+      button.update(showsObject ? (leaf.view as MarkdownView) : null);
+    };
+  }
+
   private createLeafSync(): AtlasLeafSync<WorkspaceLeaf> {
     const { vault, workspace } = this.app;
-    const strip = new NoteTabStrip(this.app, this.tabs, this.objects);
-    const header = new AtlasLeafHeader();
-    this.register(() => strip.destroy());
-    this.register(() => header.release());
+    const strip = Platform.isPhone ? null : new NoteTabStrip(this.app, this.tabs, this.objects);
+    const header = Platform.isPhone ? null : new AtlasLeafHeader();
+    this.register(() => strip?.destroy());
+    this.register(() => header?.release());
     const sync: AtlasLeafSync<WorkspaceLeaf> = new AtlasLeafSync(this.tabs, {
       leaves: () => {
         const leaves: WorkspaceLeaf[] = [];
@@ -338,8 +359,8 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
       },
       onSettled: () => {
         const leaf = sync.current();
-        header.update(leaf as LeafHeader | null);
-        strip.update(leaf, leaf?.view === workspace.getActiveViewOfType(MarkdownView));
+        header?.update(leaf as LeafHeader | null);
+        strip?.update(leaf, leaf?.view === workspace.getActiveViewOfType(MarkdownView));
       },
     });
     return sync;
@@ -391,6 +412,7 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
     this.atlasLeaf.adopt(leaf);
     await this.atlasLeaf.showActive();
     await activateAtlasLeaf(workspace, leaf);
+    if (Platform.isPhone) workspace.leftSplit.collapse();
     this.refreshSidebars();
     if (this.app.workspace.layoutReady) {
       await this.syncSidebarForLeaf(leaf);
@@ -404,8 +426,10 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
     return this.runSidebarRequest({ kind: "open" });
   }
 
-  private syncSidebarForLeaf(leaf: WorkspaceLeaf | null): Promise<void> {
-    return this.runSidebarRequest({ kind: "sync", leaf });
+  private async syncSidebarForLeaf(leaf: WorkspaceLeaf | null): Promise<void> {
+    // The sidebar of a phone covers the view, so only the user opens it.
+    if (Platform.isPhone) return;
+    await this.runSidebarRequest({ kind: "sync", leaf });
   }
 
   private async runSidebarRequest(request: SidebarRequest): Promise<void> {

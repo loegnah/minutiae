@@ -1,17 +1,26 @@
 import { ATLAS_VIEW_TYPE } from "@minutiae/shared/atlasApi";
+import { LeafScopeHistory } from "@minutiae/shared/singleTab";
 import type { TabBar } from "@minutiae/shared/tabBar";
 import { ItemView, Platform, Scope } from "obsidian";
-import type { WorkspaceLeaf } from "obsidian";
+import type { ViewStateResult, WorkspaceLeaf } from "obsidian";
 
 import { ATLAS_LEAF_ICON, ATLAS_LEAF_TITLE } from "../leafHeader";
 import type { ObjectGraph } from "../objectGraph";
 import type { ObjectIndex } from "../objectIndex";
 import type { PageActions } from "../page/context";
 import type { NoteLines } from "../page/noteLines";
+import { addSidebarButton } from "../sidebarButton";
 import { handleTabKeys } from "../tabKeys";
-import { type AtlasScope, type AtlasTabs, currentScreen } from "../tabs";
+import {
+  type AtlasScope,
+  type AtlasTabs,
+  atlasScopes,
+  currentScreen,
+  describeScope,
+} from "../tabs";
 import { createAtlasTabBar } from "../tabStrip";
 import { AtlasScreens, type ScreenSnapshot } from "./atlasScreens";
+import { type AtlasScreen, HOME_SCREEN, isAtlasScreen } from "./types";
 
 export { ATLAS_VIEW_TYPE };
 export const OPEN_ATLAS_COMMAND = "open-atlas";
@@ -28,19 +37,43 @@ export interface AtlasViewDeps {
   tabs: AtlasTabs;
   /** Lets a view that comes back after a note continue where the last one stopped. */
   resume: { snapshot: ScreenSnapshot | null };
+  openSidebar(): void;
 }
 
-/** The Atlas view: a tab bar over the screen of the active tab, home or the index of a type. */
+/** The Atlas view: the screen of the active tab, home or the index of a type, under a tab bar except on a phone. */
 export class AtlasHomeView extends ItemView {
   private screens: AtlasScreens | null = null;
   private tabBar: TabBar<AtlasScope> | null = null;
   private redrawTimer: number | null = null;
+  private readonly phoneHistory: LeafScopeHistory<AtlasScope, AtlasScreen> | null;
 
   constructor(
     leaf: WorkspaceLeaf,
     private readonly deps: AtlasViewDeps,
   ) {
     super(leaf);
+    this.navigation = Platform.isPhone;
+    this.phoneHistory = Platform.isPhone ? this.createPhoneHistory() : null;
+  }
+
+  private createPhoneHistory(): LeafScopeHistory<AtlasScope, AtlasScreen> {
+    const { tabs } = this.deps;
+    return new LeafScopeHistory<AtlasScope, AtlasScreen>({
+      scopes: atlasScopes,
+      tabs,
+      initial: currentScreen(tabs.getState()),
+      isShown: isAtlasScreen,
+      setLeafState: (state) => void this.leaf.setViewState({ type: ATLAS_VIEW_TYPE, state }),
+    });
+  }
+
+  getState(): Record<string, unknown> {
+    return { ...super.getState(), ...this.phoneHistory?.getState() };
+  }
+
+  async setState(state: unknown, result: ViewStateResult): Promise<void> {
+    if (this.phoneHistory?.restore(state)) result.history = true;
+    await super.setState(state, result);
   }
 
   getViewType(): string {
@@ -48,7 +81,27 @@ export class AtlasHomeView extends ItemView {
   }
 
   getDisplayText(): string {
-    return ATLAS_LEAF_TITLE;
+    return this.phoneHistory ? this.screenTitle(this.phoneHistory.current()) : ATLAS_LEAF_TITLE;
+  }
+
+  private screenTitle(screen: AtlasScreen): string {
+    if (screen === HOME_SCREEN) return ATLAS_LEAF_TITLE;
+    return describeScope(screen, this.deps.objects).title;
+  }
+
+  private mountPhoneHeader(history: LeafScopeHistory<AtlasScope, AtlasScreen>): void {
+    const { tabs, openSidebar } = this.deps;
+    this.register(history.followTabs());
+    addSidebarButton(this, openSidebar);
+    this.refreshPhoneTitle();
+    this.register(tabs.subscribe(() => this.refreshPhoneTitle()));
+  }
+
+  private refreshPhoneTitle(): void {
+    // Obsidian writes the title of an ItemView only once, when it loads.
+    this.containerEl
+      .querySelector(".view-header-title")
+      ?.setText(this.screenTitle(currentScreen(this.deps.tabs.getState())));
   }
 
   getIcon(): string {
@@ -62,12 +115,16 @@ export class AtlasHomeView extends ItemView {
     contentEl.addClasses(["minutiae-atlas-page", "minutiae-atlas-home-view"]);
     const { objects, graph, noteLines, actions, tabs, resume } = this.deps;
     const { vault } = this.app;
-    this.tabBar = createAtlasTabBar(
-      contentEl.createDiv({ cls: "atlas-tabbar-host" }),
-      tabs,
-      objects,
-    );
-    this.tabBar.mount();
+    if (this.phoneHistory) {
+      this.mountPhoneHeader(this.phoneHistory);
+    } else {
+      this.tabBar = createAtlasTabBar(
+        contentEl.createDiv({ cls: "atlas-tabbar-host" }),
+        tabs,
+        objects,
+      );
+      this.tabBar.mount();
+    }
 
     const screens = new AtlasScreens(contentEl.createDiv({ cls: "atlas-home" }), {
       env: () => ({

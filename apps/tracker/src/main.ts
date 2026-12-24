@@ -1,5 +1,6 @@
 import { OBJECT_ROOT_FOLDER } from "@minutiae/shared/objectFolders";
 import { nextObjectId } from "@minutiae/shared/objectIds";
+import { SingleTabController } from "@minutiae/shared/singleTab";
 import { type TabsController, createLocalTabs } from "@minutiae/shared/tabs";
 import type { TrackerApi } from "@minutiae/shared/trackerApi";
 import { Platform, Plugin, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
@@ -53,6 +54,7 @@ export default class MinutiaeTrackerPlugin extends Plugin {
   api!: TrackerApi;
   tabs!: TabsController<TrackerScope>;
   private refreshTimer: number | null = null;
+  private vaultRead = false;
   private syncingSidebar = false;
   private sidebarSyncPromise: Promise<void> | null = null;
   private sidebarSyncKind: "tracker" | "outline" | "focus" | null = null;
@@ -135,6 +137,7 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       this.store.refresh();
       whenMetadataCacheSettled(this.app.metadataCache, () => {
         const snapshot = this.store.refresh();
+        this.vaultRead = true;
         this.tabs.keepScopes((scope) => isScopeAvailable(scope, snapshot, this.settings.views));
       });
       const activeLeaf = this.app.workspace.getMostRecentLeaf();
@@ -153,6 +156,13 @@ export default class MinutiaeTrackerPlugin extends Plugin {
 
   getScope(): TrackerScope {
     return this.tabs.getScope();
+  }
+
+  /** Until the vault is read, a scope restored with the workspace gets the benefit of the doubt. */
+  canShowScope(scope: TrackerScope): boolean {
+    return (
+      !this.vaultRead || isScopeAvailable(scope, this.store.getSnapshot(), this.settings.views)
+    );
   }
 
   setScope(scope: TrackerScope): void {
@@ -284,7 +294,9 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       }),
     };
     this.saveDefaultViews();
-    this.tabs = createLocalTabs(this.app, TABS_STORAGE_KEY, trackerScopes, raw.tabs);
+    this.tabs = Platform.isPhone
+      ? new SingleTabController(trackerScopes)
+      : createLocalTabs(this.app, TABS_STORAGE_KEY, trackerScopes, raw.tabs);
     if ("tabs" in raw || "defaultViews" in raw) await this.saveSettings();
   }
 
@@ -329,6 +341,7 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       if (existing.length === 0) {
         await leaf.setViewState({ type: TRACKER_VIEW_TYPE, active: true });
       }
+      if (Platform.isPhone) this.app.workspace.rightSplit.collapse();
       if (this.shouldAutoRevealSidebar()) {
         try {
           await this.revealTrackerSidebarLeaf();
@@ -361,7 +374,8 @@ export default class MinutiaeTrackerPlugin extends Plugin {
   }
 
   async syncSidebarForLeaf(leaf: WorkspaceLeaf): Promise<void> {
-    if (this.syncingSidebar) return;
+    // The sidebar of a phone covers the view, so only the user opens it.
+    if (this.syncingSidebar || Platform.isPhone) return;
     const action = resolveSidebarSyncAction(
       this.app.workspace,
       leaf,

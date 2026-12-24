@@ -1,3 +1,4 @@
+import { LeafScopeHistory } from "@minutiae/shared/singleTab";
 import { TabBar } from "@minutiae/shared/tabBar";
 import {
   Component,
@@ -8,6 +9,7 @@ import {
   Notice,
   Platform,
   Scope,
+  type ViewStateResult,
   WorkspaceLeaf,
   setIcon,
 } from "obsidian";
@@ -32,7 +34,7 @@ import {
 } from "./model";
 import type { TrackerScope } from "./query";
 import { SIDEBAR_SECTION_IDS, type SidebarSectionId, TrackerSidebar } from "./sidebar";
-import { resolveScopeTitle, scopeIcon } from "./tabs";
+import { resolveScopeTitle, scopeIcon, trackerScopes } from "./tabs";
 import { TrackerWorkspace } from "./workspace";
 
 export const TRACKER_VIEW_TYPE = "minutiae-tracker-view";
@@ -144,6 +146,18 @@ function showQuickPriorityMenu(
   menu.showAtPosition(anchorPosition(anchorEl), anchorEl.ownerDocument);
 }
 
+function addOpenInNewTabItem(menu: Menu, plugin: MinutiaeTrackerPlugin, scope: TrackerScope): void {
+  if (Platform.isPhone) return;
+  menu.addItem((item) =>
+    item
+      .setTitle("Open in new tab")
+      .setIcon("app-window")
+      .onClick(() => {
+        void plugin.openScopeInNewTab(scope);
+      }),
+  );
+}
+
 function showViewContextMenu(
   plugin: MinutiaeTrackerPlugin,
   view: BoardView,
@@ -160,14 +174,7 @@ function showViewContextMenu(
       }),
   );
 
-  menu.addItem((item) =>
-    item
-      .setTitle("Open in new tab")
-      .setIcon("app-window")
-      .onClick(() => {
-        void plugin.openScopeInNewTab({ kind: "view", viewId: view.id });
-      }),
-  );
+  addOpenInNewTabItem(menu, plugin, { kind: "view", viewId: view.id });
 
   menu.addItem((item) =>
     item
@@ -276,14 +283,7 @@ function showProjectContextMenu(
       }),
   );
 
-  menu.addItem((item) =>
-    item
-      .setTitle("Open in new tab")
-      .setIcon("app-window")
-      .onClick(() => {
-        void plugin.openScopeInNewTab({ kind: "project", projectId: project.id });
-      }),
-  );
+  addOpenInNewTabItem(menu, plugin, { kind: "project", projectId: project.id });
 
   menu.addItem((item) =>
     item
@@ -405,14 +405,7 @@ function showInitiativeContextMenu(
       }),
   );
 
-  menu.addItem((item) =>
-    item
-      .setTitle("Open in new tab")
-      .setIcon("app-window")
-      .onClick(() => {
-        void plugin.openScopeInNewTab({ kind: "initiative", initiativeId: initiative.id });
-      }),
-  );
+  addOpenInNewTabItem(menu, plugin, { kind: "initiative", initiativeId: initiative.id });
 
   menu.addItem((item) =>
     item
@@ -471,10 +464,38 @@ export class TrackerView extends ItemView {
   private readonly plugin: MinutiaeTrackerPlugin;
   private workspace: TrackerWorkspace | null = null;
   private tabBar: TabBar<TrackerScope> | null = null;
+  private readonly phoneHistory: LeafScopeHistory<TrackerScope> | null;
 
   constructor(leaf: WorkspaceLeaf, plugin: MinutiaeTrackerPlugin) {
     super(leaf);
     this.plugin = plugin;
+    this.navigation = Platform.isPhone;
+    this.phoneHistory = Platform.isPhone ? this.createPhoneHistory() : null;
+  }
+
+  private createPhoneHistory(): LeafScopeHistory<TrackerScope> {
+    return new LeafScopeHistory<TrackerScope>({
+      scopes: {
+        ...trackerScopes,
+        parse: (raw) => {
+          const scope = trackerScopes.parse(raw);
+          return scope && this.plugin.canShowScope(scope) ? scope : null;
+        },
+      },
+      tabs: this.plugin.tabs,
+      initial: this.plugin.getScope(),
+      isShown: (_scope): _scope is TrackerScope => true,
+      setLeafState: (state) => void this.leaf.setViewState({ type: TRACKER_VIEW_TYPE, state }),
+    });
+  }
+
+  getState(): Record<string, unknown> {
+    return { ...super.getState(), ...this.phoneHistory?.getState() };
+  }
+
+  async setState(state: unknown, result: ViewStateResult): Promise<void> {
+    if (this.phoneHistory?.restore(state)) result.history = true;
+    await super.setState(state, result);
   }
 
   getViewType(): string {
@@ -482,25 +503,41 @@ export class TrackerView extends ItemView {
   }
 
   getDisplayText(): string {
-    return "Tracker";
+    return this.phoneHistory ? this.scopeTitle(this.phoneHistory.current()) : "Tracker";
+  }
+
+  private scopeTitle(scope: TrackerScope): string {
+    return resolveScopeTitle(scope, this.plugin.store.getSnapshot(), this.plugin.getViews());
   }
 
   getIcon(): string {
     return "list-todo";
   }
 
-  async onOpen(): Promise<void> {
-    this.contentEl.empty();
-    this.contentEl.addClass("minutiae-tracker-view-content");
+  private mountPhoneHeader(history: LeafScopeHistory<TrackerScope>): void {
+    this.register(history.followTabs());
+    this.addAction("panel-right", "Open Tracker sidebar", () => {
+      void this.plugin.ensureSidebarRevealed();
+    });
+    this.refreshPhoneTitle();
+    this.register(this.plugin.tabs.subscribe(() => this.refreshPhoneTitle()));
+    this.register(this.plugin.store.subscribe(() => this.refreshPhoneTitle()));
+  }
 
+  private refreshPhoneTitle(): void {
+    if (!this.phoneHistory) return;
+    // Obsidian writes the title of an ItemView only once, when it loads.
+    this.containerEl
+      .querySelector(".view-header-title")
+      ?.setText(this.scopeTitle(this.plugin.getScope()));
+  }
+
+  private mountTabBar(): void {
     const { tabs } = this.plugin;
     this.tabBar = new TabBar({
       container: this.contentEl.createDiv({ cls: "minutiae-tracker-tabbar-host" }),
       tabs,
-      describeScope: (scope) => ({
-        title: resolveScopeTitle(scope, this.plugin.store.getSnapshot(), this.plugin.getViews()),
-        icon: scopeIcon(scope),
-      }),
+      describeScope: (scope) => ({ title: this.scopeTitle(scope), icon: scopeIcon(scope) }),
       subscribeTitles: (listener) => this.plugin.store.subscribe(listener),
       renderIcon: setIcon,
       showContextMenu: (event, items) => {
@@ -512,6 +549,15 @@ export class TrackerView extends ItemView {
       },
     });
     this.tabBar.mount();
+  }
+
+  async onOpen(): Promise<void> {
+    this.contentEl.empty();
+    this.contentEl.addClass("minutiae-tracker-view-content");
+
+    const { tabs } = this.plugin;
+    if (this.phoneHistory) this.mountPhoneHeader(this.phoneHistory);
+    else this.mountTabBar();
 
     this.workspace = new TrackerWorkspace({
       container: this.contentEl.createDiv({ cls: "minutiae-tracker-workspace-host" }),
@@ -650,6 +696,7 @@ export class TrackerView extends ItemView {
 
   refresh(): void {
     this.tabBar?.render();
+    this.refreshPhoneTitle();
     this.workspace?.render();
   }
 

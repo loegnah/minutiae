@@ -1344,30 +1344,6 @@
   height: auto;
 }
 
-/* Obsidian phone sets --view-top-spacing: 0 on markdown leaves and shifts clearance into the scroller;
-   align the tab-bar note container with Home/Tracker views instead so the strip stays below the fixed header. */
-body.is-phone:is(.is-floating-nav, .auto-full-screen)
-  .mod-root
-  .workspace-leaf-content[data-type="markdown"]
-  > .view-content.minutiae-atlas-has-tabbar {
-  --atlas-note-top-clearance: calc(
-    var(--safe-area-inset-top, 0px) + var(--view-header-height, var(--header-height, 44px)) + 8px
-  );
-  margin-top: var(--atlas-note-top-clearance);
-  height: calc(100% - var(--atlas-note-top-clearance));
-  mask-image: none;
-  -webkit-mask-image: none;
-  --view-top-spacing-markdown: 0px;
-}
-
-body.is-phone:is(.is-floating-nav, .auto-full-screen)
-  .mod-root
-  .workspace-leaf-content[data-type="markdown"]
-  > .view-content.minutiae-atlas-has-tabbar
-  > :is(.markdown-source-view, .markdown-reading-view) {
-  --view-top-spacing-markdown: 0px;
-}
-
 .minutiae-atlas-page .atlas-home {
   display: grid;
   flex: 1 1 auto;
