@@ -14,7 +14,7 @@
 
 ## Insights
 
-- Node 내장 모듈을 쓰는 플러그인은 `isDesktopOnly: true`로 두면 빌드 target도 함께 정해진다 — [README 새 플러그인 추가](../../../README.md) 4단계에 적었다.
+- Node 내장 모듈을 쓰는 플러그인은 `isDesktopOnly: true`로 두면 빌드 target도 함께 정해진다 — [개발 가이드의 새 플러그인 추가](../../guide/development.md#새-플러그인-추가) 4단계에 적었다.
 - 다른 플러그인과의 계약은 `obsidian`을 import하지 않는 하위 경로 모듈에 두어야 양쪽 모두 테스트할 수 있다.
 
 ## Watch out next time
@@ -33,4 +33,5 @@
 - [`./PLAN.md`](./PLAN.md) — phase-by-phase record
 - [`./INTENT.md`](./INTENT.md) — options weighed
 - [`../261211-tracker/`](../261211-tracker/) — 트래커 데이터 모델
-- [`README.md`](../../../README.md) — 플러그인 설명, MCP 클라이언트 등록, 빌드 target 규칙
+- [`README.md`](../../../README.md) — 플러그인 설명, MCP 클라이언트 등록
+- [`docs/guide/development.md`](../../guide/development.md) — 빌드 target 규칙

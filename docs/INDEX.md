@@ -2,6 +2,12 @@
 
 Read this file first when looking for project docs. A doc not listed here does not exist.
 
+## Guide
+
+| Doc                                     | Covers                                                     | Read when                                         |
+| :-------------------------------------- | :--------------------------------------------------------- | :------------------------------------------------ |
+| [`development`](./guide/development.md) | 저장소 구조, 명령, 새 플러그인 추가, 노트 형식, API와 서버 | 플러그인·CLI 코드를 고치거나 플러그인을 추가할 때 |
+
 ## Story
 
 | Story                                               | Goal                                                                         | Status      | Started    | Updated    |

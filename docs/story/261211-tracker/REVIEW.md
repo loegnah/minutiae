@@ -32,7 +32,8 @@
 
 - [`./INTENT.md`](./INTENT.md) — 문제 정의와 검토한 대안
 - [`./PLAN.md`](./PLAN.md) — 단계별 구현 계획과 검증 기록
-- [`../../../README.md`](../../../README.md) — 플러그인 목록과 구조 설명
+- [`../../../README.md`](../../../README.md) — 플러그인 목록
+- [`../../guide/development.md`](../../guide/development.md) — 구조 설명
 
 ## 2026-12-11 — 프로젝트 칸반·상태·우클릭 컨텍스트 메뉴 개선
 
