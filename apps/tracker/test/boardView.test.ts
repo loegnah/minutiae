@@ -31,7 +31,7 @@ describe("parseBoardViewState", () => {
       viewMode: "list",
       hiddenStatuses: ["backlog"],
       groupByProject: false,
-      subGroup: "area",
+      subGroup: "team",
     });
     expect(state.defaultViews.projects).toMatchObject({
       id: "default-projects",
@@ -44,7 +44,7 @@ describe("parseBoardViewState", () => {
         sortField: "priority",
         hiddenStatuses: ["done"],
         groupByProject: false,
-        subGroup: "area",
+        subGroup: "team",
       }),
     ]);
   });

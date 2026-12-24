@@ -43,7 +43,7 @@ export function createDefaultBoardView(target: BoardViewTarget): BoardView {
     sortField: "manual",
     hiddenStatuses: [],
     groupByProject: true,
-    subGroup: "area",
+    subGroup: "team",
     ...(target === "issues"
       ? { issueFilters: createEmptyIssueFilters() }
       : { projectFilters: createEmptyProjectFilters() }),

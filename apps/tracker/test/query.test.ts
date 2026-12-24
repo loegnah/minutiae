@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import type { Area, Initiative, Issue, Project, BoardView, TrackerSnapshot } from "../src/model";
+import type { Team, Initiative, Issue, Project, BoardView, TrackerSnapshot } from "../src/model";
 import {
   KANBAN_DONE_LIMIT,
   KANBAN_DONE_WINDOW_DAYS,
@@ -17,12 +17,12 @@ import {
   getProjectStats,
   getVisibleIssueStatuses,
   getVisibleProjectStatuses,
-  groupInitiativesByArea,
+  groupInitiativesByTeam,
   groupIssuesByProject,
   groupIssuesByStatus,
   groupIssuesIntoLanes,
   groupProjectsByStatus,
-  groupProjectsIntoAreaLanes,
+  groupProjectsIntoTeamLanes,
   pruneIssueFilters,
   resolveInitiativeColor,
   resolveInitiativeForProject,
@@ -34,14 +34,14 @@ import {
   sortIssuesByCompletion,
 } from "../src/query";
 
-const areas: Area[] = [
+const teams: Team[] = [
   {
-    type: "area",
-    id: "AREA-1",
+    type: "team",
+    id: "TEAM-1",
     title: "Work",
     description: "",
-    filePath: "minutiae/object/area/AREA-1 Work.md",
-    basename: "AREA-1 Work",
+    filePath: "minutiae/object/team/TEAM-1 Work.md",
+    basename: "TEAM-1 Work",
     mtime: 50,
     related: [],
   },
@@ -53,7 +53,7 @@ const initiatives: Initiative[] = [
     id: "INI-1",
     title: "Workspace Foundation",
     status: "active",
-    areaRef: "AREA-1",
+    teamRef: "TEAM-1",
     description: "",
     color: null,
     order: null,
@@ -166,7 +166,7 @@ const issues: Issue[] = [
   },
 ];
 
-const snapshot: TrackerSnapshot = { areas, initiatives, projects, issues };
+const snapshot: TrackerSnapshot = { teams, initiatives, projects, issues };
 
 describe("hierarchy resolution and scoping", () => {
   it("resolves projects by ID, basename, or title", () => {
@@ -280,7 +280,7 @@ describe("filtering, sorting, grouping, and labels", () => {
       sortField: "manual",
       hiddenStatuses: ["backlog", "canceled"],
       groupByProject: true,
-      subGroup: "area",
+      subGroup: "team",
       issueFilters: {
         ...createEmptyIssueFilters(),
         labels: { operator: "is", values: ["ux"] },
@@ -477,33 +477,33 @@ describe("computeKanbanDrop", () => {
   });
 });
 
-describe("areas above initiatives", () => {
-  it("filters issues and projects by the area their initiative belongs to", () => {
-    const byArea = (values: string[]) =>
+describe("teams above initiatives", () => {
+  it("filters issues and projects by the team their initiative belongs to", () => {
+    const byTeam = (values: string[]) =>
       filterIssues(issues, snapshot, {
         ...createEmptyIssueFilters(),
-        area: { operator: "is", values },
+        team: { operator: "is", values },
       }).map((issue) => issue.id);
-    expect(byArea(["AREA-1"])).toEqual(["ISS-1", "ISS-2", "ISS-4"]);
-    expect(byArea(["unassigned"])).toEqual(["ISS-3"]);
+    expect(byTeam(["TEAM-1"])).toEqual(["ISS-1", "ISS-2", "ISS-4"]);
+    expect(byTeam(["unassigned"])).toEqual(["ISS-3"]);
 
     expect(
       filterProjects(projects, snapshot, {
         ...createEmptyProjectFilters(),
-        area: { operator: "is_not", values: ["AREA-1"] },
+        team: { operator: "is_not", values: ["TEAM-1"] },
       }).map((project) => project.id),
     ).toEqual(projects.slice(1).map((project) => project.id));
   });
 
   it("splits issues into hierarchy lanes with the unassigned lane last", () => {
-    const keysFor = (subGroup: "area" | "initiative" | "project") =>
+    const keysFor = (subGroup: "team" | "initiative" | "project") =>
       groupIssuesIntoLanes(issues, snapshot, subGroup).map((lane) => [
         lane.key,
         lane.issues.map((issue) => issue.id),
       ]);
-    expect(keysFor("area")).toEqual([
-      ["area:AREA-1", ["ISS-1", "ISS-2", "ISS-4"]],
-      ["area:", ["ISS-3"]],
+    expect(keysFor("team")).toEqual([
+      ["team:TEAM-1", ["ISS-1", "ISS-2", "ISS-4"]],
+      ["team:", ["ISS-3"]],
     ]);
     expect(keysFor("initiative")).toEqual([
       ["initiative:INI-1", ["ISS-1", "ISS-2", "ISS-4"]],
@@ -515,32 +515,32 @@ describe("areas above initiatives", () => {
     ]);
   });
 
-  it("groups initiatives by area, keeping empty areas and unassigned initiatives last", () => {
-    const loose: Initiative = { ...initiatives[0], id: "INI-2", title: "Loose", areaRef: null };
-    const empty: Area = { ...areas[0], id: "AREA-2", title: "Empty" };
+  it("groups initiatives by team, keeping empty teams and unassigned initiatives last", () => {
+    const loose: Initiative = { ...initiatives[0], id: "INI-2", title: "Loose", teamRef: null };
+    const empty: Team = { ...teams[0], id: "TEAM-2", title: "Empty" };
     expect(
-      groupInitiativesByArea([...initiatives, loose], [...areas, empty]).map((group) => [
-        group.area?.id ?? null,
+      groupInitiativesByTeam([...initiatives, loose], [...teams, empty]).map((group) => [
+        group.team?.id ?? null,
         group.initiatives.map((initiative) => initiative.id),
       ]),
     ).toEqual([
-      ["AREA-1", ["INI-1"]],
-      ["AREA-2", []],
+      ["TEAM-1", ["INI-1"]],
+      ["TEAM-2", []],
       [null, ["INI-2"]],
     ]);
   });
 
-  it("splits projects into lanes by their initiative's area, dropping empty areas, with the rest last", () => {
-    const empty: Area = { ...areas[0], id: "AREA-0", title: "Empty" };
+  it("splits projects into lanes by their initiative's team, dropping empty teams, with the rest last", () => {
+    const empty: Team = { ...teams[0], id: "TEAM-0", title: "Empty" };
     const [boardProject, looseProject] = projects;
     expect(
-      groupProjectsIntoAreaLanes([looseProject, boardProject], {
+      groupProjectsIntoTeamLanes([looseProject, boardProject], {
         ...snapshot,
-        areas: [empty, ...areas],
+        teams: [empty, ...teams],
       }).map((lane) => [lane.key, lane.projects.map((project) => project.id)]),
     ).toEqual([
-      ["project-area:AREA-1", [boardProject.id]],
-      ["project-area:", [looseProject.id]],
+      ["project-team:TEAM-1", [boardProject.id]],
+      ["project-team:", [looseProject.id]],
     ]);
   });
 
@@ -548,12 +548,12 @@ describe("areas above initiatives", () => {
     const pruned = pruneIssueFilters(
       {
         ...createEmptyIssueFilters(),
-        area: { operator: "is", values: ["AREA-9", "unassigned"] },
+        team: { operator: "is", values: ["TEAM-9", "unassigned"] },
         initiative: { operator: "is", values: ["INI-9"] },
       },
       snapshot,
     );
-    expect(pruned.area).toEqual({ operator: "is", values: ["unassigned"] });
+    expect(pruned.team).toEqual({ operator: "is", values: ["unassigned"] });
     expect(pruned.initiative).toBeNull();
   });
 });

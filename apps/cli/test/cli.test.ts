@@ -31,7 +31,7 @@ let calls: unknown[] = [];
 const fakeTracker: TrackerApi = {
   version: 2,
   entitySchemas: {
-    area: {},
+    team: {},
     initiative: {},
     project: {},
     issue: { status: { kind: "choice", values: ["todo", "done"], description: "Default: todo." } },

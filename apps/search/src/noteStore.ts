@@ -8,7 +8,7 @@ import type { App, TFile } from "obsidian";
 import type { SearchNote } from "./engine";
 
 /** The closest parent first: an issue names its project, which names its initiative. */
-const PARENT_KEYS = ["mnt_project", "mnt_initiative", "mnt_area"];
+const PARENT_KEYS = ["mnt_project", "mnt_initiative", "mnt_team"];
 const LINK_TARGET = /^\[\[([^\]|#]+)/;
 
 /** Reads everything under `minutiae/`, `secrets/` included: results are only shown to the user. */

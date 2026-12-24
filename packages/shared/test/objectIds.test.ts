@@ -16,7 +16,7 @@ describe("parseObjectFileName", () => {
       title: "Fix the board",
     });
     expect(parseObjectFileName("prj-3_Core")).toEqual({ id: "PRJ-3", title: "Core" });
-    expect(parseObjectFileName(" AREA-1  Work ")).toEqual({ id: "AREA-1", title: "Work" });
+    expect(parseObjectFileName(" TEAM-1  Work ")).toEqual({ id: "TEAM-1", title: "Work" });
   });
 
   it("uses the whole name as the title when there is no id or no title", () => {
@@ -71,6 +71,11 @@ describe("file name helpers", () => {
   });
 
   it("keeps the shared default prefixes", () => {
-    expect(SHARED_OBJECT_ID_PREFIXES).toEqual({ initiative: "INI", project: "PRJ", issue: "ISS" });
+    expect(SHARED_OBJECT_ID_PREFIXES).toEqual({
+      team: "TEAM",
+      initiative: "INI",
+      project: "PRJ",
+      issue: "ISS",
+    });
   });
 });

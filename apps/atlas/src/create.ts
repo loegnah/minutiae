@@ -2,7 +2,6 @@ import { FRONTMATTER_KEY_PREFIX, SHARED_FRONTMATTER_KEYS } from "@minutiae/share
 import {
   addObjectManifestIdPrefix,
   addObjectManifestUser,
-  isInObjectTypeFolder,
   objectIdPrefix,
   objectManifestPath,
   objectTypeFolder,
@@ -182,9 +181,4 @@ export async function planRetype(
   const id = allocateId(vault, type, prefix, []);
   const path = pathOfObject(type, id, cleanTitle);
   return vault.hasPath(path) ? { ok: false, reason: "exists", path } : { ok: true, id, path };
-}
-
-/** True for notes the tracker keeps as areas; Atlas leaves them where they are. */
-export function isTrackerArea(path: string): boolean {
-  return isInObjectTypeFolder(path, "area");
 }

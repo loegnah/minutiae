@@ -30,7 +30,7 @@ export interface Choice<T extends string = string> {
   color?: string | null;
 }
 
-export type HierarchyGlyphKind = "area" | "initiative" | "project" | "none";
+export type HierarchyGlyphKind = "team" | "initiative" | "project" | "none";
 
 export function statusGlyph(tone: StatusTone): ChoiceGlyph {
   return { className: `minutiae-tracker-status-dot is-tone-${tone}` };

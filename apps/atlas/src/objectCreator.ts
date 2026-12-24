@@ -8,7 +8,6 @@ import {
   type CreatedObject,
   createObject,
   formatCreatedAt,
-  isTrackerArea,
   planRetype,
 } from "./create";
 import { chooseOne, promptTitle } from "./dialogs";
@@ -53,10 +52,6 @@ export function chooseObjectRef(
 
 /** Makes the active note an object of a type the user picks, under a new id. */
 export async function setObjectType(app: App, objects: ObjectIndex, file: TFile): Promise<void> {
-  if (isTrackerArea(file.path)) {
-    new Notice("Areas belong to the tracker, so their type stays.");
-    return;
-  }
   const current = objects.get(file.path);
   const type = await chooseOne<ObjectType>(
     app,

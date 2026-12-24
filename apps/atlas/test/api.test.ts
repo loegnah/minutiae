@@ -113,9 +113,9 @@ function note(type: string, fields = "", body = ""): string {
 }
 
 const NOTES = {
-  "person/PER-1 Kim": note("person", 'mnt_organization: "[[ORG-1 Lab]]"\n'),
+  "person/PER-1 Kim": note("person", 'mnt_team: "[[TEAM-1 Lab]]"\n'),
   "person/PER-2 Lee": note("person"),
-  "organization/ORG-1 Lab": note("organization"),
+  "team/TEAM-1 Lab": note("team"),
   "initiative/INI-1 Core": note("initiative"),
   "decision/DEC-1 Use HTTP": note(
     "decision",
@@ -330,7 +330,7 @@ describe("updating Atlas objects", () => {
       ...NOTES,
       "note/NOTE-1 A": note(
         "note",
-        'mnt_related:\n  - "[[PER-1 Kim|Boss]]"\n  - "[[AREA-1 Work]]"\n  - "[[Daily note]]"\n',
+        'mnt_related:\n  - "[[PER-1 Kim|Boss]]"\n  - "[[BOOK-1 Work]]"\n  - "[[Daily note]]"\n',
       ),
     });
     const related = (await api.getEntity("note", "NOTE-1"))!.related as AtlasEntityRef[];
@@ -341,12 +341,12 @@ describe("updating Atlas objects", () => {
 
     expect(updated?.related).toMatchObject([
       { id: "PER-1" },
-      { type: null, id: "AREA-1" },
+      { type: null, id: "BOOK-1" },
       { type: null, title: "Daily note" },
       { id: "PER-2" },
     ]);
     const text = files.get("minutiae/object/note/NOTE-1 A.md")!;
-    for (const link of ["[[PER-1 Kim|Boss]]", "[[AREA-1 Work]]", "[[Daily note]]"]) {
+    for (const link of ["[[PER-1 Kim|Boss]]", "[[BOOK-1 Work]]", "[[Daily note]]"]) {
       expect(text).toContain(link);
     }
     await expect(

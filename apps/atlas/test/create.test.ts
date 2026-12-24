@@ -5,7 +5,6 @@ import {
   buildObjectNote,
   createObject,
   formatCreatedAt,
-  isTrackerArea,
   planRetype,
   prepareTypeFolder,
   serializeObjectNote,
@@ -135,7 +134,7 @@ describe("buildObjectNote", () => {
   });
 
   it("has no body for the other types without a default", () => {
-    for (const type of ["note", "person", "organization", "component"] as const) {
+    for (const type of ["note", "person", "team", "component"] as const) {
       expect(TYPE_SCHEMAS[type].defaultBody).toBe("");
       expect(buildObjectNote(type, NOW, {}).endsWith("---\n")).toBe(true);
     }
@@ -305,12 +304,5 @@ describe("planRetype", () => {
       reason: "empty-title",
       path: "",
     });
-  });
-});
-
-describe("isTrackerArea", () => {
-  it("is true below the area folder only", () => {
-    expect(isTrackerArea("minutiae/object/area/ARE-1 Work.md")).toBe(true);
-    expect(isTrackerArea("minutiae/object/note/NOTE-1 A.md")).toBe(false);
   });
 });

@@ -59,7 +59,7 @@ describe("creation buttons per layout", () => {
     ["initiative", [ini], "INI-1 Core", ["+ project"]],
     ["project", [note("project", "PRJ-1 P")], "PRJ-1 P", ["▣ 트래커에서 열기"]],
     ["person", [note("person", "PER-1 Kim")], "PER-1 Kim", ["+ 이 사람과 미팅"]],
-    ["organization", [note("organization", "ORG-1 Acme")], "ORG-1 Acme", ["+ 사람"]],
+    ["team", [note("team", "TEAM-1 Acme")], "TEAM-1 Acme", ["+ 사람"]],
     ["component", [note("component", "CMP-1 X")], "CMP-1 X", ["+ decision"]],
   ];
 
@@ -213,10 +213,10 @@ describe("hub buttons", () => {
     expect(plans).toEqual([{ type: "project", prefill: { mnt_initiative: "[[INI-1 Core]]" } }]);
   });
 
-  it("makes a person in the organization", async () => {
-    const { root, plans } = render([note("organization", "ORG-1 Acme")], "ORG-1 Acme");
+  it("makes a person in the team", async () => {
+    const { root, plans } = render([note("team", "TEAM-1 Acme")], "TEAM-1 Acme");
     await click(buttonLabeled(root, "+ 사람"));
-    expect(plans).toEqual([{ type: "person", prefill: { mnt_organization: "[[ORG-1 Acme]]" } }]);
+    expect(plans).toEqual([{ type: "person", prefill: { mnt_team: "[[TEAM-1 Acme]]" } }]);
   });
 
   it("makes a decision about the component", async () => {

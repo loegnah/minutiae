@@ -66,7 +66,7 @@ describe("homeModel", () => {
       ["initiative", 2],
       ["project", 3],
       ["person", 3],
-      ["organization", 1],
+      ["team", 1],
       ["component", 2],
     ]);
   });

@@ -3,7 +3,7 @@ import { AbstractInputSuggest } from "obsidian";
 import type { App } from "obsidian";
 
 import type { AtlasObject, ObjectIndex, ObjectRef } from "../objectIndex";
-import type { LinkTarget } from "../schema";
+import type { ObjectType } from "../schema";
 import { filterPickerObjects } from "./objectQuery";
 
 /** One suggestion row: type glyph, title, then the id and the type name. */
@@ -21,7 +21,7 @@ export class ObjectPicker extends AbstractInputSuggest<AtlasObject> {
     app: App,
     input: HTMLInputElement,
     private readonly objects: ObjectIndex,
-    private readonly target: LinkTarget | undefined,
+    private readonly target: ObjectType | undefined,
     private readonly onPick: (object: AtlasObject) => void,
   ) {
     super(app, input);

@@ -66,11 +66,11 @@ export function vaultNotes(overrides: { issueLinks?: boolean } = {}): Note[] {
     note("note", "NOTE-2 Beta", { links: { mnt_initiative: "INI-1 Core" } }),
     note("person", "PER-1 Kim", {
       fields: { mnt_role: "Lead" },
-      links: { mnt_organization: "ORG-1 Acme" },
+      links: { mnt_team: "TEAM-1 Acme" },
     }),
     note("person", "PER-2 Lee", {}),
     note("person", "PER-3 Pat", {}),
-    note("organization", "ORG-1 Acme", { fields: { mnt_description: "Partner" } }),
+    note("team", "TEAM-1 Acme", { fields: { mnt_description: "Partner" } }),
     note("component", "CMP-1 Tracker", {
       fields: { mnt_stack: ["TypeScript", "Obsidian"] },
       links: {

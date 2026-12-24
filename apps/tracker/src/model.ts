@@ -10,11 +10,8 @@ import { normalizeNoteLinks } from "./noteLinks";
 export const ENTITY_TYPES = TRACKER_ENTITY_TYPES;
 export type EntityType = TrackerEntityType;
 
-/** Written to a type folder's object.json when it has no `idPrefix` yet; Atlas does not create areas. */
-export const DEFAULT_ENTITY_ID_PREFIXES: Record<EntityType, string> = {
-  area: "AREA",
-  ...SHARED_OBJECT_ID_PREFIXES,
-};
+/** Written to a type folder's object.json when it has no `idPrefix` yet. */
+export const DEFAULT_ENTITY_ID_PREFIXES: Record<EntityType, string> = SHARED_OBJECT_ID_PREFIXES;
 
 /** The name the tracker adds to `usedBy` in each type folder's object.json. */
 export const TRACKER_OBJECT_USER = "tracker";
@@ -26,7 +23,7 @@ export const FRONTMATTER_KEYS = {
   status: "mnt_status",
   priority: "mnt_priority",
   labels: "mnt_labels",
-  area: "mnt_area",
+  team: "mnt_team",
   initiative: "mnt_initiative",
   project: "mnt_project",
   color: SHARED_FRONTMATTER_KEYS.color,
@@ -112,24 +109,24 @@ export interface IssueFilterState {
   labels: FilterClause<string> | null;
   project: FilterClause<string> | null;
   initiative: FilterClause<string> | null;
-  area: FilterClause<string> | null;
+  team: FilterClause<string> | null;
 }
 
 export interface ProjectFilterState {
   search: string;
   status: FilterClause<ProjectStatus> | null;
   initiative: FilterClause<string> | null;
-  area: FilterClause<string> | null;
+  team: FilterClause<string> | null;
 }
 
 export const ISSUE_SORT_FIELDS = ["manual", "priority", "title", "updated"] as const;
 export type IssueSortField = (typeof ISSUE_SORT_FIELDS)[number];
 
-export const ISSUE_SUB_GROUPS = ["area", "initiative", "project", "none"] as const;
+export const ISSUE_SUB_GROUPS = ["team", "initiative", "project", "none"] as const;
 export type IssueSubGroup = (typeof ISSUE_SUB_GROUPS)[number];
 
 export const ISSUE_SUB_GROUP_LABELS: Record<IssueSubGroup, string> = {
-  area: "Area",
+  team: "Team",
   initiative: "Initiative",
   project: "Project",
   none: "No sub-grouping",
@@ -215,16 +212,16 @@ export interface TrackerEntityBase {
   related: string[];
 }
 
-/** An ongoing sphere of responsibility (PARA "Area") that groups initiatives; it never completes. */
-export interface Area extends TrackerEntityBase {
-  type: "area";
+/** Groups initiatives and, in Atlas, the people who belong to it; it never completes. */
+export interface Team extends TrackerEntityBase {
+  type: "team";
   description: string;
 }
 
 export interface Initiative extends TrackerEntityBase {
   type: "initiative";
   status: InitiativeStatus;
-  areaRef: string | null;
+  teamRef: string | null;
   description: string;
   color: string | null;
   order: number | null;
@@ -254,12 +251,12 @@ export interface Issue extends TrackerEntityBase {
   completedAt: number | null;
 }
 
-export type TrackerEntity = Area | Initiative | Project | Issue;
-/** Entities with a workflow status; areas have none. */
+export type TrackerEntity = Team | Initiative | Project | Issue;
+/** Entities with a workflow status; teams have none. */
 export type StatusEntity = Initiative | Project | Issue;
 
 export interface TrackerSnapshot {
-  areas: Area[];
+  teams: Team[];
   initiatives: Initiative[];
   projects: Project[];
   issues: Issue[];
@@ -447,10 +444,10 @@ export function parseEntityFromFrontmatter(
     related: normalizeNoteLinks(frontmatter[FRONTMATTER_KEYS.related]),
   };
 
-  if (type === "area") {
+  if (type === "team") {
     return {
       ...base,
-      type: "area",
+      type: "team",
       description: readNonEmptyString(frontmatter[FRONTMATTER_KEYS.description]) ?? "",
     };
   }
@@ -460,7 +457,7 @@ export function parseEntityFromFrontmatter(
       ...base,
       type: "initiative",
       status: normalizeInitiativeStatus(frontmatter[FRONTMATTER_KEYS.status]),
-      areaRef: normalizeEntityRef(frontmatter[FRONTMATTER_KEYS.area]),
+      teamRef: normalizeEntityRef(frontmatter[FRONTMATTER_KEYS.team]),
       description: readNonEmptyString(frontmatter[FRONTMATTER_KEYS.description]) ?? "",
       color: normalizeEntityColor(frontmatter[FRONTMATTER_KEYS.color]),
       order: normalizeOrder(frontmatter[FRONTMATTER_KEYS.order]),

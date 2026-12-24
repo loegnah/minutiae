@@ -11,7 +11,7 @@ import {
 import { TRACKER_ENTITY_TYPES } from "../src/trackerApi";
 
 describe("MINUTIAE_OBJECT_TYPES", () => {
-  it("lists the nine Atlas-supported types in UI order and excludes area", () => {
+  it("lists the nine Atlas-supported types in UI order", () => {
     expect(ATLAS_OBJECT_TYPES).toEqual([
       "decision",
       "meeting",
@@ -20,14 +20,13 @@ describe("MINUTIAE_OBJECT_TYPES", () => {
       "initiative",
       "project",
       "person",
-      "organization",
+      "team",
       "component",
     ]);
-    expect(ATLAS_OBJECT_TYPES).not.toContain("area" as never);
   });
 
   it("derives the shared Atlas/Tracker types", () => {
-    expect(ATLAS_TRACKER_SHARED_TYPES).toEqual(["issue", "initiative", "project"]);
+    expect(ATLAS_TRACKER_SHARED_TYPES).toEqual(["issue", "initiative", "project", "team"]);
   });
 
   it("matches every tracker-supported entry with TRACKER_ENTITY_TYPES", () => {
@@ -37,7 +36,7 @@ describe("MINUTIAE_OBJECT_TYPES", () => {
 
   it("guards known, plugin-specific, unknown, non-string, and prototype names", () => {
     expect(isMinutiaeObjectType("decision")).toBe(true);
-    expect(isMinutiaeObjectType("area")).toBe(true);
+    expect(isMinutiaeObjectType("team")).toBe(true);
     expect(isMinutiaeObjectType("unknown")).toBe(false);
     expect(isMinutiaeObjectType(null)).toBe(false);
     expect(isMinutiaeObjectType(123)).toBe(false);
@@ -46,11 +45,11 @@ describe("MINUTIAE_OBJECT_TYPES", () => {
 
     expect(isAtlasObjectType("decision")).toBe(true);
     expect(isAtlasObjectType("issue")).toBe(true);
-    expect(isAtlasObjectType("area")).toBe(false);
+    expect(isAtlasObjectType("team")).toBe(true);
     expect(isAtlasObjectType("toString")).toBe(false);
     expect(isAtlasObjectType(undefined)).toBe(false);
 
-    expect(isTrackerObjectType("area")).toBe(true);
+    expect(isTrackerObjectType("team")).toBe(true);
     expect(isTrackerObjectType("issue")).toBe(true);
     expect(isTrackerObjectType("decision")).toBe(false);
     expect(isTrackerObjectType("constructor")).toBe(false);

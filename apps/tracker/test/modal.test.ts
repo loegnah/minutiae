@@ -203,7 +203,7 @@ async function submitNewIssue(defaultStatus?: IssueStatus): Promise<{
 }> {
   const created: CreateIssueInput[] = [];
   const store = {
-    getSnapshot: () => ({ areas: [], initiatives: [], projects: [], issues: [] }),
+    getSnapshot: () => ({ teams: [], initiatives: [], projects: [], issues: [] }),
     createIssue: async (input: CreateIssueInput) => {
       created.push(input);
     },
@@ -265,7 +265,7 @@ const growthInitiative = {
   id: "INI-1",
   title: "Growth",
   status: "active",
-  areaRef: null,
+  teamRef: null,
   description: "",
   color: "#112233",
   order: null,
@@ -276,7 +276,7 @@ const growthInitiative = {
 } satisfies Initiative;
 
 const pickerSnapshot = {
-  areas: [],
+  teams: [],
   initiatives: [growthInitiative],
   projects: [
     makeProject("PRJ-3", "Alphabet soup", "completed", null),

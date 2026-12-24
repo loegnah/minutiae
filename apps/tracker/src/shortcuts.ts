@@ -6,7 +6,7 @@ export type GlobalCommandId =
   | "create-issue"
   | "create-project"
   | "create-initiative"
-  | "create-area"
+  | "create-team"
   | "create-view"
   | "open-all-issues"
   | "open-projects"
@@ -40,9 +40,9 @@ export const TRACKER_GLOBAL_COMMANDS: readonly GlobalCommandSpec[] = [
     description: "Create a new initiative from anywhere",
   },
   {
-    id: "create-area",
-    name: "Create tracker area",
-    description: "Create a new area that groups initiatives",
+    id: "create-team",
+    name: "Create tracker team",
+    description: "Create a new team that groups initiatives",
   },
   {
     id: "create-view",

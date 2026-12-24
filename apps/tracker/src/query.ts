@@ -1,7 +1,7 @@
 import { resolveEntityColorHex } from "@minutiae/shared/entityColors";
 
 import {
-  type Area,
+  type Team,
   type EntityType,
   type FilterClause,
   ISSUE_PRIORITY_META,
@@ -26,7 +26,7 @@ export function getEntitiesOfType(
   type: EntityType,
 ): readonly TrackerEntity[] {
   return {
-    area: snapshot.areas,
+    team: snapshot.teams,
     initiative: snapshot.initiatives,
     project: snapshot.projects,
     issue: snapshot.issues,
@@ -51,7 +51,7 @@ export function createEmptyIssueFilters(): IssueFilterState {
     labels: null,
     project: null,
     initiative: null,
-    area: null,
+    team: null,
   };
 }
 
@@ -60,7 +60,7 @@ export function createEmptyProjectFilters(): ProjectFilterState {
     search: "",
     status: null,
     initiative: null,
-    area: null,
+    team: null,
   };
 }
 
@@ -81,7 +81,7 @@ export function cloneIssueFilters(filters?: IssueFilterState): IssueFilterState 
     labels: cloneClause(filters.labels),
     project: cloneClause(filters.project),
     initiative: cloneClause(filters.initiative),
-    area: cloneClause(filters.area),
+    team: cloneClause(filters.team),
   };
 }
 
@@ -91,7 +91,7 @@ export function cloneProjectFilters(filters?: ProjectFilterState): ProjectFilter
     search: filters.search ?? "",
     status: cloneClause(filters.status),
     initiative: cloneClause(filters.initiative),
-    area: cloneClause(filters.area),
+    team: cloneClause(filters.team),
   };
 }
 
@@ -103,7 +103,7 @@ export function hasActiveIssueFilters(filters: IssueFilterState): boolean {
     hasClauseValues(filters.labels) ||
     hasClauseValues(filters.project) ||
     hasClauseValues(filters.initiative) ||
-    hasClauseValues(filters.area)
+    hasClauseValues(filters.team)
   );
 }
 
@@ -112,7 +112,7 @@ export function hasActiveProjectFilters(filters: ProjectFilterState): boolean {
     filters.search.trim().length > 0 ||
     hasClauseValues(filters.status) ||
     hasClauseValues(filters.initiative) ||
-    hasClauseValues(filters.area)
+    hasClauseValues(filters.team)
   );
 }
 
@@ -133,10 +133,10 @@ export function pruneIssueFilters(
   const labels = new Set(collectAllLabels(snapshot.issues).map((label) => label.toLowerCase()));
   const projectIds = new Set(snapshot.projects.map((project) => project.id));
   const initiativeIds = new Set(snapshot.initiatives.map((initiative) => initiative.id));
-  const areaIds = new Set(snapshot.areas.map((area) => area.id));
+  const teamIds = new Set(snapshot.teams.map((team) => team.id));
   return {
     ...filters,
-    area: keepKnownValues(filters.area, (id) => id === "unassigned" || areaIds.has(id)),
+    team: keepKnownValues(filters.team, (id) => id === "unassigned" || teamIds.has(id)),
     labels: keepKnownValues(filters.labels, (label) => labels.has(label.toLowerCase())),
     project: keepKnownValues(filters.project, (id) => id === "unassigned" || projectIds.has(id)),
     initiative: keepKnownValues(
@@ -151,10 +151,10 @@ export function pruneProjectFilters(
   snapshot: TrackerSnapshot,
 ): ProjectFilterState {
   const initiativeIds = new Set(snapshot.initiatives.map((initiative) => initiative.id));
-  const areaIds = new Set(snapshot.areas.map((area) => area.id));
+  const teamIds = new Set(snapshot.teams.map((team) => team.id));
   return {
     ...filters,
-    area: keepKnownValues(filters.area, (id) => id === "unassigned" || areaIds.has(id)),
+    team: keepKnownValues(filters.team, (id) => id === "unassigned" || teamIds.has(id)),
     initiative: keepKnownValues(
       filters.initiative,
       (id) => id === "unassigned" || initiativeIds.has(id),
@@ -241,12 +241,12 @@ export function resolveInitiativeForProject(
   );
 }
 
-export function resolveAreaForInitiative(
+export function resolveTeamForInitiative(
   initiative: Initiative,
-  areas: readonly Area[],
-): Area | null {
-  if (!initiative.areaRef) return null;
-  return areas.find((area) => matchesEntityRef(area, initiative.areaRef!)) ?? null;
+  teams: readonly Team[],
+): Team | null {
+  if (!initiative.teamRef) return null;
+  return teams.find((team) => matchesEntityRef(team, initiative.teamRef!)) ?? null;
 }
 
 export function resolveInitiativeColor(initiative: Initiative): string | null {
@@ -264,25 +264,25 @@ export function resolveProjectColor(
   return parent ? resolveInitiativeColor(parent) : null;
 }
 
-export type HierarchySnapshot = Pick<TrackerSnapshot, "areas" | "initiatives" | "projects">;
+export type HierarchySnapshot = Pick<TrackerSnapshot, "teams" | "initiatives" | "projects">;
 
 export interface IssueAncestry {
   project: Project | null;
   initiative: Initiative | null;
-  area: Area | null;
+  team: Team | null;
 }
 
 /** Each link is optional, so any level may be null while the ones above it are null too. */
 export function resolveIssueAncestry(issue: Issue, snapshot: HierarchySnapshot): IssueAncestry {
   const project = resolveProjectForIssue(issue, snapshot.projects);
   const initiative = project ? resolveInitiativeForProject(project, snapshot.initiatives) : null;
-  const area = initiative ? resolveAreaForInitiative(initiative, snapshot.areas) : null;
-  return { project, initiative, area };
+  const team = initiative ? resolveTeamForInitiative(initiative, snapshot.teams) : null;
+  return { project, initiative, team };
 }
 
-export function getInitiativesForArea(snapshot: TrackerSnapshot, areaId: string): Initiative[] {
+export function getInitiativesForTeam(snapshot: TrackerSnapshot, teamId: string): Initiative[] {
   return snapshot.initiatives.filter(
-    (initiative) => resolveAreaForInitiative(initiative, snapshot.areas)?.id === areaId,
+    (initiative) => resolveTeamForInitiative(initiative, snapshot.teams)?.id === teamId,
   );
 }
 
@@ -339,12 +339,12 @@ export function filterIssues(
     if (!matchesSingleValueClause(issue.priority, filters.priority)) return false;
     if (!matchesMultiValueClause(issue.labels, filters.labels)) return false;
 
-    const { project, initiative, area } = resolveIssueAncestry(issue, snapshot);
+    const { project, initiative, team } = resolveIssueAncestry(issue, snapshot);
     if (!matchesSingleValueClause(project?.id ?? "unassigned", filters.project)) return false;
     if (!matchesSingleValueClause(initiative?.id ?? "unassigned", filters.initiative)) {
       return false;
     }
-    if (!matchesSingleValueClause(area?.id ?? "unassigned", filters.area)) return false;
+    if (!matchesSingleValueClause(team?.id ?? "unassigned", filters.team)) return false;
 
     if (search) {
       const haystack = [
@@ -357,7 +357,7 @@ export function filterIssues(
         project?.title ?? "",
         initiative?.id ?? "",
         initiative?.title ?? "",
-        area?.title ?? "",
+        team?.title ?? "",
       ]
         .join(" ")
         .toLowerCase();
@@ -379,9 +379,9 @@ export function filterProjects(
     if (!matchesSingleValueClause(project.status, filters.status)) return false;
 
     const parent = resolveInitiativeForProject(project, snapshot.initiatives);
-    const area = parent ? resolveAreaForInitiative(parent, snapshot.areas) : null;
+    const team = parent ? resolveTeamForInitiative(parent, snapshot.teams) : null;
     if (!matchesSingleValueClause(parent?.id ?? "unassigned", filters.initiative)) return false;
-    if (!matchesSingleValueClause(area?.id ?? "unassigned", filters.area)) return false;
+    if (!matchesSingleValueClause(team?.id ?? "unassigned", filters.team)) return false;
 
     if (search) {
       const haystack = [
@@ -391,7 +391,7 @@ export function filterProjects(
         project.description,
         parent?.id ?? "",
         parent?.title ?? "",
-        area?.title ?? "",
+        team?.title ?? "",
       ]
         .join(" ")
         .toLowerCase();
@@ -605,18 +605,18 @@ export function groupIssuesByProject(
 
 export type LaneSubGroup = Exclude<IssueSubGroup, "none">;
 
-type AreaLane = { kind: "area"; key: string; entity: Area | null };
+type TeamLane = { kind: "team"; key: string; entity: Team | null };
 
 export type HierarchyLane =
-  | AreaLane
+  | TeamLane
   | { kind: "initiative"; key: string; entity: Initiative | null }
   | { kind: "project"; key: string; entity: Project | null };
 
 export type IssueLane = HierarchyLane & { issues: Issue[] };
-export type ProjectLane = AreaLane & { projects: Project[] };
+export type ProjectLane = TeamLane & { projects: Project[] };
 
 export const LANE_FALLBACK_TITLES: Record<LaneSubGroup, string> = {
-  area: "No area",
+  team: "No team",
   initiative: "No initiative",
   project: "No project",
 };
@@ -653,43 +653,43 @@ export function groupIssuesIntoLanes(
 }
 
 /** Lanes run like issue lanes; their keys differ, so each board collapses its own. */
-export function groupProjectsIntoAreaLanes(
+export function groupProjectsIntoTeamLanes(
   projects: readonly Project[],
   snapshot: HierarchySnapshot,
 ): ProjectLane[] {
   const lanes = new Map<string, ProjectLane>();
   for (const project of projects) {
     const initiative = resolveInitiativeForProject(project, snapshot.initiatives);
-    const entity = initiative ? resolveAreaForInitiative(initiative, snapshot.areas) : null;
-    const key = `project-area:${entity?.id ?? ""}`;
+    const entity = initiative ? resolveTeamForInitiative(initiative, snapshot.teams) : null;
+    const key = `project-team:${entity?.id ?? ""}`;
     const lane = lanes.get(key);
     if (lane) lane.projects.push(project);
-    else lanes.set(key, { kind: "area", key, entity, projects: [project] });
+    else lanes.set(key, { kind: "team", key, entity, projects: [project] });
   }
   return [...lanes.values()].sort(compareLanes);
 }
 
-export interface AreaInitiativeGroup {
-  area: Area | null;
+export interface TeamInitiativeGroup {
+  team: Team | null;
   initiatives: Initiative[];
 }
 
-/** One group per area in snapshot order, including empty ones; unassigned initiatives come last. */
-export function groupInitiativesByArea(
+/** One group per team in snapshot order, including empty ones; unassigned initiatives come last. */
+export function groupInitiativesByTeam(
   initiatives: readonly Initiative[],
-  areas: readonly Area[],
-): AreaInitiativeGroup[] {
-  const groups = new Map<string, AreaInitiativeGroup>(
-    areas.map((area) => [area.id, { area, initiatives: [] }]),
+  teams: readonly Team[],
+): TeamInitiativeGroup[] {
+  const groups = new Map<string, TeamInitiativeGroup>(
+    teams.map((team) => [team.id, { team, initiatives: [] }]),
   );
   const unassigned: Initiative[] = [];
   for (const initiative of initiatives) {
-    const area = resolveAreaForInitiative(initiative, areas);
-    if (area) groups.get(area.id)!.initiatives.push(initiative);
+    const team = resolveTeamForInitiative(initiative, teams);
+    if (team) groups.get(team.id)!.initiatives.push(initiative);
     else unassigned.push(initiative);
   }
   const result = [...groups.values()];
-  if (unassigned.length > 0) result.push({ area: null, initiatives: unassigned });
+  if (unassigned.length > 0) result.push({ team: null, initiatives: unassigned });
   return result;
 }
 

@@ -243,12 +243,12 @@ export class SearchEngine {
   }
 }
 
-/** An area holds nearly everything, so it is only named for the notes directly in it. */
+/** A team holds nearly everything, so it is only named for the notes directly in it. */
 function trailOf(note: SearchNote, byPath: ReadonlyMap<string, SearchNote>): string[] {
   const seen = new Set([note.path]);
   const trail: string[] = [];
   let parent = note.parentPath ? byPath.get(note.parentPath) : undefined;
-  while (parent && !seen.has(parent.path) && !(parent.type === "area" && trail.length > 0)) {
+  while (parent && !seen.has(parent.path) && !(parent.type === "team" && trail.length > 0)) {
     seen.add(parent.path);
     trail.unshift(parent.title);
     parent = parent.parentPath ? byPath.get(parent.parentPath) : undefined;

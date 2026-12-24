@@ -862,7 +862,7 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
         sortField: "manual",
         hiddenStatuses: ["backlog", "canceled"],
         groupByProject: true,
-        subGroup: "area",
+        subGroup: "team",
         issueFilters: {
           ...createEmptyIssueFilters(),
           priority: { operator: "is", values: ["high", "urgent"] },
@@ -2240,14 +2240,14 @@ describe("TrackerWorkspace folds paused, done, and canceled issues out of regula
   });
 });
 
-function linkCoreInitiativeToWorkArea(harness: ReturnType<typeof createWorkspaceHarness>): void {
-  harness.vault.seed("minutiae/object/area/AREA-1 Work.md", trackerFrontmatter({ type: "area" }));
+function linkCoreInitiativeToWorkTeam(harness: ReturnType<typeof createWorkspaceHarness>): void {
+  harness.vault.seed("minutiae/object/team/TEAM-1 Work.md", trackerFrontmatter({ type: "team" }));
   harness.vault.seed(
     "minutiae/object/initiative/INI-1 Core.md",
     trackerFrontmatter({
       type: "initiative",
       status: "active",
-      area: "AREA-1",
+      team: "TEAM-1",
     }),
   );
   harness.store.refresh();
@@ -2260,16 +2260,16 @@ function issueIdsIn(el: {
 }
 
 describe("TrackerWorkspace sub-group lanes", () => {
-  it("splits the Kanban into area lanes under one shared column header row", () => {
+  it("splits the Kanban into team lanes under one shared column header row", () => {
     const harness = createWorkspaceHarness();
-    linkCoreInitiativeToWorkArea(harness);
+    linkCoreInitiativeToWorkTeam(harness);
     const { container } = harness;
 
     const lanes = container.querySelectorAll(".minutiae-tracker-lane");
-    expect(lanes.map((lane) => lane.dataset.laneKey)).toEqual(["area:AREA-1", "area:"]);
+    expect(lanes.map((lane) => lane.dataset.laneKey)).toEqual(["team:TEAM-1", "team:"]);
     expect(
       container.querySelectorAll(".minutiae-tracker-lane-title").map((el) => el.textContent),
-    ).toEqual(["Work", "No area"]);
+    ).toEqual(["Work", "No team"]);
     expect(
       container
         .querySelector(".minutiae-tracker-lane-columns")!
@@ -2284,12 +2284,12 @@ describe("TrackerWorkspace sub-group lanes", () => {
     expect(issueIdsIn(looseBacklog)).toEqual(["ISS-4"]);
   });
 
-  it("caps each area lane Done cell at 20 recent items and enables scrolling at 6+", () => {
+  it("caps each team lane Done cell at 20 recent items and enables scrolling at 6+", () => {
     const requests: IssueArchiveRequest[] = [];
     const harness = createWorkspaceHarness({
       onShowIssueArchive: (request) => requests.push(request),
     });
-    linkCoreInitiativeToWorkArea(harness);
+    linkCoreInitiativeToWorkTeam(harness);
     const { container, vault, store } = harness;
     const baseMs = Date.now() - 3_600_000;
     const pad = (value: number) => String(value).padStart(2, "0");
@@ -2321,13 +2321,13 @@ describe("TrackerWorkspace sub-group lanes", () => {
         .querySelector(`.minutiae-tracker-lane[data-lane-key="${laneKey}"]`)!
         .querySelector(".minutiae-tracker-done-column.minutiae-tracker-lane-cell")!;
 
-    const workDone = doneCell("area:AREA-1");
+    const workDone = doneCell("team:TEAM-1");
     expect(issueIdsIn(workDone.querySelector(".minutiae-tracker-column-body")!)).toHaveLength(20);
     expect(workDone.classList.contains("is-scroll-capped")).toBe(true);
 
-    const noAreaDone = doneCell("area:");
-    expect(issueIdsIn(noAreaDone.querySelector(".minutiae-tracker-column-body")!)).toHaveLength(5);
-    expect(noAreaDone.classList.contains("is-scroll-capped")).toBe(false);
+    const noTeamDone = doneCell("team:");
+    expect(issueIdsIn(noTeamDone.querySelector(".minutiae-tracker-column-body")!)).toHaveLength(5);
+    expect(noTeamDone.classList.contains("is-scroll-capped")).toBe(false);
 
     expect(container.querySelector('button[data-archive-status="done"]')!.textContent).toBe(
       "View all 27",
@@ -2335,12 +2335,12 @@ describe("TrackerWorkspace sub-group lanes", () => {
 
     seedLaneDone("ISS-N6", null, baseMs + 60_000);
     store.refresh();
-    expect(doneCell("area:").classList.contains("is-scroll-capped")).toBe(true);
+    expect(doneCell("team:").classList.contains("is-scroll-capped")).toBe(true);
   });
 
   it("keeps a dragged card inside its own lane", async () => {
     const harness = createWorkspaceHarness();
-    linkCoreInitiativeToWorkArea(harness);
+    linkCoreInitiativeToWorkTeam(harness);
     const { container, store } = harness;
     const dataTransfer = {
       effectAllowed: "",
@@ -2358,7 +2358,7 @@ describe("TrackerWorkspace sub-group lanes", () => {
       .dispatch("dragstart", {
         dataTransfer,
       });
-    const otherLane = laneBody("area:AREA-1", "progressing");
+    const otherLane = laneBody("team:TEAM-1", "progressing");
     otherLane.dispatch("dragover", { clientY: 10, dataTransfer });
     expect(otherLane.classList.contains("is-drag-over")).toBe(false);
     otherLane.dispatch("drop", { clientY: 10, dataTransfer });
@@ -2372,7 +2372,7 @@ describe("TrackerWorkspace sub-group lanes", () => {
       .dispatch("dragstart", {
         dataTransfer,
       });
-    const ownLane = laneBody("area:", "progressing");
+    const ownLane = laneBody("team:", "progressing");
     ownLane.dispatch("dragover", { clientY: 10, dataTransfer });
     ownLane.dispatch("drop", { clientY: 10, dataTransfer });
     await Promise.resolve();
@@ -2384,7 +2384,7 @@ describe("TrackerWorkspace sub-group lanes", () => {
   it("switches the sub-group from Display and stores it on the active viewer", () => {
     const viewSource = createMemoryBoardViewSource();
     const harness = createWorkspaceHarness({}, viewSource);
-    linkCoreInitiativeToWorkArea(harness);
+    linkCoreInitiativeToWorkTeam(harness);
     const { container } = harness;
     const laneKeys = () =>
       container.querySelectorAll(".minutiae-tracker-lane").map((lane) => lane.dataset.laneKey);
@@ -2405,11 +2405,11 @@ describe("TrackerWorkspace sub-group lanes", () => {
 
   it("builds lanes only from issues the board renders", () => {
     const harness = createWorkspaceHarness();
-    linkCoreInitiativeToWorkArea(harness);
+    linkCoreInitiativeToWorkTeam(harness);
     harness.vault.seed(
-      "minutiae/object/area/AREA-2 Health.md",
+      "minutiae/object/team/TEAM-2 Health.md",
       trackerFrontmatter({
-        type: "area",
+        type: "team",
       }),
     );
     harness.vault.seed(
@@ -2417,7 +2417,7 @@ describe("TrackerWorkspace sub-group lanes", () => {
       trackerFrontmatter({
         type: "initiative",
         status: "active",
-        area: "AREA-2",
+        team: "TEAM-2",
       }),
     );
     harness.vault.seed(
@@ -2447,7 +2447,7 @@ describe("TrackerWorkspace sub-group lanes", () => {
       harness.container
         .querySelectorAll(".minutiae-tracker-lane")
         .map((lane) => lane.dataset.laneKey),
-    ).toEqual(["area:AREA-1", "area:"]);
+    ).toEqual(["team:TEAM-1", "team:"]);
   });
 
   it("shows no lane header when every issue falls into one lane", () => {
@@ -2457,11 +2457,11 @@ describe("TrackerWorkspace sub-group lanes", () => {
 
   it("nests List status groups inside lanes", () => {
     const harness = createWorkspaceHarness();
-    linkCoreInitiativeToWorkArea(harness);
+    linkCoreInitiativeToWorkTeam(harness);
     harness.workspace.setViewMode("list");
 
     const lanes = harness.container.querySelectorAll(".minutiae-tracker-list-lane");
-    expect(lanes.map((lane) => lane.dataset.laneKey)).toEqual(["area:AREA-1", "area:"]);
+    expect(lanes.map((lane) => lane.dataset.laneKey)).toEqual(["team:TEAM-1", "team:"]);
     expect(
       harness.container
         .querySelectorAll(".minutiae-tracker-list-row")
@@ -2789,38 +2789,38 @@ describe("TrackerWorkspace summary", () => {
 });
 
 describe("TrackerWorkspace initiatives overview", () => {
-  it("groups initiative cards into area sections and creates initiatives inside an area", () => {
+  it("groups initiative cards into team sections and creates initiatives inside a team", () => {
     const created: (string | null | undefined)[] = [];
     const harness = createWorkspaceHarness({
-      onCreateInitiative: (defaults) => created.push(defaults?.areaId),
+      onCreateInitiative: (defaults) => created.push(defaults?.teamId),
     });
-    linkCoreInitiativeToWorkArea(harness);
+    linkCoreInitiativeToWorkTeam(harness);
     harness.vault.seed(
-      "minutiae/object/area/AREA-2 Health.md",
+      "minutiae/object/team/TEAM-2 Health.md",
       trackerFrontmatter({
-        type: "area",
+        type: "team",
       }),
     );
     harness.store.refresh();
     harness.workspace.setScope({ kind: "initiatives" });
 
-    const sections = harness.container.querySelectorAll(".minutiae-tracker-area-section");
-    expect(sections.map((section) => section.dataset.areaId)).toEqual(["AREA-1", "AREA-2"]);
+    const sections = harness.container.querySelectorAll(".minutiae-tracker-team-section");
+    expect(sections.map((section) => section.dataset.teamId)).toEqual(["TEAM-1", "TEAM-2"]);
     expect(sections[0].querySelectorAll(".minutiae-tracker-overview-card").length).toBe(1);
-    expect(sections[1].querySelector(".minutiae-tracker-area-empty")).not.toBeNull();
+    expect(sections[1].querySelector(".minutiae-tracker-team-empty")).not.toBeNull();
 
-    sections[1].querySelector('[data-action="create-initiative-in-area"]')!.dispatch("click");
-    expect(created).toEqual(["AREA-2"]);
+    sections[1].querySelector('[data-action="create-initiative-in-team"]')!.dispatch("click");
+    expect(created).toEqual(["TEAM-2"]);
   });
 });
 
-describe("TrackerWorkspace project area lanes", () => {
-  const WORK_LANE = "project-area:AREA-1";
-  const NO_AREA_LANE = "project-area:";
+describe("TrackerWorkspace project team lanes", () => {
+  const WORK_LANE = "project-team:TEAM-1";
+  const NO_TEAM_LANE = "project-team:";
 
   function createLanedProjectsBoard() {
     const harness = createWorkspaceHarness();
-    linkCoreInitiativeToWorkArea(harness);
+    linkCoreInitiativeToWorkTeam(harness);
     harness.workspace.setScope({ kind: "projects" });
     const lane = (key: string) =>
       harness.container.querySelector(`.minutiae-tracker-lane[data-lane-key="${key}"]`)!;
@@ -2859,27 +2859,27 @@ describe("TrackerWorkspace project area lanes", () => {
     });
   }
 
-  it("splits the Kanban into area lanes under one shared column header row", () => {
+  it("splits the Kanban into team lanes under one shared column header row", () => {
     const { container, cell } = createLanedProjectsBoard();
     const lanes = container.querySelectorAll(".minutiae-tracker-lane");
-    expect(lanes.map((lane) => lane.dataset.laneKey)).toEqual([WORK_LANE, NO_AREA_LANE]);
+    expect(lanes.map((lane) => lane.dataset.laneKey)).toEqual([WORK_LANE, NO_TEAM_LANE]);
     expect(
       container.querySelectorAll(".minutiae-tracker-lane-title").map((el) => el.textContent),
-    ).toEqual(["Work", "No area"]);
+    ).toEqual(["Work", "No team"]);
     expect(container.querySelectorAll(".minutiae-tracker-column-header").length).toBe(
       PROJECT_STATUSES.length,
     );
     expect(projectIdsIn(cell(WORK_LANE, "progressing"), ".minutiae-tracker-card")).toEqual([
       "PRJ-1",
     ]);
-    expect(projectIdsIn(cell(NO_AREA_LANE, "ongoing"), ".minutiae-tracker-card")).toEqual([
+    expect(projectIdsIn(cell(NO_TEAM_LANE, "ongoing"), ".minutiae-tracker-card")).toEqual([
       "PRJ-2",
     ]);
   });
 
   it("changes status inside a lane and rejects a drop on another lane", async () => {
     const { cell, dragProject, findProject } = createLanedProjectsBoard();
-    await dragProject("PRJ-1", cell(NO_AREA_LANE, "planned"));
+    await dragProject("PRJ-1", cell(NO_TEAM_LANE, "planned"));
     expect(findProject("PRJ-1").status).toBe("progressing");
 
     await dragProject("PRJ-1", cell(WORK_LANE, "planned"));
@@ -2890,7 +2890,7 @@ describe("TrackerWorkspace project area lanes", () => {
     const { cell, dragProject, findProject, store } = createLanedProjectsBoard();
     await store.updateProject("PRJ-1", { status: "ongoing" });
     const orderBefore = findProject("PRJ-2").order;
-    await dragProject("PRJ-2", cell(NO_AREA_LANE, "ongoing"));
+    await dragProject("PRJ-2", cell(NO_TEAM_LANE, "ongoing"));
     expect(findProject("PRJ-2").order).toBe(orderBefore);
   });
 
@@ -2906,14 +2906,14 @@ describe("TrackerWorkspace project area lanes", () => {
     await board.store.updateProject("PRJ-1", { status: "completed" });
     board.workspace.setViewMode("list");
     expect(
-      [WORK_LANE, NO_AREA_LANE].map((key) =>
+      [WORK_LANE, NO_TEAM_LANE].map((key) =>
         projectIdsIn(board.lane(key), ".minutiae-tracker-list-row"),
       ),
     ).toEqual([["PRJ-1"], ["PRJ-2"]]);
     expect(selectNextIds(board, 2)).toEqual(["PRJ-1", "PRJ-2"]);
   });
 
-  it("shows no lanes when every project shares one area", () => {
+  it("shows no lanes when every project shares one team", () => {
     const { container, workspace } = createWorkspaceHarness();
     workspace.setScope({ kind: "projects" });
     expect(container.querySelector(".minutiae-tracker-lane")).toBeNull();

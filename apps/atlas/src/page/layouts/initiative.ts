@@ -140,7 +140,7 @@ function renderPeople(ctx: LayoutContext, model: InitiativeModel, container: HTM
 function above(ctx: LayoutContext, model: InitiativeModel, container: HTMLElement): void {
   const { openObject } = ctx.actions;
   objectHeader(container, ctx, {
-    hiddenKeys: [CREATED_KEY, STATUS_KEY, "mnt_color", "mnt_area"],
+    hiddenKeys: [CREATED_KEY, STATUS_KEY, "mnt_color", "mnt_team"],
     after: (element) =>
       statGrid(element, [
         { value: model.stats.activeProjects, label: "active projects" },

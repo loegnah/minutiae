@@ -4,7 +4,6 @@ import {
   ATLAS_OBJECT_TYPES,
   ATLAS_TRACKER_SHARED_TYPES,
   type AtlasObjectType,
-  type MinutiaeObjectType,
   isAtlasObjectType,
 } from "@minutiae/shared/objectTypes";
 
@@ -14,15 +13,12 @@ export type ObjectType = AtlasObjectType;
 /** Documents center on the body; hubs center on the objects linked to them. */
 export type ObjectGroup = "doc" | "hub";
 
-/** Includes the tracker-only `area` type; Atlas links to areas but never creates them. */
-export type LinkTarget = MinutiaeObjectType;
-
 export type FieldSpec = { key: string; readOnly?: boolean } & (
   | { kind: "text"; multiple?: boolean }
   | { kind: "number" | "date" | "datetime" | "checkbox" }
   | { kind: "choice"; choices: readonly string[] }
   /** Without a target, any object type is allowed. */
-  | { kind: "link"; target?: LinkTarget; multiple?: boolean }
+  | { kind: "link"; target?: ObjectType; multiple?: boolean }
 );
 export type FieldKind = FieldSpec["kind"];
 
@@ -106,7 +102,7 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
     fields: [
       { key: KEYS.color, kind: "text", readOnly: true },
       { key: "mnt_status", kind: "text", readOnly: true },
-      { key: "mnt_area", kind: "link", target: "area", readOnly: true },
+      { key: "mnt_team", kind: "link", target: "team", readOnly: true },
     ],
     defaultBody: "",
   },
@@ -126,16 +122,16 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
     group: "hub",
     idPrefix: "PER",
     fields: [
-      { key: "mnt_organization", kind: "link", target: "organization" },
+      { key: "mnt_team", kind: "link", target: "team" },
       { key: "mnt_role", kind: "text" },
       { key: "mnt_email", kind: "text" },
     ],
     defaultBody: "",
   },
-  organization: {
-    type: "organization",
+  team: {
+    type: "team",
     group: "hub",
-    idPrefix: "ORG",
+    idPrefix: SHARED_OBJECT_ID_PREFIXES.team,
     fields: [],
     defaultBody: "",
   },

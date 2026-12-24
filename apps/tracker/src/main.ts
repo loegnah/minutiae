@@ -15,7 +15,7 @@ import {
 } from "./boardView";
 import { pickPreferredTrackerLeaf, revealAndFocusLeaf } from "./leafFocus";
 import {
-  AreaModal,
+  TeamModal,
   CustomViewModal,
   InitiativeModal,
   IssueModal,
@@ -99,8 +99,8 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       "create-initiative": () => {
         new InitiativeModal(this.app, this.store).open();
       },
-      "create-area": () => {
-        new AreaModal(this.app, this.store).open();
+      "create-team": () => {
+        new TeamModal(this.app, this.store).open();
       },
       "open-all-issues": () => void this.openScope({ kind: "all" }),
       "open-projects": () => void this.openScope({ kind: "projects" }),

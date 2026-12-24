@@ -1,5 +1,5 @@
 import { linkedObjectPlan } from "../../createPlans";
-import { organizationOverview, stringField } from "../../objectGraph";
+import { teamOverview, stringField } from "../../objectGraph";
 import { type ObjectRef, refOf } from "../../objectIndex";
 import { layoutGrid, objectList, objectListItem, panel, personCard } from "../blocks";
 import { type LayoutContext, type ModelEnv, defineLayout } from "../context";
@@ -15,16 +15,15 @@ import {
   toDated,
 } from "./common";
 
-export interface OrganizationModel {
+export interface TeamModel {
   people: { ref: ObjectRef; role: string | null }[];
-  /** Reached through the people: the initiatives of the meetings they attended. */
   initiatives: ObjectRef[];
   meetings: DatedRef[];
   meetingCount: number;
 }
 
-export function organizationModel({ object, graph }: ModelEnv): OrganizationModel {
-  const overview = organizationOverview(graph, object.path);
+export function teamModel({ object, graph }: ModelEnv): TeamModel {
+  const overview = teamOverview(graph, object.path);
   return {
     people: overview.people.map((person) => ({
       ref: refOf(person),
@@ -36,7 +35,7 @@ export function organizationModel({ object, graph }: ModelEnv): OrganizationMode
   };
 }
 
-function above(ctx: LayoutContext, model: OrganizationModel, container: HTMLElement): void {
+function above(ctx: LayoutContext, model: TeamModel, container: HTMLElement): void {
   const { openObject } = ctx.actions;
   objectHeader(container, ctx, { hiddenKeys: [CREATED_KEY] });
 
@@ -49,7 +48,7 @@ function above(ctx: LayoutContext, model: OrganizationModel, container: HTMLElem
         small: true,
         run: () =>
           ctx.actions.createObject(
-            linkedObjectPlan("person", "mnt_organization", selfLinktext(ctx), false),
+            linkedObjectPlan("person", "mnt_team", selfLinktext(ctx), false),
           ),
       }),
   });
@@ -64,19 +63,19 @@ function above(ctx: LayoutContext, model: OrganizationModel, container: HTMLElem
   }
 
   const related = layoutGrid(container, "two");
-  const initiatives = panel(related, { title: "관련 initiative", count: model.initiatives.length });
+  const initiatives = panel(related, { title: "담당 initiative", count: model.initiatives.length });
   objectList(
     initiatives.body,
-    model.initiatives.map((ref) => objectListItem(ref, openObject, { via: "via people" })),
-    "관련 initiative 없음",
+    model.initiatives.map((ref) => objectListItem(ref, openObject)),
+    "담당 initiative 없음",
   );
   const meetings = panel(related, { title: "최근 meeting", count: model.meetingCount });
   objectList(meetings.body, datedItems(model.meetings, openObject), "meeting 없음");
   memoBar(container, ctx);
 }
 
-export const organizationLayout = defineLayout<OrganizationModel>({
+export const teamLayout = defineLayout<TeamModel>({
   collapseBody: true,
-  model: organizationModel,
+  model: teamModel,
   above,
 });

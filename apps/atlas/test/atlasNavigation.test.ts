@@ -37,10 +37,10 @@ describe("resolveAtlasScreen", () => {
     }
   });
 
-  it("returns null for tracker-only area notes, regular notes, empty markdown leaves, other views, and null", () => {
+  it("returns null for unknown object types, regular notes, empty markdown leaves, other views, and null", () => {
     expect(
       resolveAtlasScreen(
-        { kind: "markdown", filePath: "minutiae/object/area/AREA-1 Sample.md" },
+        { kind: "markdown", filePath: "minutiae/object/book/BOOK-1 Sample.md" },
         objects,
       ),
     ).toBeNull();
@@ -54,11 +54,11 @@ describe("resolveAtlasScreen", () => {
 
   it("guards against a non-Atlas object type appearing in the index lookup", () => {
     const fakeObjects = {
-      get: () => ({ type: "area" }) as unknown as ReturnType<ObjectIndex["get"]>,
+      get: () => ({ type: "book" }) as unknown as ReturnType<ObjectIndex["get"]>,
     };
     expect(
       resolveAtlasScreen(
-        { kind: "markdown", filePath: "minutiae/object/area/AREA-1 Sample.md" },
+        { kind: "markdown", filePath: "minutiae/object/book/BOOK-1 Sample.md" },
         fakeObjects,
       ),
     ).toBeNull();

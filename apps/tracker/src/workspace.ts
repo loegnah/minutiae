@@ -22,7 +22,7 @@ import {
   statusGlyph,
 } from "./choices";
 import {
-  type Area,
+  type Team,
   type FilterClause,
   type FilterOperator,
   INITIATIVE_STATUS_META,
@@ -53,7 +53,7 @@ import {
 } from "./model";
 import {
   KANBAN_ISSUE_COLUMNS,
-  type AreaInitiativeGroup,
+  type TeamInitiativeGroup,
   type HierarchyLane,
   type IssueLane,
   type KanbanIssueColumn,
@@ -76,11 +76,11 @@ import {
   getVisibleProjectStatuses,
   groupIssuesIntoLanes,
   laneTitle,
-  groupInitiativesByArea,
+  groupInitiativesByTeam,
   groupIssuesByProject,
   groupIssuesByStatus,
   groupProjectsByStatus,
-  groupProjectsIntoAreaLanes,
+  groupProjectsIntoTeamLanes,
   hasActiveIssueFilters,
   hasActiveProjectFilters,
   pruneIssueFilters,
@@ -122,10 +122,10 @@ function applyEntityColor(el: HTMLElement, hex: string | null): void {
 }
 
 export interface TrackerWorkspaceActions {
-  onCreateArea?(): void;
-  onEditArea?(area: Area): void;
-  onContextMenuArea?(area: Area, event: MouseEvent): void;
-  onCreateInitiative(defaults?: { areaId?: string | null }): void;
+  onCreateTeam?(): void;
+  onEditTeam?(team: Team): void;
+  onContextMenuTeam?(team: Team, event: MouseEvent): void;
+  onCreateInitiative(defaults?: { teamId?: string | null }): void;
   onEditInitiative(initiative: Initiative): void;
   onCreateProject(defaults: { initiativeId?: string | null; status?: ProjectStatus }): void;
   onEditProject(project: Project): void;
@@ -200,7 +200,7 @@ interface DraggingItem {
   laneKey?: string;
 }
 
-type IssueFilterField = "status" | "priority" | "labels" | "project" | "initiative" | "area";
+type IssueFilterField = "status" | "priority" | "labels" | "project" | "initiative" | "team";
 
 const ISSUE_CLAUSE_FIELDS = [
   "status",
@@ -208,7 +208,7 @@ const ISSUE_CLAUSE_FIELDS = [
   "labels",
   "project",
   "initiative",
-  "area",
+  "team",
 ] as const satisfies readonly IssueFilterField[];
 
 /** Hierarchy clauses a scope already pins down are neither offered nor applied there. */
@@ -224,7 +224,7 @@ function setIssueClause(
 ): void {
   (filters as unknown as Record<IssueFilterField, FilterClause<string> | null>)[field] = clause;
 }
-type ProjectFilterField = "status" | "initiative" | "area";
+type ProjectFilterField = "status" | "initiative" | "team";
 
 type OpenPopover =
   | { kind: "display" }
@@ -486,7 +486,7 @@ export class TrackerWorkspace {
     if (this.getActiveSavedView()) return stored;
     const filters = pruneProjectFilters(stored, this.store.getSnapshot());
     return this.scope.kind === "initiative"
-      ? { ...filters, initiative: null, area: null }
+      ? { ...filters, initiative: null, team: null }
       : filters;
   }
 
@@ -495,7 +495,7 @@ export class TrackerWorkspace {
     if (this.scope.kind === "initiative") {
       const stored = cloneProjectFilters(this.getActiveView().projectFilters);
       merged.initiative = stored.initiative;
-      merged.area = stored.area;
+      merged.team = stored.team;
     }
     this.updateActiveView({ projectFilters: merged }, rerenderToolbar ? "all" : "keep-toolbar");
   }
@@ -1193,12 +1193,12 @@ export class TrackerWorkspace {
     }
 
     if (boardKind === "initiatives") {
-      if (this.actions.onCreateArea) {
-        const newAreaBtn = this.el("button", "minutiae-tracker-secondary-btn", "+ New Area");
-        newAreaBtn.type = "button";
-        newAreaBtn.dataset.action = "create-area";
-        newAreaBtn.addEventListener("click", () => this.actions.onCreateArea?.());
-        right.appendChild(newAreaBtn);
+      if (this.actions.onCreateTeam) {
+        const newTeamBtn = this.el("button", "minutiae-tracker-secondary-btn", "+ New Team");
+        newTeamBtn.type = "button";
+        newTeamBtn.dataset.action = "create-team";
+        newTeamBtn.addEventListener("click", () => this.actions.onCreateTeam?.());
+        right.appendChild(newTeamBtn);
       }
       const newInitBtn = this.el("button", "minutiae-tracker-primary-btn", "+ New Initiative");
       newInitBtn.type = "button";
@@ -1536,16 +1536,16 @@ export class TrackerWorkspace {
         })),
       ],
     };
-    const areaField: FilterField = {
-      key: "area",
-      label: "Area",
-      glyph: hierarchyGlyph("area"),
+    const teamField: FilterField = {
+      key: "team",
+      label: "Team",
+      glyph: hierarchyGlyph("team"),
       options: [
-        { value: "unassigned", label: "No area", glyph: hierarchyGlyph("none") },
-        ...snapshot.areas.map((area) => ({
-          value: area.id,
-          label: area.title,
-          glyph: hierarchyGlyph("area"),
+        { value: "unassigned", label: "No team", glyph: hierarchyGlyph("none") },
+        ...snapshot.teams.map((team) => ({
+          value: team.id,
+          label: team.title,
+          glyph: hierarchyGlyph("team"),
         })),
       ],
     };
@@ -1559,7 +1559,7 @@ export class TrackerWorkspace {
       };
       return this.scope.kind === "initiative"
         ? [statusField]
-        : [statusField, initiativeField, areaField];
+        : [statusField, initiativeField, teamField];
     }
 
     const fields: FilterField[] = [
@@ -1605,7 +1605,7 @@ export class TrackerWorkspace {
       });
     }
     if (applicable.has("initiative")) fields.push(initiativeField);
-    if (applicable.has("area")) fields.push(areaField);
+    if (applicable.has("team")) fields.push(teamField);
 
     return fields;
   }
@@ -1632,7 +1632,7 @@ export class TrackerWorkspace {
       const next = cloneProjectFilters(this.getEffectiveProjectFilters());
       if (fieldKey === "status") next.status = normalized as FilterClause<ProjectStatus> | null;
       else if (fieldKey === "initiative") next.initiative = normalized;
-      else if (fieldKey === "area") next.area = normalized;
+      else if (fieldKey === "team") next.team = normalized;
       this.updateEffectiveProjectFilters(next, true);
       return;
     }
@@ -1644,7 +1644,7 @@ export class TrackerWorkspace {
     else if (fieldKey === "labels") next.labels = normalized;
     else if (fieldKey === "project") next.project = normalized;
     else if (fieldKey === "initiative") next.initiative = normalized;
-    else if (fieldKey === "area") next.area = normalized;
+    else if (fieldKey === "team") next.team = normalized;
     this.updateEffectiveIssueFilters(next, true);
   }
 
@@ -1835,8 +1835,8 @@ export class TrackerWorkspace {
         ),
       );
     }
-    if (filters.area) {
-      container.appendChild(this.createAreaFilterChip("issues", snapshot, filters.area));
+    if (filters.team) {
+      container.appendChild(this.createTeamFilterChip("issues", snapshot, filters.team));
     }
   }
 
@@ -1865,19 +1865,19 @@ export class TrackerWorkspace {
         ),
       );
     }
-    if (filters.area) {
-      container.appendChild(this.createAreaFilterChip("projects", snapshot, filters.area));
+    if (filters.team) {
+      container.appendChild(this.createTeamFilterChip("projects", snapshot, filters.team));
     }
   }
 
-  private createAreaFilterChip(
+  private createTeamFilterChip(
     boardKind: "issues" | "projects",
     snapshot: TrackerSnapshot,
     clause: FilterClause<string>,
   ): HTMLElement {
-    const areaNames = new Map(snapshot.areas.map((a) => [a.id, a.title]));
-    return this.createFilterChip(boardKind, "area", "Area", clause, (v) =>
-      v === "unassigned" ? "No area" : (areaNames.get(v) ?? v),
+    const teamNames = new Map(snapshot.teams.map((a) => [a.id, a.title]));
+    return this.createFilterChip(boardKind, "team", "Team", clause, (v) =>
+      v === "unassigned" ? "No team" : (teamNames.get(v) ?? v),
     );
   }
 
@@ -2036,7 +2036,7 @@ export class TrackerWorkspace {
   }
 
   private renderInitiativesOverview(snapshot: TrackerSnapshot): void {
-    if (snapshot.initiatives.length === 0 && snapshot.areas.length === 0) {
+    if (snapshot.initiatives.length === 0 && snapshot.teams.length === 0) {
       const empty = this.el("div", "minutiae-tracker-empty-state");
       empty.appendChild(this.el("div", "minutiae-tracker-empty-title", "No initiatives yet"));
       empty.appendChild(
@@ -2054,7 +2054,7 @@ export class TrackerWorkspace {
       return;
     }
 
-    const sections = groupInitiativesByArea(snapshot.initiatives, snapshot.areas);
+    const sections = groupInitiativesByTeam(snapshot.initiatives, snapshot.teams);
     this.selectionLayout = {
       kind: "grid",
       items: sections.flatMap((section) =>
@@ -2064,13 +2064,13 @@ export class TrackerWorkspace {
         })),
       ),
     };
-    const showAreaHeaders = snapshot.areas.length > 0;
+    const showTeamHeaders = snapshot.teams.length > 0;
     for (const section of sections) {
-      const sectionEl = this.el("section", "minutiae-tracker-area-section");
-      sectionEl.dataset.areaId = section.area?.id ?? "";
-      if (showAreaHeaders) sectionEl.appendChild(this.createAreaSectionHeader(section));
+      const sectionEl = this.el("section", "minutiae-tracker-team-section");
+      sectionEl.dataset.teamId = section.team?.id ?? "";
+      if (showTeamHeaders) sectionEl.appendChild(this.createTeamSectionHeader(section));
       if (section.initiatives.length === 0) {
-        sectionEl.appendChild(this.el("div", "minutiae-tracker-area-empty", "No initiatives yet"));
+        sectionEl.appendChild(this.el("div", "minutiae-tracker-team-empty", "No initiatives yet"));
       } else {
         const grid = this.el("div", "minutiae-tracker-overview-grid");
         for (const initiative of section.initiatives) {
@@ -2082,39 +2082,39 @@ export class TrackerWorkspace {
     }
   }
 
-  private createAreaSectionHeader(section: AreaInitiativeGroup): HTMLElement {
-    const { area } = section;
-    const header = this.el("div", "minutiae-tracker-area-header");
+  private createTeamSectionHeader(section: TeamInitiativeGroup): HTMLElement {
+    const { team } = section;
+    const header = this.el("div", "minutiae-tracker-team-header");
     header.appendChild(
-      this.el("span", `minutiae-tracker-lane-glyph is-kind-${area ? "area" : "none"}`),
+      this.el("span", `minutiae-tracker-lane-glyph is-kind-${team ? "team" : "none"}`),
     );
-    header.appendChild(this.el("span", "minutiae-tracker-area-title", area?.title ?? "No area"));
+    header.appendChild(this.el("span", "minutiae-tracker-team-title", team?.title ?? "No team"));
     header.appendChild(
       this.el("span", "minutiae-tracker-column-count", String(section.initiatives.length)),
     );
-    if (!area) return header;
+    if (!team) return header;
 
-    if (area.description) {
-      header.appendChild(this.el("span", "minutiae-tracker-area-desc", area.description));
+    if (team.description) {
+      header.appendChild(this.el("span", "minutiae-tracker-team-desc", team.description));
     }
-    const actions = this.el("div", "minutiae-tracker-area-actions");
+    const actions = this.el("div", "minutiae-tracker-team-actions");
     const addBtn = this.el("button", "minutiae-tracker-icon-btn", "+");
     addBtn.type = "button";
-    addBtn.title = `New initiative in ${area.title}`;
-    addBtn.dataset.action = "create-initiative-in-area";
-    addBtn.addEventListener("click", () => this.actions.onCreateInitiative({ areaId: area.id }));
+    addBtn.title = `New initiative in ${team.title}`;
+    addBtn.dataset.action = "create-initiative-in-team";
+    addBtn.addEventListener("click", () => this.actions.onCreateInitiative({ teamId: team.id }));
     actions.appendChild(addBtn);
-    if (this.actions.onEditArea) {
+    if (this.actions.onEditTeam) {
       const editBtn = this.el("button", "minutiae-tracker-mini-btn", "Edit");
       editBtn.type = "button";
-      editBtn.addEventListener("click", () => this.actions.onEditArea?.(area));
+      editBtn.addEventListener("click", () => this.actions.onEditTeam?.(team));
       actions.appendChild(editBtn);
     }
     header.appendChild(actions);
     this.bindContextMenu(
       header,
-      this.actions.onContextMenuArea
-        ? (event) => this.actions.onContextMenuArea?.(area, event)
+      this.actions.onContextMenuTeam
+        ? (event) => this.actions.onContextMenuTeam?.(team, event)
         : undefined,
     );
     return header;
@@ -2428,7 +2428,7 @@ export class TrackerWorkspace {
     snapshot: TrackerSnapshot,
     projects: readonly Project[],
   ): ProjectLane[] | null {
-    const lanes = groupProjectsIntoAreaLanes(projects, snapshot);
+    const lanes = groupProjectsIntoTeamLanes(projects, snapshot);
     return lanes.length > 1 ? lanes : null;
   }
 
@@ -3247,9 +3247,9 @@ export class TrackerWorkspace {
   }
 
   private laneContextMenuHandler(lane: HierarchyLane): ((event: MouseEvent) => void) | undefined {
-    if (lane.kind === "area" && lane.entity && this.actions.onContextMenuArea) {
-      const area = lane.entity;
-      return (event) => this.actions.onContextMenuArea?.(area, event);
+    if (lane.kind === "team" && lane.entity && this.actions.onContextMenuTeam) {
+      const team = lane.entity;
+      return (event) => this.actions.onContextMenuTeam?.(team, event);
     }
     if (lane.kind === "initiative" && lane.entity && this.actions.onContextMenuInitiative) {
       const initiative = lane.entity;

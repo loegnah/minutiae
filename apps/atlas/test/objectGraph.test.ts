@@ -14,7 +14,7 @@ import {
   meetingAttendees,
   meetingNeighbors,
   meetingOutputs,
-  organizationOverview,
+  teamOverview,
   personOverview,
   projectOverview,
   projectStatusOf,
@@ -232,11 +232,11 @@ function decision(id: number, spec: { date?: string; links?: NoteSpec["links"]; 
 
 const INI_1 = note("initiative", "INI-1 Core");
 const INI_2 = note("initiative", "INI-2 Other");
-const ORG_1 = note("organization", "ORG-1 Acme");
-const ORG_2 = note("organization", "ORG-2 Beta");
-const KIM = note("person", "PER-1 Kim", { links: { mnt_organization: "ORG-1 Acme" } });
-const LEE = note("person", "PER-2 Lee", { links: { mnt_organization: "ORG-1 Acme" } });
-const PARK = note("person", "PER-3 Park", { links: { mnt_organization: "ORG-2 Beta" } });
+const TEAM_1 = note("team", "TEAM-1 Acme");
+const TEAM_2 = note("team", "TEAM-2 Beta");
+const KIM = note("person", "PER-1 Kim", { links: { mnt_team: "TEAM-1 Acme" } });
+const LEE = note("person", "PER-2 Lee", { links: { mnt_team: "TEAM-1 Acme" } });
+const PARK = note("person", "PER-3 Park", { links: { mnt_team: "TEAM-2 Beta" } });
 
 describe("decisionChain", () => {
   const dec1 = decision(1, {});
@@ -618,7 +618,7 @@ describe("personOverview", () => {
   });
 });
 
-describe("organizationOverview", () => {
+describe("teamOverview", () => {
   const meetings = [
     meeting(1, { date: "2026-12-01", initiative: "INI-1 Core", attendees: ["PER-1 Kim"] }),
     meeting(2, {
@@ -630,22 +630,23 @@ describe("organizationOverview", () => {
     meeting(4, { date: "2026-12-15", initiative: "INI-1 Core", attendees: ["PER-3 Park"] }),
     meeting(5, { date: "2026-12-25", attendees: ["PER-1 Kim"] }),
   ];
-  const world = [INI_1, INI_2, ORG_1, ORG_2, KIM, LEE, PARK, ...meetings];
+  const owned = note("initiative", "INI-3 Owned", { links: { mnt_team: "TEAM-1 Acme" } });
+  const world = [INI_1, INI_2, owned, TEAM_1, TEAM_2, KIM, LEE, PARK, ...meetings];
 
-  it("gathers the people, their meetings once each, and the initiatives of those meetings", () => {
+  it("gathers the people, their meetings once each, and the initiatives the team owns", () => {
     const { graph } = setup(world);
-    const overview = organizationOverview(graph, ORG_1.path);
+    const overview = teamOverview(graph, TEAM_1.path);
     expect(names(overview.people)).toEqual(["PER-1 Kim", "PER-2 Lee"]);
     expect(names(overview.meetings)).toEqual(["MTG-5 M", "MTG-3 M", "MTG-2 M", "MTG-1 M"]);
-    expect(names(overview.initiatives)).toEqual(["INI-2 Other", "INI-1 Core"]);
+    expect(names(overview.initiatives)).toEqual(["INI-3 Owned"]);
   });
 
-  it("leaves other organizations out", () => {
+  it("leaves other teams out", () => {
     const { graph } = setup(world);
-    const overview = organizationOverview(graph, ORG_2.path);
+    const overview = teamOverview(graph, TEAM_2.path);
     expect(names(overview.people)).toEqual(["PER-3 Park"]);
     expect(names(overview.meetings)).toEqual(["MTG-4 M"]);
-    expect(names(overview.initiatives)).toEqual(["INI-1 Core"]);
+    expect(names(overview.initiatives)).toEqual([]);
   });
 });
 

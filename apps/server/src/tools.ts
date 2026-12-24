@@ -138,8 +138,8 @@ export function createEntityTools(
     type: "string",
     enum: allTypes,
     description:
-      "Work: area > initiative > project > issue, where an issue belongs to a project, and so on. " +
-      "Knowledge: decision, meeting, note, person, organization, component.",
+      "Work: team > initiative > project > issue, where an issue belongs to a project, and so on. " +
+      "Knowledge: decision, meeting, note, person, component.",
   };
   const idProperty = { type: "string", description: "Entity id, for example ISS-12 or DEC-3." };
 
@@ -244,7 +244,7 @@ export function createEntityTools(
       name: "delete",
       description:
         "Delete one Minutiae entity by id. The note goes to the vault's trash, so the " +
-        "user can restore it. Deleting an area, initiative or project only unlinks what was " +
+        "user can restore it. Deleting a team, initiative or project only unlinks what was " +
         "under it; those notes stay. Links to a deleted knowledge note stay as they were written.",
       inputSchema: {
         type: "object",

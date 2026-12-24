@@ -82,10 +82,6 @@ describe("filterPickerObjects", () => {
     expect(filterPickerObjects(all, undefined, "MINU").map((o) => o.id)).toEqual(["INI-6"]);
     expect(filterPickerObjects(all, undefined, "zzz")).toEqual([]);
   });
-
-  it("finds nothing for the tracker's area type, which is not indexed", () => {
-    expect(filterPickerObjects(all, "area", "")).toEqual([]);
-  });
 });
 
 describe("page frame", () => {

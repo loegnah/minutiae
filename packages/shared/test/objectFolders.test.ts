@@ -22,7 +22,7 @@ describe("object folder paths", () => {
     expect(OBJECT_MANIFEST_FILE_NAME).toBe("object.json");
     expect(SECRETS_FOLDER_NAME).toBe("secrets");
     expect(objectTypeFolder("issue")).toBe("minutiae/object/issue");
-    expect(objectManifestPath("area")).toBe("minutiae/object/area/object.json");
+    expect(objectManifestPath("team")).toBe("minutiae/object/team/object.json");
   });
 
   it("matches a type folder at any depth, secrets included, and nothing beside it", () => {
@@ -63,7 +63,7 @@ describe("object.json", () => {
     expect(addObjectManifestIdPrefix({ usedBy: ["atlas"], idPrefix: "BUG" }, "ISS")).toBeNull();
     expect(objectIdPrefix({ usedBy: [], idPrefix: "bug" }, "ISS")).toBe("BUG");
     expect(objectIdPrefix({ usedBy: [] }, "ISS")).toBe("ISS");
-    expect(objectIdPrefix(null, "AREA")).toBe("AREA");
+    expect(objectIdPrefix(null, "TEAM")).toBe("TEAM");
   });
 
   it("adds a plugin once and keeps the other entries and fields", () => {

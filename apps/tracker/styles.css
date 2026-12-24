@@ -1861,14 +1861,14 @@
   bottom: -8px;
 }
 
-/* Area sections on the initiatives overview */
-.minutiae-tracker-area-section {
+/* Team sections on the initiatives overview */
+.minutiae-tracker-team-section {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.minutiae-tracker-area-header {
+.minutiae-tracker-team-header {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1876,14 +1876,14 @@
   padding: 0 4px;
 }
 
-.minutiae-tracker-area-title {
+.minutiae-tracker-team-title {
   flex: none;
   font-weight: 600;
   font-size: var(--font-ui-small);
   color: var(--mt-text-strong);
 }
 
-.minutiae-tracker-area-desc {
+.minutiae-tracker-team-desc {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1892,20 +1892,20 @@
   color: var(--mt-text-faint);
 }
 
-.minutiae-tracker-area-actions {
+.minutiae-tracker-team-actions {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   margin-left: auto;
 }
 
-.minutiae-tracker-area-empty {
+.minutiae-tracker-team-empty {
   padding: 12px;
   font-size: var(--font-ui-smaller);
   color: var(--mt-text-faint);
 }
 
-/* Hierarchy glyphs: area = circle, initiative = rounded square, project = diamond */
+/* Hierarchy glyphs: team = circle, initiative = rounded square, project = diamond */
 .minutiae-tracker-lane-glyph {
   box-sizing: border-box;
   flex: none;
@@ -1917,7 +1917,7 @@
 }
 
 /* A ring drawn as a bitmap: corner pixels dropped, square hole */
-.minutiae-tracker-lane-glyph.is-kind-area {
+.minutiae-tracker-lane-glyph.is-kind-team {
   --mt-lane-tone: var(--mt-accent-line);
   width: 10px;
   height: 10px;
@@ -2360,7 +2360,7 @@
 }
 
 .minutiae-tracker-column-empty,
-.minutiae-tracker-area-empty {
+.minutiae-tracker-team-empty {
   border: var(--mt-hair-w) dashed var(--mt-border);
   border-radius: 0;
 }
@@ -3235,11 +3235,11 @@
   margin: 0 calc((16px - var(--mt-glyph-width, 14px)) / 2);
 }
 
-:is(.minutiae-tracker-status-dot, .minutiae-tracker-lane-glyph.is-kind-area) {
+:is(.minutiae-tracker-status-dot, .minutiae-tracker-lane-glyph.is-kind-team) {
   --mt-glyph-width: 10px;
 }
 
-.minutiae-tracker-lane-glyph:not(.is-kind-area) {
+.minutiae-tracker-lane-glyph:not(.is-kind-team) {
   --mt-glyph-width: 8px;
 }
 

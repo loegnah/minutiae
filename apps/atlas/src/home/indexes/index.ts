@@ -6,9 +6,9 @@ import { initiativeIndex } from "./initiative";
 import { issueIndex } from "./issue";
 import { meetingIndex } from "./meeting";
 import { noteIndex } from "./note";
-import { organizationIndex } from "./organization";
 import { personIndex } from "./person";
 import { projectIndex } from "./project";
+import { teamIndex } from "./team";
 
 const INDEXES: Record<ObjectType, TypeIndex> = {
   decision: decisionIndex,
@@ -18,7 +18,7 @@ const INDEXES: Record<ObjectType, TypeIndex> = {
   initiative: initiativeIndex,
   project: projectIndex,
   person: personIndex,
-  organization: organizationIndex,
+  team: teamIndex,
   component: componentIndex,
 };
 

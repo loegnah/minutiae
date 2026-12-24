@@ -47,12 +47,9 @@ describe("toAtlasObject", () => {
     ).toBeNull();
   });
 
-  it("rejects notes without frontmatter, with an unknown type, or typed area", () => {
+  it("rejects notes without frontmatter, or with an unknown type", () => {
     expect(toAtlasObject(note("minutiae/object/note/NOTE-1 A.md", null))).toBeNull();
     expect(toAtlasObject(note("minutiae/object/book/B-1 A.md", { mnt_object: "book" }))).toBeNull();
-    expect(
-      toAtlasObject(note("minutiae/object/area/AREA-1 Home.md", { mnt_object: "area" })),
-    ).toBeNull();
   });
 });
 

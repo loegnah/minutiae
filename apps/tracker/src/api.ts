@@ -14,17 +14,17 @@ import type { TrackerEntity, TrackerSnapshot } from "./model";
 import {
   compareIssuesManual,
   getEntitiesOfType,
-  resolveAreaForInitiative,
+  resolveTeamForInitiative,
   resolveInitiativeForProject,
   resolveIssueAncestry,
 } from "./query";
 import type {
-  CreateAreaInput,
+  CreateTeamInput,
   CreateInitiativeInput,
   CreateIssueInput,
   CreateProjectInput,
   TrackerStore,
-  UpdateAreaPatch,
+  UpdateTeamPatch,
   UpdateInitiativePatch,
   UpdateIssuePatch,
   UpdateProjectPatch,
@@ -44,7 +44,7 @@ function toRef(entity: { id: string; title: string } | null): TrackerEntityRef |
 function summarize(entity: TrackerEntity, snapshot: TrackerSnapshot): TrackerEntitySummary {
   const base = { type: entity.type, id: entity.id, title: entity.title, filePath: entity.filePath };
   switch (entity.type) {
-    case "area":
+    case "team":
       return { ...base, description: entity.description };
     case "initiative":
       return {
@@ -52,7 +52,7 @@ function summarize(entity: TrackerEntity, snapshot: TrackerSnapshot): TrackerEnt
         status: entity.status,
         description: entity.description,
         color: entity.color,
-        area: toRef(resolveAreaForInitiative(entity, snapshot.areas)),
+        team: toRef(resolveTeamForInitiative(entity, snapshot.teams)),
       };
     case "project": {
       const initiative = resolveInitiativeForProject(entity, snapshot.initiatives);
@@ -62,7 +62,7 @@ function summarize(entity: TrackerEntity, snapshot: TrackerSnapshot): TrackerEnt
         description: entity.description,
         color: entity.color,
         initiative: toRef(initiative),
-        area: toRef(initiative && resolveAreaForInitiative(initiative, snapshot.areas)),
+        team: toRef(initiative && resolveTeamForInitiative(initiative, snapshot.teams)),
       };
     }
     case "issue": {
@@ -74,7 +74,7 @@ function summarize(entity: TrackerEntity, snapshot: TrackerSnapshot): TrackerEnt
         labels: [...entity.labels],
         project: toRef(ancestry.project),
         initiative: toRef(ancestry.initiative),
-        area: toRef(ancestry.area),
+        team: toRef(ancestry.team),
         createdAt: toIsoOrNull(entity.createdAt),
         startedAt: toIsoOrNull(entity.startedAt),
         completedAt: toIsoOrNull(entity.completedAt),
@@ -92,7 +92,7 @@ export function createTrackerApi(store: TrackerStore): TrackerApi {
     const snapshot = store.getSnapshot();
     return {
       ...snapshot,
-      areas: withoutSecrets(snapshot.areas),
+      teams: withoutSecrets(snapshot.teams),
       initiatives: withoutSecrets(snapshot.initiatives),
       projects: withoutSecrets(snapshot.projects),
       issues: withoutSecrets(snapshot.issues),
@@ -119,8 +119,8 @@ export function createTrackerApi(store: TrackerStore): TrackerApi {
   // The casts below are safe: validate has checked every value against its schema.
   const createInStore = (type: TrackerEntityType, fields: Record<string, unknown>) => {
     switch (type) {
-      case "area":
-        return store.createArea(fields as unknown as CreateAreaInput);
+      case "team":
+        return store.createTeam(fields as unknown as CreateTeamInput);
       case "initiative":
         return store.createInitiative(fields as unknown as CreateInitiativeInput);
       case "project":
@@ -131,8 +131,8 @@ export function createTrackerApi(store: TrackerStore): TrackerApi {
   };
   const updateInStore = (type: TrackerEntityType, id: string, patch: Record<string, unknown>) => {
     switch (type) {
-      case "area":
-        return store.updateArea(id, patch as UpdateAreaPatch);
+      case "team":
+        return store.updateTeam(id, patch as UpdateTeamPatch);
       case "initiative":
         return store.updateInitiative(id, patch as UpdateInitiativePatch);
       case "project":

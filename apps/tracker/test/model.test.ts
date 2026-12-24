@@ -108,7 +108,7 @@ describe("FRONTMATTER_KEYS", () => {
       "mnt_status",
       "mnt_priority",
       "mnt_labels",
-      "mnt_area",
+      "mnt_team",
       "mnt_initiative",
       "mnt_project",
       "mnt_color",
@@ -197,8 +197,8 @@ describe("parseEntityFromFrontmatter", () => {
     expect(issue).toMatchObject({ id: "ISS-7", title: "Real title" });
 
     const unnumbered = parseEntityFromFrontmatter(
-      { path: "minutiae/object/area/Health.md", basename: "Health", mtime: 1 },
-      { mnt_object: "area" },
+      { path: "minutiae/object/team/Health.md", basename: "Health", mtime: 1 },
+      { mnt_object: "team" },
     );
     expect(unnumbered).toMatchObject({ id: "Health", title: "Health" });
   });
@@ -232,11 +232,11 @@ describe("parseEntityFromFrontmatter", () => {
       related: ["[[Only one]]"],
     });
 
-    const area = parseEntityFromFrontmatter(
-      { path: "minutiae/object/area/AREA-1 Work.md", basename: "AREA-1 Work", mtime: 1 },
-      { mnt_object: "area" },
+    const team = parseEntityFromFrontmatter(
+      { path: "minutiae/object/team/TEAM-1 Work.md", basename: "TEAM-1 Work", mtime: 1 },
+      { mnt_object: "team" },
     );
-    expect(area).toMatchObject({ related: [] });
+    expect(team).toMatchObject({ related: [] });
   });
 
   it("ignores non-tracker notes", () => {
@@ -298,7 +298,7 @@ describe("recognition by folder and mnt_object", () => {
 
   it("ignores a note whose mnt_object is another type or missing", () => {
     expect(readEntityType("minutiae/object/issue/ISS-1.md", { mnt_object: "project" })).toBeNull();
-    expect(readEntityType("minutiae/object/area/AREA-1.md", { mnt_object: "issue" })).toBeNull();
+    expect(readEntityType("minutiae/object/team/TEAM-1.md", { mnt_object: "issue" })).toBeNull();
     expect(readEntityType("minutiae/object/issue/ISS-1.md", { mnt_object: "goal" })).toBeNull();
     expect(readEntityType("minutiae/object/issue/ISS-1.md", {})).toBeNull();
   });

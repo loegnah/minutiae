@@ -34,7 +34,7 @@ describe("type schemas", () => {
       ["initiative", "hub", "INI"],
       ["project", "hub", "PRJ"],
       ["person", "hub", "PER"],
-      ["organization", "hub", "ORG"],
+      ["team", "hub", "TEAM"],
       ["component", "hub", "CMP"],
     ]);
   });
@@ -71,15 +71,15 @@ describe("type schemas", () => {
       initiative: [
         "mnt_color:text:readOnly",
         "mnt_status:text:readOnly",
-        "mnt_area:link:area:readOnly",
+        "mnt_team:link:team:readOnly",
       ],
       project: [
         "mnt_status:text:readOnly",
         "mnt_initiative:link:initiative:readOnly",
         "mnt_color:text:readOnly",
       ],
-      person: ["mnt_organization:link:organization", "mnt_role:text", "mnt_email:text"],
-      organization: [],
+      person: ["mnt_team:link:team", "mnt_role:text", "mnt_email:text"],
+      team: [],
       component: [
         "mnt_initiative:link:initiative",
         "mnt_repo:text",
@@ -110,21 +110,21 @@ describe("type schemas", () => {
     }
   });
 
-  it("links only to known types, or to the tracker's area", () => {
+  it("links only to known types", () => {
     for (const type of OBJECT_TYPES) {
       for (const field of TYPE_SCHEMAS[type].fields) {
         if (field.kind === "link" && field.target) {
-          expect(field.target === "area" || isObjectType(field.target)).toBe(true);
+          expect(isObjectType(field.target)).toBe(true);
         }
       }
     }
   });
 
-  it("shares the default prefixes of initiative, project and issue with the tracker", () => {
-    for (const type of ["initiative", "project", "issue"] as const) {
+  it("shares the default prefixes of team, initiative, project and issue with the tracker", () => {
+    for (const type of ["team", "initiative", "project", "issue"] as const) {
       expect(TYPE_SCHEMAS[type].idPrefix).toBe(SHARED_OBJECT_ID_PREFIXES[type]);
     }
-    expect(TRACKER_SHARED_TYPES).toEqual(["issue", "initiative", "project"]);
+    expect(TRACKER_SHARED_TYPES).toEqual(["issue", "initiative", "project", "team"]);
   });
 
   it("starts decisions and meetings with their section headings and leaves other bodies empty", () => {
@@ -140,9 +140,9 @@ describe("type schemas", () => {
 });
 
 describe("helpers", () => {
-  it("recognizes object types, area excluded", () => {
+  it("recognizes object types", () => {
     expect(isObjectType("decision")).toBe(true);
-    expect(isObjectType("area")).toBe(false);
+    expect(isObjectType("book")).toBe(false);
     expect(isObjectType(undefined)).toBe(false);
   });
 

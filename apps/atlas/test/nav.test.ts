@@ -18,7 +18,7 @@ describe("atlasNav", () => {
       "Initiatives",
       "Projects",
       "People",
-      "Organizations",
+      "Teams",
       "Components",
     ]);
     expect(items.map((item) => item.screen).slice(0, 2)).toEqual(["home", "decision"]);

@@ -3,9 +3,9 @@ import { describe, expect, it } from "bun:test";
 import type { ModelEnv } from "../src/page/context";
 import { componentLayout, componentModel } from "../src/page/layouts/component";
 import { initiativeLayout, initiativeModel } from "../src/page/layouts/initiative";
-import { organizationLayout, organizationModel } from "../src/page/layouts/organization";
 import { personLayout, personModel } from "../src/page/layouts/person";
 import { projectLayout, projectModel } from "../src/page/layouts/project";
+import { teamLayout, teamModel } from "../src/page/layouts/team";
 import { type FakeElement, fakeRoot } from "./fakeDom";
 import { note, setup } from "./graphFixtures";
 import { makeContext } from "./pageFixtures";
@@ -242,8 +242,8 @@ describe("project page", () => {
 });
 
 describe("person page", () => {
-  const org = note("organization", "ORG-1 Acme");
-  const kim = note("person", "PER-1 김민지", { links: { mnt_organization: "ORG-1 Acme" } });
+  const org = note("team", "TEAM-1 Acme");
+  const kim = note("person", "PER-1 김민지", { links: { mnt_team: "TEAM-1 Acme" } });
   const cmp = note("component", "CMP-1 Atlas", { links: { mnt_owner: "PER-1 김민지" } });
   const dec = note("decision", "DEC-1 A", {
     fields: { mnt_status: "accepted" },
@@ -289,22 +289,22 @@ describe("person page", () => {
   });
 });
 
-describe("organization page", () => {
-  const org = note("organization", "ORG-1 Acme");
+describe("team page", () => {
+  const org = note("team", "TEAM-1 Acme");
   const kim = note("person", "PER-1 Kim", {
     fields: { mnt_role: "Lead" },
-    links: { mnt_organization: "ORG-1 Acme" },
+    links: { mnt_team: "TEAM-1 Acme" },
   });
-  const lee = note("person", "PER-2 Lee", { links: { mnt_organization: "ORG-1 Acme" } });
-  const ini = note("initiative", "INI-1 Core");
+  const lee = note("person", "PER-2 Lee", { links: { mnt_team: "TEAM-1 Acme" } });
+  const ini = note("initiative", "INI-1 Core", { links: { mnt_team: "TEAM-1 Acme" } });
   const mtg = note("meeting", "MTG-1 M", {
     fields: { mnt_date: "2026-12-14T10:00" },
-    links: { mnt_attendees: ["PER-1 Kim"], mnt_initiative: "INI-1 Core" },
+    links: { mnt_attendees: ["PER-1 Kim"] },
   });
   const files = [org, kim, lee, ini, mtg];
 
-  it("lists the people with their role and the initiatives reached through their meetings", () => {
-    const model = organizationModel(envOf(files, "ORG-1 Acme").env);
+  it("lists the people with their role and the initiatives the team owns", () => {
+    const model = teamModel(envOf(files, "TEAM-1 Acme").env);
     expect(model.people.map((entry) => [entry.ref.id, entry.role])).toEqual([
       ["PER-1", "Lead"],
       ["PER-2", null],
@@ -314,23 +314,23 @@ describe("organization page", () => {
   });
 
   it("draws a card for each person that opens the person", () => {
-    const { env, object } = envOf(files, "ORG-1 Acme");
+    const { env, object } = envOf(files, "TEAM-1 Acme");
     const { ctx, opened } = makeContext(object);
     const above = fakeRoot();
-    organizationLayout.prepare(env).above(ctx, above);
+    teamLayout.prepare(env).above(ctx, above);
     const cards = above.findAll("is-person");
     expect(cards.map((element) => element.text)).toEqual(["KKimLead", "LLee"]);
     click(cards[1]);
     expect(opened).toEqual([[lee.path, false]]);
   });
 
-  it("explains an organization nobody belongs to", () => {
-    const { env, object } = envOf([org], "ORG-1 Acme");
+  it("explains a team nobody belongs to", () => {
+    const { env, object } = envOf([org], "TEAM-1 Acme");
     const above = fakeRoot();
-    organizationLayout.prepare(env).above(makeContext(object).ctx, above);
+    teamLayout.prepare(env).above(makeContext(object).ctx, above);
     expect(above.findAll("atlas-empty").map((element) => element.text)).toEqual([
       "소속 사람 없음",
-      "관련 initiative 없음",
+      "담당 initiative 없음",
       "meeting 없음",
     ]);
   });
@@ -395,7 +395,7 @@ describe("hub layouts", () => {
       initiativeLayout,
       projectLayout,
       personLayout,
-      organizationLayout,
+      teamLayout,
       componentLayout,
     ]) {
       expect(layout.collapseBody).toBe(true);

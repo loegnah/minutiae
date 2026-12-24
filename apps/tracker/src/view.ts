@@ -23,9 +23,9 @@ import {
   PROJECT_STATUS_CHOICES,
 } from "./choices";
 import type MinutiaeTrackerPlugin from "./main";
-import { AreaModal, InitiativeModal, IssueArchiveModal, IssueModal, ProjectModal } from "./modal";
+import { TeamModal, InitiativeModal, IssueArchiveModal, IssueModal, ProjectModal } from "./modal";
 import {
-  type Area,
+  type Team,
   type Initiative,
   type Issue,
   type Project,
@@ -338,24 +338,24 @@ function showProjectContextMenu(
   menu.showAtMouseEvent(event);
 }
 
-function showAreaContextMenu(plugin: MinutiaeTrackerPlugin, area: Area, event: MouseEvent): void {
+function showTeamContextMenu(plugin: MinutiaeTrackerPlugin, team: Team, event: MouseEvent): void {
   const menu = new TrackerMenu();
 
   menu.addItem((item) =>
     item
-      .setTitle("New initiative in area")
+      .setTitle("New initiative in team")
       .setIcon("plus")
       .onClick(() => {
-        new InitiativeModal(plugin.app, plugin.store, null, area.id).open();
+        new InitiativeModal(plugin.app, plugin.store, null, team.id).open();
       }),
   );
 
   menu.addItem((item) =>
     item
-      .setTitle("Edit area")
+      .setTitle("Edit team")
       .setIcon("pencil")
       .onClick(() => {
-        new AreaModal(plugin.app, plugin.store, area).open();
+        new TeamModal(plugin.app, plugin.store, team).open();
       }),
   );
 
@@ -365,8 +365,8 @@ function showAreaContextMenu(plugin: MinutiaeTrackerPlugin, area: Area, event: M
       .setIcon("external-link")
       .onClick(() => {
         runSafely(
-          () => plugin.store.openEntityNote(area.filePath, true),
-          "Failed to open area note.",
+          () => plugin.store.openEntityNote(team.filePath, true),
+          "Failed to open team note.",
         );
       }),
   );
@@ -374,14 +374,14 @@ function showAreaContextMenu(plugin: MinutiaeTrackerPlugin, area: Area, event: M
   menu.addSeparator();
   menu.addItem((item) =>
     item
-      .setTitle("Delete area")
+      .setTitle("Delete team")
       .setIcon("trash")
       .setWarning(true)
       .onClick(() => {
         runSafely(async () => {
-          const deleted = await plugin.store.deleteEntity("area", area.id);
-          if (deleted) new Notice(`Deleted ${area.id}.`);
-        }, "Failed to delete area.");
+          const deleted = await plugin.store.deleteEntity("team", team.id);
+          if (deleted) new Notice(`Deleted ${team.id}.`);
+        }, "Failed to delete team.");
       }),
   );
 
@@ -579,15 +579,15 @@ export class TrackerView extends ItemView {
       },
       bindDocumentKeydown: false,
       actions: {
-        onCreateArea: () => {
-          new AreaModal(this.app, this.plugin.store).open();
+        onCreateTeam: () => {
+          new TeamModal(this.app, this.plugin.store).open();
         },
-        onEditArea: (area) => {
-          new AreaModal(this.app, this.plugin.store, area).open();
+        onEditTeam: (team) => {
+          new TeamModal(this.app, this.plugin.store, team).open();
         },
-        onContextMenuArea: (area, event) => showAreaContextMenu(this.plugin, area, event),
+        onContextMenuTeam: (team, event) => showTeamContextMenu(this.plugin, team, event),
         onCreateInitiative: (defaults) => {
-          new InitiativeModal(this.app, this.plugin.store, null, defaults?.areaId ?? null).open();
+          new InitiativeModal(this.app, this.plugin.store, null, defaults?.teamId ?? null).open();
         },
         onEditInitiative: (initiative) => {
           new InitiativeModal(this.app, this.plugin.store, initiative).open();

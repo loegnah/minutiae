@@ -36,7 +36,7 @@ const KEYS = {
   supersedes: "mnt_supersedes",
   attendees: "mnt_attendees",
   component: "mnt_component",
-  organization: "mnt_organization",
+  team: "mnt_team",
   owner: "mnt_owner",
   dependsOn: "mnt_depends_on",
   related: SHARED_FRONTMATTER_KEYS.related,
@@ -463,30 +463,26 @@ export function personOverview(graph: ObjectGraph, path: string): PersonOverview
   };
 }
 
-export interface OrganizationOverview {
+export interface TeamOverview {
   people: AtlasObject[];
   /** Meetings that any of the people attended, newest first. */
   meetings: AtlasObject[];
-  /** Initiatives of those meetings, in the order the meetings appear. */
   initiatives: AtlasObject[];
 }
 
-export function organizationOverview(graph: ObjectGraph, path: string): OrganizationOverview {
-  const people = linkedFrom(graph, path, "person", [KEYS.organization]);
+export function teamOverview(graph: ObjectGraph, path: string): TeamOverview {
+  const people = linkedFrom(graph, path, "person", [KEYS.team]);
   const attended = new Map<string, AtlasObject>();
   for (const person of people) {
     for (const meeting of linkedFrom(graph, person.path, "meeting", [KEYS.attendees])) {
       attended.set(meeting.path, meeting);
     }
   }
-  const meetings = newestFirst([...attended.values()]);
-  const initiatives = new Map<string, AtlasObject>();
-  for (const meeting of meetings) {
-    for (const initiative of linkedTo(graph, meeting.path, KEYS.initiative, "initiative")) {
-      initiatives.set(initiative.path, initiative);
-    }
-  }
-  return { people, meetings, initiatives: [...initiatives.values()] };
+  return {
+    people,
+    meetings: newestFirst([...attended.values()]),
+    initiatives: linkedFrom(graph, path, "initiative", [KEYS.team]),
+  };
 }
 
 export interface ComponentOverview {

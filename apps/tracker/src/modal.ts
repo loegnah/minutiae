@@ -21,7 +21,7 @@ import {
 } from "./choices";
 import { bindMarkdownTextarea } from "./markdownTextarea";
 import {
-  type Area,
+  type Team,
   type BoardView,
   type BoardViewTarget,
   type FilterClause,
@@ -57,7 +57,7 @@ import {
   createEmptyIssueFilters,
   createEmptyProjectFilters,
   groupProjectsByStatus,
-  resolveAreaForInitiative,
+  resolveTeamForInitiative,
   resolveInitiativeForProject,
   resolveInitiativeColor,
   resolveProjectColor,
@@ -395,11 +395,11 @@ function openRelatedNote(app: App, linktext: string, sourcePath: string, close: 
     });
 }
 
-export class AreaModal extends Modal {
+export class TeamModal extends Modal {
   constructor(
     app: App,
     private readonly store: TrackerStore,
-    private readonly existing: Area | null = null,
+    private readonly existing: Team | null = null,
   ) {
     super(app);
   }
@@ -410,21 +410,21 @@ export class AreaModal extends Modal {
     contentEl.addClass("minutiae-tracker-modal");
 
     contentEl.createEl("h2", {
-      text: this.existing ? `Edit Area (${this.existing.id})` : "New Area",
+      text: this.existing ? `Edit Team (${this.existing.id})` : "New Team",
     });
 
     const titleField = createField(contentEl, "Title");
     const titleInput = titleField.createEl("input", {
       type: "text",
       cls: "minutiae-tracker-input",
-      placeholder: "Area title (for example Work, Health)",
+      placeholder: "Team title (for example Platform, Personal)",
       value: this.existing?.title ?? "",
     });
 
     const descField = createField(contentEl, "Summary");
     const descInput = descField.createEl("textarea", {
       cls: "minutiae-tracker-textarea",
-      placeholder: "What this area of responsibility covers",
+      placeholder: "What this team is responsible for",
     });
     descInput.rows = 2;
     descInput.value = this.existing?.description ?? "";
@@ -458,13 +458,13 @@ export class AreaModal extends Modal {
       const description = descInput.value.trim();
       try {
         if (this.existing) {
-          await this.store.updateArea(this.existing.id, {
+          await this.store.updateTeam(this.existing.id, {
             title,
             description,
             relatedChanges: diffNoteLinks(initialRelated, relatedField.getLinks()),
           });
         } else {
-          await this.store.createArea({
+          await this.store.createTeam({
             title,
             description,
             related: relatedField.getLinks(),
@@ -473,7 +473,7 @@ export class AreaModal extends Modal {
         }
         this.close();
       } catch (error) {
-        new Notice(error instanceof Error ? error.message : "Failed to save area.");
+        new Notice(error instanceof Error ? error.message : "Failed to save team.");
       }
     };
 
@@ -483,7 +483,7 @@ export class AreaModal extends Modal {
       const left = actions.createDiv({ cls: "minutiae-tracker-modal-actions-left" });
       addOpenNoteButton(left, this.store, existing.filePath, () => this.close());
       addTwoStepDeleteButton(left, async () => {
-        await this.store.deleteEntity("area", existing.id);
+        await this.store.deleteEntity("team", existing.id);
         this.close();
       });
     }
@@ -510,18 +510,18 @@ export class AreaModal extends Modal {
 export class InitiativeModal extends ChoiceModal {
   private readonly existing: Initiative | null;
   private readonly store: TrackerStore;
-  private readonly defaultAreaId: string | null;
+  private readonly defaultTeamId: string | null;
 
   constructor(
     app: App,
     store: TrackerStore,
     existing: Initiative | null = null,
-    defaultAreaId: string | null = null,
+    defaultTeamId: string | null = null,
   ) {
     super(app);
     this.store = store;
     this.existing = existing;
-    this.defaultAreaId = defaultAreaId;
+    this.defaultTeamId = defaultTeamId;
   }
 
   onOpen(): void {
@@ -551,27 +551,27 @@ export class InitiativeModal extends ChoiceModal {
     );
 
     const snapshot = this.store.getSnapshot();
-    const resolvedArea = this.existing
-      ? resolveAreaForInitiative(this.existing, snapshot.areas)
+    const resolvedTeam = this.existing
+      ? resolveTeamForInitiative(this.existing, snapshot.teams)
       : null;
-    const unresolvedAreaRef =
-      this.existing && !resolvedArea && this.existing.areaRef ? this.existing.areaRef : null;
-    const currentAreaId = this.existing
-      ? (resolvedArea?.id ?? unresolvedAreaRef ?? "")
-      : (this.defaultAreaId ?? "");
-    const areaField = createField(row, "Area");
-    const areaSelect = createChoiceSelect(
-      areaField,
+    const unresolvedTeamRef =
+      this.existing && !resolvedTeam && this.existing.teamRef ? this.existing.teamRef : null;
+    const currentTeamId = this.existing
+      ? (resolvedTeam?.id ?? unresolvedTeamRef ?? "")
+      : (this.defaultTeamId ?? "");
+    const teamField = createField(row, "Team");
+    const teamSelect = createChoiceSelect(
+      teamField,
       [
-        { value: "", label: "No area", glyph: hierarchyGlyph("none") },
-        ...unlinkedChoices(unresolvedAreaRef),
-        ...snapshot.areas.map((area) => ({
-          value: area.id,
-          label: area.title,
-          glyph: hierarchyGlyph("area"),
+        { value: "", label: "No team", glyph: hierarchyGlyph("none") },
+        ...unlinkedChoices(unresolvedTeamRef),
+        ...snapshot.teams.map((team) => ({
+          value: team.id,
+          label: team.title,
+          glyph: hierarchyGlyph("team"),
         })),
       ],
-      currentAreaId,
+      currentTeamId,
     );
 
     const colorPicker = createColorPickerField(contentEl, {
@@ -609,7 +609,7 @@ export class InitiativeModal extends ChoiceModal {
         return;
       }
       const status = statusSelect.value as InitiativeStatus;
-      const areaId = areaSelect.value || null;
+      const teamId = teamSelect.value || null;
       const description = descInput.value.trim();
       const color = colorPicker.getValue();
       try {
@@ -618,7 +618,7 @@ export class InitiativeModal extends ChoiceModal {
             relatedChanges: diffNoteLinks(initialRelated, relatedField.getLinks()),
             title,
             status,
-            areaId,
+            teamId,
             description,
             color,
           });
@@ -627,7 +627,7 @@ export class InitiativeModal extends ChoiceModal {
             related: relatedField.getLinks(),
             title,
             status,
-            areaId,
+            teamId,
             description,
             color,
             body: bodyInput?.value ?? "",
@@ -1681,7 +1681,7 @@ export class CustomViewModal extends ChoiceModal {
     let viewMode: ViewMode = existing?.viewMode ?? draft?.viewMode ?? "kanban";
     const sortField = existing?.sortField ?? draft?.sortField ?? "manual";
     const groupByProject = existing?.groupByProject ?? draft?.groupByProject ?? true;
-    const subGroup = existing?.subGroup ?? draft?.subGroup ?? "area";
+    const subGroup = existing?.subGroup ?? draft?.subGroup ?? "team";
     let hiddenSet = new Set<string>(existing?.hiddenStatuses ?? draft?.hiddenStatuses ?? []);
     const issueFilters: IssueFilterState = cloneIssueFilters(
       existing?.issueFilters ?? draft?.issueFilters ?? createEmptyIssueFilters(),
@@ -1833,9 +1833,9 @@ export class CustomViewModal extends ChoiceModal {
         { value: "unassigned", label: "No initiative" },
         ...snapshot.initiatives.map((i) => ({ value: i.id, label: i.title })),
       ];
-      const areaOptions = [
-        { value: "unassigned", label: "No area" },
-        ...snapshot.areas.map((a) => ({ value: a.id, label: a.title })),
+      const teamOptions = [
+        { value: "unassigned", label: "No team" },
+        ...snapshot.teams.map((a) => ({ value: a.id, label: a.title })),
       ];
 
       if (target === "issues") {
@@ -1889,11 +1889,11 @@ export class CustomViewModal extends ChoiceModal {
         );
         renderClauseEditor(
           dynamicArea,
-          "Area filter",
-          areaOptions,
-          () => issueFilters.area,
+          "Team filter",
+          teamOptions,
+          () => issueFilters.team,
           (c) => {
-            issueFilters.area = c;
+            issueFilters.team = c;
           },
         );
       } else {
@@ -1917,11 +1917,11 @@ export class CustomViewModal extends ChoiceModal {
         );
         renderClauseEditor(
           dynamicArea,
-          "Area filter",
-          areaOptions,
-          () => projectFilters.area,
+          "Team filter",
+          teamOptions,
+          () => projectFilters.team,
           (c) => {
-            projectFilters.area = c;
+            projectFilters.team = c;
           },
         );
       }

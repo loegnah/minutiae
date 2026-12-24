@@ -26,8 +26,8 @@ function paths(engine: SearchEngine, query: string, boosts = NO_BOOSTS): string[
 
 describe("SearchEngine", () => {
   const engine = new SearchEngine([
-    note("area", { title: "LG", type: "area" }),
-    note("otr", { title: "OTR", type: "initiative", parentPath: "area" }),
+    note("team", { title: "LG", type: "team" }),
+    note("otr", { title: "OTR", type: "initiative", parentPath: "team" }),
     note("trader", { title: "Trader", type: "initiative" }),
     note("otr-upkeep", { title: "유지보수", type: "project", parentPath: "otr" }),
     note("trader-upkeep", { title: "유지보수", type: "project", parentPath: "trader" }),
@@ -82,7 +82,7 @@ describe("SearchEngine", () => {
 
   it("limits results to a type and reports the full count", () => {
     expect(engine.search("유지보수", "project", NO_BOOSTS, 1)).toMatchObject({ total: 2 });
-    expect(engine.search("유지보수", "area", NO_BOOSTS, 50).hits).toEqual([]);
+    expect(engine.search("유지보수", "team", NO_BOOSTS, 50).hits).toEqual([]);
     expect(engine.search("   ", null, NO_BOOSTS, 50).hits).toEqual([]);
   });
 

@@ -28,11 +28,11 @@ const link = (target: TrackerEntityType): TrackerFieldSpec => ({
 });
 
 export const ENTITY_SCHEMAS: Record<TrackerEntityType, Record<string, TrackerFieldSpec>> = {
-  area: { title, description, body },
+  team: { title, description, body },
   initiative: {
     title,
     status: choice(INITIATIVE_STATUSES, "active"),
-    area: link("area"),
+    team: link("team"),
     description,
     color,
     body,
@@ -59,7 +59,7 @@ export const ENTITY_SCHEMAS: Record<TrackerEntityType, Record<string, TrackerFie
 export function toStoreFields(fields: Record<string, unknown>): Record<string, unknown> {
   const stored: Record<string, unknown> = {};
   for (const [name, value] of Object.entries(fields)) {
-    stored[name === "area" || name === "initiative" || name === "project" ? `${name}Id` : name] =
+    stored[name === "team" || name === "initiative" || name === "project" ? `${name}Id` : name] =
       value;
   }
   return stored;

@@ -40,7 +40,7 @@ const ESCAPE = { key: "Escape", code: "Escape" };
 
 describe("Atlas tabs", () => {
   it("starts with one Home tab when nothing usable is saved", () => {
-    for (const data of [null, {}, { tabs: [{ id: "TAB-1", scope: "area" }] }]) {
+    for (const data of [null, {}, { tabs: [{ id: "TAB-1", scope: "book" }] }]) {
       const { tabs } = parseTabsState(atlasScopes, data);
       expect(tabs.map((tab) => tab.scope)).toEqual(["home"]);
     }

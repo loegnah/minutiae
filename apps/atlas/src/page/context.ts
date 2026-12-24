@@ -1,7 +1,7 @@
 import type { CreatePlan, CreatedObject } from "../create";
 import type { ObjectGraph } from "../objectGraph";
 import type { AtlasObject, ObjectRef } from "../objectIndex";
-import type { LinkTarget, ObjectType, TypeSchema } from "../schema";
+import type { ObjectType, TypeSchema } from "../schema";
 import type { FieldChange } from "./fieldEditors";
 import { renderKey } from "./renderKey";
 
@@ -27,7 +27,7 @@ export interface PageActions {
   /** Lists objects of `target` under the input; returns a function that removes the list. */
   attachObjectPicker(
     input: HTMLInputElement,
-    target: LinkTarget | undefined,
+    target: ObjectType | undefined,
     onPick: (object: AtlasObject) => void,
   ): () => void;
 }

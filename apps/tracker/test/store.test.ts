@@ -43,10 +43,10 @@ describe("TrackerStore frontmatter keys", () => {
     const store = new TrackerStore(vault);
     store.refresh();
 
-    const area = await store.createArea({ title: "Work", description: "Day job" });
+    const team = await store.createTeam({ title: "Work", description: "Day job" });
     const initiative = await store.createInitiative({
       title: "Q4",
-      areaId: area.id,
+      teamId: team.id,
       color: "teal",
     });
     const project = await store.createProject({ title: "Core", initiativeId: initiative.id });
@@ -59,13 +59,13 @@ describe("TrackerStore frontmatter keys", () => {
     await store.updateIssue(issue.id, { priority: "high", labels: ["ui"] });
 
     const keysOf = (filePath: string) => Object.keys(vault.files.get(filePath)!.frontmatter).sort();
-    for (const entity of [area, initiative, project, issue]) {
+    for (const entity of [team, initiative, project, issue]) {
       expect(keysOf(entity.filePath).every((key) => /^mnt_[a-z]+$/.test(key))).toBe(true);
       expect(vault.files.get(entity.filePath)!.content).toContain(`mnt_object: ${entity.type}`);
     }
-    expect(keysOf(area.filePath)).toEqual(["mnt_description", "mnt_object"]);
+    expect(keysOf(team.filePath)).toEqual(["mnt_description", "mnt_object"]);
     expect(vault.files.get(initiative.filePath)!.frontmatter).toMatchObject({
-      mnt_area: "[[AREA-1 Work]]",
+      mnt_team: "[[TEAM-1 Work]]",
       mnt_color: "teal",
     });
     expect(vault.files.get(project.filePath)!.frontmatter).toMatchObject({
@@ -89,8 +89,8 @@ describe("TrackerStore frontmatter keys", () => {
     const vault = new MemoryVaultAdapter();
     const store = new TrackerStore(vault);
     store.refresh();
-    const area = await store.createArea({ title: "Work" });
-    const initiative = await store.createInitiative({ title: "Q4", areaId: area.id });
+    const team = await store.createTeam({ title: "Work" });
+    const initiative = await store.createInitiative({ title: "Q4", teamId: team.id });
     const project = await store.createProject({ title: "Core", initiativeId: initiative.id });
     const issue = await store.createIssue({ title: "Fix", projectId: project.id });
 
@@ -103,15 +103,15 @@ describe("TrackerStore frontmatter keys", () => {
         );
       }
     };
-    expectObjectKey([area, initiative, project, issue]);
+    expectObjectKey([team, initiative, project, issue]);
     expectObjectKey([
-      await store.updateArea(area.id, { description: "Day job" }),
+      await store.updateTeam(team.id, { description: "Day job" }),
       await store.updateInitiative(initiative.id, { description: "Plan" }),
       await store.updateProject(project.id, { description: "Goal" }),
       await store.updateIssue(issue.id, { priority: "high" }),
     ]);
     expectObjectKey([
-      area,
+      team,
       await store.moveInitiative(initiative.id, 0),
       await store.moveProject(project.id, "progressing", 0),
       await store.moveIssue(issue.id, "done", 0),
@@ -126,14 +126,14 @@ describe("TrackerStore object folders", () => {
     store.refresh();
 
     const created = [
-      await store.createArea({ title: "Work" }),
+      await store.createTeam({ title: "Work" }),
       await store.createInitiative({ title: "Q4" }),
       await store.createProject({ title: "Core" }),
       await store.createIssue({ title: "Fix: drag/drop" }),
     ];
 
     expect(created.map((entity) => entity.filePath)).toEqual([
-      "minutiae/object/area/AREA-1 Work.md",
+      "minutiae/object/team/TEAM-1 Work.md",
       "minutiae/object/initiative/INI-1 Q4.md",
       "minutiae/object/project/PRJ-1 Core.md",
       "minutiae/object/issue/ISS-1 Fix drag drop.md",
@@ -191,20 +191,20 @@ describe("TrackerStore object folders", () => {
       "minutiae/object/project/object.json",
       '{"usedBy": ["atlas"], "label": "Projects"}',
     );
-    const listedAlready = '{"usedBy":["tracker","atlas"],"idPrefix":"AREA"}';
-    vault.seedTextFile("minutiae/object/area/object.json", listedAlready);
+    const listedAlready = '{"usedBy":["tracker","atlas"],"idPrefix":"TEAM"}';
+    vault.seedTextFile("minutiae/object/team/object.json", listedAlready);
     const store = new TrackerStore(vault);
     store.refresh();
 
     await store.createProject({ title: "Core" });
-    await store.createArea({ title: "Work" });
+    await store.createTeam({ title: "Work" });
 
     expect(JSON.parse(vault.textFiles.get("minutiae/object/project/object.json")!)).toEqual({
       usedBy: ["atlas", "tracker"],
       label: "Projects",
       idPrefix: "PRJ",
     });
-    expect(vault.textFiles.get("minutiae/object/area/object.json")).toBe(listedAlready);
+    expect(vault.textFiles.get("minutiae/object/team/object.json")).toBe(listedAlready);
   });
 
   it("leaves an invalid object.json alone and creates no note", async () => {
@@ -252,7 +252,7 @@ describe("TrackerStore related links", () => {
     const related = ["[[Payment revamp]]", "[[Specs/API|API]]"];
 
     const created = [
-      await store.createArea({ title: "Work", related }),
+      await store.createTeam({ title: "Work", related }),
       await store.createInitiative({ title: "Q4", related }),
       await store.createProject({ title: "Core", related }),
       await store.createIssue({ title: "Fix", related }),
@@ -266,7 +266,7 @@ describe("TrackerStore related links", () => {
     }
     expect(vault.files.get(plain.filePath)!.frontmatter).not.toHaveProperty(RELATED);
     const snapshot = store.refresh();
-    for (const entity of [...snapshot.areas, ...snapshot.initiatives, ...snapshot.projects]) {
+    for (const entity of [...snapshot.teams, ...snapshot.initiatives, ...snapshot.projects]) {
       expect(entity.related).toEqual(related);
     }
     expect(snapshot.issues.find((item) => item.id === "ISS-1")!.related).toEqual(related);
@@ -324,11 +324,11 @@ describe("TrackerStore related links", () => {
     expect(updated!.related).toEqual([]);
   });
 
-  it("applies link changes on area and initiative updates", async () => {
+  it("applies link changes on team and initiative updates", async () => {
     const vault = new MemoryVaultAdapter();
     vault.seedFile(
-      "minutiae/object/area/AREA-1 Work.md",
-      trackerFrontmatter({ type: "area", related: ["[[Keep]]"] }),
+      "minutiae/object/team/TEAM-1 Work.md",
+      trackerFrontmatter({ type: "team", related: ["[[Keep]]"] }),
     );
     vault.seedFile(
       "minutiae/object/initiative/INI-1 Q4.md",
@@ -337,14 +337,14 @@ describe("TrackerStore related links", () => {
     const store = new TrackerStore(vault);
     store.refresh();
 
-    const area = await store.updateArea("AREA-1", {
+    const team = await store.updateTeam("TEAM-1", {
       relatedChanges: { added: ["[[New]]"], removed: [] },
     });
     const initiative = await store.updateInitiative("INI-1", {
       relatedChanges: { added: [], removed: ["[[Drop]]"] },
     });
 
-    expect(area!.related).toEqual(["[[Keep]]", "[[New]]"]);
+    expect(team!.related).toEqual(["[[Keep]]", "[[New]]"]);
     expect(initiative!.related).toEqual(["[[Keep]]"]);
     expect(vault.files.get("minutiae/object/initiative/INI-1 Q4.md")!.frontmatter[RELATED]).toEqual(
       ["[[Keep]]"],
@@ -766,40 +766,40 @@ describe("TrackerStore CRUD and Kanban moves", () => {
   });
 });
 
-describe("TrackerStore areas", () => {
-  it("creates an area note, links an initiative to it, and unlinks it when the area is deleted", async () => {
+describe("TrackerStore teams", () => {
+  it("creates a team note, links an initiative to it, and unlinks it when the team is deleted", async () => {
     const vault = new MemoryVaultAdapter();
     const store = new TrackerStore(vault);
     store.refresh();
     const fmOf = (filePath: string) => vault.files.get(filePath)!.frontmatter;
 
-    const area = await store.createArea({ title: "Work", description: "Day job" });
-    expect(area.id).toBe("AREA-1");
-    expect(area.filePath).toBe("minutiae/object/area/AREA-1 Work.md");
-    expect(fmOf(area.filePath)).toEqual(
-      trackerFrontmatter({ type: "area", description: "Day job" }),
+    const team = await store.createTeam({ title: "Work", description: "Day job" });
+    expect(team.id).toBe("TEAM-1");
+    expect(team.filePath).toBe("minutiae/object/team/TEAM-1 Work.md");
+    expect(fmOf(team.filePath)).toEqual(
+      trackerFrontmatter({ type: "team", description: "Day job" }),
     );
 
-    const initiative = await store.createInitiative({ title: "Ship v2", areaId: area.id });
-    expect(fmOf(initiative.filePath)[FRONTMATTER_KEYS.area]).toBe("[[AREA-1 Work]]");
-    expect(store.refresh().initiatives[0].areaRef).toBe("AREA-1 Work");
+    const initiative = await store.createInitiative({ title: "Ship v2", teamId: team.id });
+    expect(fmOf(initiative.filePath)[FRONTMATTER_KEYS.team]).toBe("[[TEAM-1 Work]]");
+    expect(store.refresh().initiatives[0].teamRef).toBe("TEAM-1 Work");
 
     await vault.updateFrontmatter(initiative.filePath, (fm) => {
-      fm[FRONTMATTER_KEYS.area] = "[[AREA-1]]";
+      fm[FRONTMATTER_KEYS.team] = "[[TEAM-1]]";
     });
     store.refresh();
     await store.updateInitiative(initiative.id, { status: "planned" });
-    expect(fmOf(initiative.filePath)[FRONTMATTER_KEYS.area]).toBe("[[AREA-1]]");
+    expect(fmOf(initiative.filePath)[FRONTMATTER_KEYS.team]).toBe("[[TEAM-1]]");
 
-    await store.updateInitiative(initiative.id, { areaId: null });
-    expect(fmOf(initiative.filePath)[FRONTMATTER_KEYS.area]).toBeUndefined();
-    await store.updateInitiative(initiative.id, { areaId: area.id });
+    await store.updateInitiative(initiative.id, { teamId: null });
+    expect(fmOf(initiative.filePath)[FRONTMATTER_KEYS.team]).toBeUndefined();
+    await store.updateInitiative(initiative.id, { teamId: team.id });
 
-    expect(await store.deleteEntity("area", area.id)).toBe(true);
-    expect(vault.files.has(area.filePath)).toBe(false);
-    expect(fmOf(initiative.filePath)[FRONTMATTER_KEYS.area]).toBeUndefined();
-    expect(store.getSnapshot().initiatives[0].areaRef).toBeNull();
-    expect(store.getSnapshot().areas).toEqual([]);
+    expect(await store.deleteEntity("team", team.id)).toBe(true);
+    expect(vault.files.has(team.filePath)).toBe(false);
+    expect(fmOf(initiative.filePath)[FRONTMATTER_KEYS.team]).toBeUndefined();
+    expect(store.getSnapshot().initiatives[0].teamRef).toBeNull();
+    expect(store.getSnapshot().teams).toEqual([]);
   });
 });
 

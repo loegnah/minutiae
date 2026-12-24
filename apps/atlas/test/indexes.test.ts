@@ -59,7 +59,7 @@ describe("index frame", () => {
   it("narrows across chip groups and widens within one", () => {
     const either = prepare("meeting", { chips: new Set(["when:upcoming", "when:past"]) });
     expect(either.shown).toBe(2);
-    const org = "organization:minutiae/object/organization/ORG-1 Acme.md";
+    const org = "team:minutiae/object/team/TEAM-1 Acme.md";
     expect(prepare("person", { chips: new Set([org]) }).shown).toBe(1);
     expect(prepare("person", { chips: new Set(["when:recent"]) }).shown).toBe(2);
     expect(prepare("person", { chips: new Set([org, "when:recent"]) }).shown).toBe(1);
@@ -263,11 +263,11 @@ describe("project index", () => {
 });
 
 describe("person index", () => {
-  it("groups by organization and shows role and the last meeting", () => {
+  it("groups by team and shows role and the last meeting", () => {
     const { root } = rendered(prepare("person"));
     expect(root.findAll("atlas-grouphead").map((head) => head.text)).toEqual([
       "▦ Acme1",
-      "조직 없음2",
+      "팀 없음2",
     ]);
     const cards = root.findAll("atlas-pcard");
     expect(cards.map((element) => element.find("atlas-card-title").text)).toEqual([
@@ -283,23 +283,23 @@ describe("person index", () => {
     ]);
   });
 
-  it("filters by organization and by a meeting in the last 30 days", () => {
-    const org = "organization:minutiae/object/organization/ORG-1 Acme.md";
+  it("filters by team and by a meeting in the last 30 days", () => {
+    const org = "team:minutiae/object/team/TEAM-1 Acme.md";
     expect(chipIds(prepare("person"))).toEqual([org, "when:recent"]);
     expect(prepare("person", { chips: new Set([org]) }).shown).toBe(1);
     expect(prepare("person", { chips: new Set(["when:recent"]) }).shown).toBe(2);
   });
 });
 
-describe("organization index", () => {
+describe("team index", () => {
   it("shapes a card with people and the meetings they attended", () => {
-    const { root } = rendered(prepare("organization"));
+    const { root } = rendered(prepare("team"));
     const card = root.find("atlas-card");
     expect(card.find("atlas-card-title").text).toBe("Acme");
     expect(card.find("atlas-card-sub").text).toBe("Partner");
     expect(card.findAll("atlas-avatar").map((avatar) => avatar.text)).toEqual(["K"]);
     expect(card.find("atlas-meta-line").text).toBe("◷ 최근 미팅 2");
-    expect(chipIds(prepare("organization"))).toEqual([]);
+    expect(chipIds(prepare("team"))).toEqual([]);
   });
 });
 
@@ -338,7 +338,7 @@ describe("empty indexes", () => {
     expect(text("initiative")).toBe("일치하는 initiative 없음");
     expect(text("project")).toBe("일치하는 project 없음");
     expect(text("person")).toBe("일치하는 person 없음");
-    expect(text("organization")).toBe("일치하는 organization 없음");
+    expect(text("team")).toBe("일치하는 team 없음");
     expect(text("component")).toBe("일치하는 component 없음");
   });
 });

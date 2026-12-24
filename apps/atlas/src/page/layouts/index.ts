@@ -6,9 +6,9 @@ import { initiativeLayout } from "./initiative";
 import { issueLayout } from "./issue";
 import { meetingLayout } from "./meeting";
 import { noteLayout } from "./note";
-import { organizationLayout } from "./organization";
 import { personLayout } from "./person";
 import { projectLayout } from "./project";
+import { teamLayout } from "./team";
 
 const LAYOUTS: Record<ObjectType, AtlasLayout> = {
   decision: decisionLayout,
@@ -18,7 +18,7 @@ const LAYOUTS: Record<ObjectType, AtlasLayout> = {
   initiative: initiativeLayout,
   project: projectLayout,
   person: personLayout,
-  organization: organizationLayout,
+  team: teamLayout,
   component: componentLayout,
 };
 

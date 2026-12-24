@@ -14,7 +14,7 @@ import { buildObjectFileName, nextObjectId, parseObjectFileName } from "@minutia
 import type { App, MetadataCache, TFile } from "obsidian";
 
 import {
-  type Area,
+  type Team,
   type EntityType,
   type Initiative,
   type InitiativeStatus,
@@ -53,7 +53,7 @@ import {
   computeKanbanDrop,
   computeOrderedDrop,
   getEntitiesOfType,
-  resolveAreaForInitiative,
+  resolveTeamForInitiative,
   resolveInitiativeForProject,
   resolveProjectForIssue,
 } from "./query";
@@ -150,7 +150,7 @@ export interface TrackerVaultAdapter {
   writeTextFile(path: string, content: string): Promise<void>;
 }
 
-export interface CreateAreaInput {
+export interface CreateTeamInput {
   title: string;
   description?: string;
   related?: string[];
@@ -158,7 +158,7 @@ export interface CreateAreaInput {
 }
 
 /** Related links change by explicit add/remove, so links written elsewhere meanwhile are kept. */
-export interface UpdateAreaPatch {
+export interface UpdateTeamPatch {
   title?: string;
   description?: string;
   relatedChanges?: NoteLinkChanges;
@@ -167,7 +167,7 @@ export interface UpdateAreaPatch {
 export interface CreateInitiativeInput {
   title: string;
   status?: InitiativeStatus;
-  areaId?: string | null;
+  teamId?: string | null;
   description?: string;
   color?: string | null;
   related?: string[];
@@ -177,7 +177,7 @@ export interface CreateInitiativeInput {
 export interface UpdateInitiativePatch {
   title?: string;
   status?: InitiativeStatus;
-  areaId?: string | null;
+  teamId?: string | null;
   description?: string;
   color?: string | null;
   relatedChanges?: NoteLinkChanges;
@@ -452,7 +452,7 @@ export function createObsidianVaultAdapter(app: App): TrackerVaultAdapter {
 }
 
 export class TrackerStore {
-  private snapshot: TrackerSnapshot = { areas: [], initiatives: [], projects: [], issues: [] };
+  private snapshot: TrackerSnapshot = { teams: [], initiatives: [], projects: [], issues: [] };
   private readonly listeners = new Set<(snapshot: TrackerSnapshot) => void>();
   private readonly pendingDeletes = new Set<string>();
 
@@ -470,7 +470,7 @@ export class TrackerStore {
   }
 
   refresh(): TrackerSnapshot {
-    const areas: Area[] = [];
+    const teams: Team[] = [];
     const initiatives: Initiative[] = [];
     const projects: Project[] = [];
     const issues: Issue[] = [];
@@ -478,18 +478,18 @@ export class TrackerStore {
     for (const file of this.adapter.listMarkdownFiles()) {
       const entity = parseEntityFromFrontmatter(file, file.frontmatter);
       if (!entity) continue;
-      if (entity.type === "area") areas.push(entity);
+      if (entity.type === "team") teams.push(entity);
       else if (entity.type === "initiative") initiatives.push(entity);
       else if (entity.type === "project") projects.push(entity);
       else issues.push(entity);
     }
 
-    areas.sort(compareById);
+    teams.sort(compareById);
     initiatives.sort(compareOrderedManual);
     projects.sort(compareById);
     issues.sort(compareIssuesManual);
 
-    this.snapshot = { areas, initiatives, projects, issues };
+    this.snapshot = { teams, initiatives, projects, issues };
     this.emit();
     return this.snapshot;
   }
@@ -543,7 +543,7 @@ export class TrackerStore {
   /** Writes or removes a relation key; resolves the ref as a later refresh reads it. */
   private writeRelation(
     fm: Record<string, unknown>,
-    type: "area" | "initiative" | "project",
+    type: "team" | "initiative" | "project",
     ref: string | null,
     sourcePath: string,
   ): string | null {
@@ -596,17 +596,17 @@ export class TrackerStore {
     return maxOrder + ORDER_STEP;
   }
 
-  async createArea(input: CreateAreaInput): Promise<Area> {
+  async createTeam(input: CreateTeamInput): Promise<Team> {
     const title = input.title.trim();
-    if (!title) throw new Error("Area title cannot be empty.");
+    if (!title) throw new Error("Team title cannot be empty.");
 
     const description = input.description?.trim() ?? "";
 
     const related = normalizeNoteLinks(input.related ?? []);
-    const { id, filePath } = await this.allocateEntityFile("area", title);
+    const { id, filePath } = await this.allocateEntityFile("team", title);
 
     const frontmatter: Record<string, unknown> = {
-      [FRONTMATTER_KEYS.object]: "area",
+      [FRONTMATTER_KEYS.object]: "team",
     };
     if (description) frontmatter[FRONTMATTER_KEYS.description] = description;
     writeNewRelatedLinks(frontmatter, related);
@@ -615,8 +615,8 @@ export class TrackerStore {
       filePath,
       serializeFrontmatterNote(frontmatter, input.body),
     );
-    const area: Area = {
-      type: "area",
+    const team: Team = {
+      type: "team",
       id,
       title: entityIdAndTitle(created.basename).title,
       description,
@@ -627,14 +627,14 @@ export class TrackerStore {
     };
     this.snapshot = {
       ...this.snapshot,
-      areas: [...this.snapshot.areas, area].sort(compareById),
+      teams: [...this.snapshot.teams, team].sort(compareById),
     };
     this.emit();
-    return area;
+    return team;
   }
 
-  async updateArea(id: string, patch: UpdateAreaPatch): Promise<Area | null> {
-    const existing = this.snapshot.areas.find((item) => item.id === id);
+  async updateTeam(id: string, patch: UpdateTeamPatch): Promise<Team | null> {
+    const existing = this.snapshot.teams.find((item) => item.id === id);
     if (!existing) return null;
 
     const nextTitle =
@@ -647,13 +647,13 @@ export class TrackerStore {
     const naming = renamed ?? namingOf(existing);
     let nextRelated = existing.related;
     await this.adapter.updateFrontmatter(naming.filePath, (fm) => {
-      fm[FRONTMATTER_KEYS.object] = "area";
+      fm[FRONTMATTER_KEYS.object] = "team";
       if (nextDescription) fm[FRONTMATTER_KEYS.description] = nextDescription;
       else delete fm[FRONTMATTER_KEYS.description];
       nextRelated = writeRelatedLinks(fm, patch.relatedChanges, existing.related);
     });
 
-    const updated: Area = {
+    const updated: Team = {
       ...existing,
       ...naming,
       description: nextDescription,
@@ -662,7 +662,7 @@ export class TrackerStore {
     };
     this.snapshot = {
       ...this.snapshot,
-      areas: this.snapshot.areas.map((item) => (item.id === id ? updated : item)).sort(compareById),
+      teams: this.snapshot.teams.map((item) => (item.id === id ? updated : item)).sort(compareById),
     };
     this.emit();
     return updated;
@@ -683,7 +683,7 @@ export class TrackerStore {
       [FRONTMATTER_KEYS.object]: "initiative",
       [FRONTMATTER_KEYS.status]: status,
     };
-    const areaRef = this.writeRelation(frontmatter, "area", input.areaId?.trim() || null, filePath);
+    const teamRef = this.writeRelation(frontmatter, "team", input.teamId?.trim() || null, filePath);
     if (description) frontmatter[FRONTMATTER_KEYS.description] = description;
     if (color) frontmatter[FRONTMATTER_KEYS.color] = color;
     writeNewRelatedLinks(frontmatter, related);
@@ -697,7 +697,7 @@ export class TrackerStore {
       id,
       title: entityIdAndTitle(created.basename).title,
       status,
-      areaRef,
+      teamRef,
       description,
       color,
       order: null,
@@ -731,13 +731,13 @@ export class TrackerStore {
     if (renamed) await this.adapter.renameFile(existing.filePath, renamed.filePath);
     const naming = renamed ?? namingOf(existing);
     let nextRelated = existing.related;
-    let nextAreaRef = existing.areaRef;
+    let nextTeamRef = existing.teamRef;
     await this.adapter.updateFrontmatter(naming.filePath, (fm) => {
       fm[FRONTMATTER_KEYS.object] = "initiative";
       fm[FRONTMATTER_KEYS.status] = nextStatus;
-      // Untouched links keep their stored form, since areaRef is normalized.
-      if (patch.areaId !== undefined) {
-        nextAreaRef = this.writeRelation(fm, "area", patch.areaId?.trim() || null, naming.filePath);
+      // Untouched links keep their stored form, since teamRef is normalized.
+      if (patch.teamId !== undefined) {
+        nextTeamRef = this.writeRelation(fm, "team", patch.teamId?.trim() || null, naming.filePath);
       }
       if (nextDescription) fm[FRONTMATTER_KEYS.description] = nextDescription;
       else delete fm[FRONTMATTER_KEYS.description];
@@ -752,7 +752,7 @@ export class TrackerStore {
       ...existing,
       ...naming,
       status: nextStatus,
-      areaRef: nextAreaRef,
+      teamRef: nextTeamRef,
       description: nextDescription,
       color: nextColor,
       related: nextRelated,
@@ -1240,22 +1240,22 @@ export class TrackerStore {
     if (this.pendingDeletes.has(deleteKey)) return false;
     this.pendingDeletes.add(deleteKey);
     try {
-      if (type === "area") {
-        const target = this.snapshot.areas.find((item) => item.id === id);
+      if (type === "team") {
+        const target = this.snapshot.teams.find((item) => item.id === id);
         if (!target) return false;
         const linkedInitiatives = this.snapshot.initiatives.filter(
-          (initiative) => resolveAreaForInitiative(initiative, this.snapshot.areas) === target,
+          (initiative) => resolveTeamForInitiative(initiative, this.snapshot.teams) === target,
         );
         await this.adapter.deleteFile(target.filePath);
-        await this.clearFrontmatterLink(linkedInitiatives, FRONTMATTER_KEYS.area);
+        await this.clearFrontmatterLink(linkedInitiatives, FRONTMATTER_KEYS.team);
         const unlinkedIds = new Set(linkedInitiatives.map((initiative) => initiative.id));
         const now = Date.now();
         this.snapshot = {
           ...this.snapshot,
-          areas: this.snapshot.areas.filter((item) => item.id !== id),
+          teams: this.snapshot.teams.filter((item) => item.id !== id),
           initiatives: this.snapshot.initiatives.map((initiative) =>
             unlinkedIds.has(initiative.id)
-              ? { ...initiative, areaRef: null, mtime: now }
+              ? { ...initiative, teamRef: null, mtime: now }
               : initiative,
           ),
         };
@@ -1324,7 +1324,7 @@ export class TrackerStore {
     key:
       | typeof FRONTMATTER_KEYS.project
       | typeof FRONTMATTER_KEYS.initiative
-      | typeof FRONTMATTER_KEYS.area,
+      | typeof FRONTMATTER_KEYS.team,
   ): Promise<void> {
     const failedPaths: string[] = [];
     for (const entity of entities) {

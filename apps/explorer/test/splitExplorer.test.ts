@@ -113,10 +113,10 @@ describe("readObjectNote", () => {
     });
     expect(
       readObjectNote(
-        { path: "minutiae/object/area/secrets/AREA-1 Infra.md", basename: "AREA-1 Infra" },
-        { mnt_object: "area" },
+        { path: "minutiae/object/team/secrets/TEAM-1 Infra.md", basename: "TEAM-1 Infra" },
+        { mnt_object: "team" },
       ),
-    ).toEqual({ type: "area", title: "Infra" });
+    ).toEqual({ type: "team", title: "Infra" });
   });
 
   it("keeps the whole name when the file name is only an id", () => {

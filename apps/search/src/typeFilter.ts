@@ -10,9 +10,8 @@ const KOREAN_NAMES: Record<MinutiaeObjectType, string> = {
   initiative: "이니셔티브",
   project: "프로젝트",
   person: "사람",
-  organization: "조직",
+  team: "팀",
   component: "컴포넌트",
-  area: "영역",
 };
 
 const TYPE_TRIGGER = /(?:^|\s)#(\S*)$/;

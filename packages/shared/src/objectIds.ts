@@ -3,6 +3,7 @@ const LEADING_ID_PATTERN = /^([A-Za-z][A-Za-z0-9]*-\d+)(?:[\s_-]+(.*))?$/;
 
 /** Default `idPrefix` of the object types more than one plugin creates. */
 export const SHARED_OBJECT_ID_PREFIXES = {
+  team: "TEAM",
   initiative: "INI",
   project: "PRJ",
   issue: "ISS",

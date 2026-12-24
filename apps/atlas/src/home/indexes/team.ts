@@ -1,27 +1,27 @@
-import { organizationOverview } from "../../objectGraph";
+import { teamOverview } from "../../objectGraph";
 import { type ObjectRef, refOf } from "../../objectIndex";
 import { avatarGroup, card, layoutGrid, metaLine, objectList } from "../../page/blocks";
 import { compareTitles, defineIndex, descriptionOf } from "../common";
 
-export interface OrganizationCard {
+export interface TeamCard {
   ref: ObjectRef;
   description: string | null;
   people: string[];
-  /** Meetings that people of the organization attended. */
+  /** Meetings that people of the team attended. */
   meetings: number;
 }
 
-export interface OrganizationIndexModel {
-  cards: OrganizationCard[];
+export interface TeamIndexModel {
+  cards: TeamCard[];
 }
 
-export const organizationIndex = defineIndex<OrganizationIndexModel>({
-  type: "organization",
+export const teamIndex = defineIndex<TeamIndexModel>({
+  type: "team",
   sort: "이름",
   model: (env, objects) => ({
     cards: objects
-      .map((object): OrganizationCard => {
-        const overview = organizationOverview(env.graph, object.path);
+      .map((object): TeamCard => {
+        const overview = teamOverview(env.graph, object.path);
         return {
           ref: refOf(object),
           description: descriptionOf(object),
@@ -34,7 +34,7 @@ export const organizationIndex = defineIndex<OrganizationIndexModel>({
   firstPath: (model) => model.cards[0]?.ref.path ?? null,
   render({ actions }, model, container) {
     if (model.cards.length === 0) {
-      objectList(container, [], "일치하는 organization 없음");
+      objectList(container, [], "일치하는 team 없음");
       return;
     }
     const grid = layoutGrid(container, "three");

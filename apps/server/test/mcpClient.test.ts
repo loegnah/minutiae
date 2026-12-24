@@ -24,7 +24,7 @@ const issue: TrackerEntitySummary = {
   labels: ["mcp"],
   project: { id: "PRJ-1", title: "Minutiae" },
   initiative: null,
-  area: null,
+  team: null,
   createdAt: "2026-12-15T00:00:00.000Z",
   startedAt: "2026-12-15T01:00:00.000Z",
   completedAt: null,
@@ -36,7 +36,7 @@ let calls: unknown[] = [];
 const fakeTracker: TrackerApi = {
   version: 2,
   entitySchemas: {
-    area: { title: { kind: "text", description: "Name." } },
+    team: { title: { kind: "text", description: "Name." } },
     initiative: { title: { kind: "text", description: "Name." } },
     project: { title: { kind: "text", description: "Name." } },
     issue: {
@@ -89,7 +89,6 @@ const fakeAtlas: AtlasApi = {
     meeting: atlasSchema,
     note: atlasSchema,
     person: atlasSchema,
-    organization: atlasSchema,
     component: atlasSchema,
   },
   listEntities: (type) => {
@@ -242,7 +241,7 @@ describe("MCP server with the official SDK client", () => {
 describe("MCP tool errors tell the model how to fix the call", () => {
   it("names the valid types for a wrong type", async () => {
     expect(await callError("list", { type: "task" })).toBe(
-      '"type" must be one of: area, initiative, project, issue, decision, meeting, note, person, organization, component (got "task").',
+      '"type" must be one of: team, initiative, project, issue, decision, meeting, note, person, component (got "task").',
     );
     expect(await callError("get", {})).toContain('"type" must be one of:');
   });

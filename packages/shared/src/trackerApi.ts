@@ -3,7 +3,7 @@ import type { TrackerObjectType } from "./objectTypes";
 export const TRACKER_PLUGIN_ID = "minutiae-tracker";
 
 export const TRACKER_ENTITY_TYPES = [
-  "area",
+  "team",
   "initiative",
   "project",
   "issue",

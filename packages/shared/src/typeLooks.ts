@@ -17,7 +17,6 @@ export const TYPE_LOOKS: Record<MinutiaeObjectType, TypeLook> = {
   initiative: { glyph: "◆", icon: "target", label: "Initiative", color: "gold" },
   project: { glyph: "▣", icon: "folder", label: "Project", color: "orange" },
   person: { glyph: "◉", icon: "user", label: "Person", color: "emerald" },
-  organization: { glyph: "▦", icon: "building-2", label: "Organization", color: "teal" },
+  team: { glyph: "▦", icon: "users", label: "Team", color: "teal" },
   component: { glyph: "⬡", icon: "puzzle", label: "Component", color: "indigo" },
-  area: { glyph: "◌", icon: "layers", label: "Area", color: "slate" },
 };

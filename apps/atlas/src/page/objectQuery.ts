@@ -1,5 +1,5 @@
 import type { AtlasObject } from "../objectIndex";
-import type { LinkTarget } from "../schema";
+import type { ObjectType } from "../schema";
 
 function matchRank(object: AtlasObject, query: string): number {
   const id = (object.id ?? "").toLowerCase();
@@ -12,7 +12,7 @@ function matchRank(object: AtlasObject, query: string): number {
 /** Objects of `target` whose id or title contains the query; prefix matches come first. */
 export function filterPickerObjects(
   objects: readonly AtlasObject[],
-  target: LinkTarget | undefined,
+  target: ObjectType | undefined,
   query: string,
 ): AtlasObject[] {
   const needle = query.trim().toLowerCase();

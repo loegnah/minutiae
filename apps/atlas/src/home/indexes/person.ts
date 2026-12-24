@@ -25,8 +25,8 @@ export interface PersonCardData {
 }
 
 export interface PersonGroup {
-  /** Null for people without an organization. */
-  organization: ObjectRef | null;
+  /** Null for people without a team. */
+  team: ObjectRef | null;
   people: PersonCardData[];
 }
 
@@ -44,11 +44,9 @@ function lastMeetingDay(env: Parameters<typeof personOverview>[0], path: string)
 
 export const personIndex = defineIndex<PersonIndexModel>({
   type: "person",
-  sort: "조직, 이름",
+  sort: "팀, 이름",
   chips: (env, base) => [
-    ...parentChips("organization", base, (person) =>
-      linkedObject(env.graph, person, "mnt_organization", "organization"),
-    ),
+    ...parentChips("team", base, (person) => linkedObject(env.graph, person, "mnt_team", "team")),
     { id: RECENT_CHIP, label: "최근 만남", group: "when" },
   ],
   passes: (env, object, chipId) => {
@@ -56,15 +54,15 @@ export const personIndex = defineIndex<PersonIndexModel>({
       const day = lastMeetingDay(env.graph, object.path);
       return day !== null && isWithinDays(Date.parse(day), env.now, RECENT_DAYS);
     }
-    const organization = linkedObject(env.graph, object, "mnt_organization", "organization");
-    return chipId === chipIdOf("organization", organization);
+    const team = linkedObject(env.graph, object, "mnt_team", "team");
+    return chipId === chipIdOf("team", team);
   },
   model: (env, objects) => {
     const groups = new Map<string, PersonGroup>();
     for (const object of objects) {
-      const organization = linkedObject(env.graph, object, "mnt_organization", "organization");
-      const key = chipIdOf("organization", organization);
-      const group = groups.get(key) ?? { organization: refOrNull(organization), people: [] };
+      const team = linkedObject(env.graph, object, "mnt_team", "team");
+      const key = chipIdOf("team", team);
+      const group = groups.get(key) ?? { team: refOrNull(team), people: [] };
       group.people.push({
         ref: refOf(object),
         role: stringField(object, "mnt_role"),
@@ -73,9 +71,9 @@ export const personIndex = defineIndex<PersonIndexModel>({
       groups.set(key, group);
     }
     const ordered = [...groups.values()].sort((a, b) =>
-      a.organization && b.organization
-        ? compareTitles(a.organization, b.organization)
-        : Number(a.organization === null) - Number(b.organization === null),
+      a.team && b.team
+        ? compareTitles(a.team, b.team)
+        : Number(a.team === null) - Number(b.team === null),
     );
     for (const group of ordered) group.people.sort((a, b) => compareTitles(a.ref, b.ref));
     return { groups: ordered, count: objects.length };
@@ -87,11 +85,7 @@ export const personIndex = defineIndex<PersonIndexModel>({
       return;
     }
     for (const group of model.groups) {
-      groupHead(
-        container,
-        group.organization ? `▦ ${group.organization.title}` : "조직 없음",
-        group.people.length,
-      );
+      groupHead(container, group.team ? `▦ ${group.team.title}` : "팀 없음", group.people.length);
       const grid = container.createDiv({ cls: "atlas-gallery" });
       for (const person of group.people) {
         const element = grid.createDiv({ cls: "atlas-pcard" });

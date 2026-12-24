@@ -24,7 +24,7 @@ import type { TrackerScope } from "../src/query";
 import { isScopeAvailable, resolveScopeTitle, trackerScopes } from "../src/tabs";
 
 const snapshot = {
-  areas: [],
+  teams: [],
   initiatives: [{ id: "INI-1", title: "Core" }],
   projects: [{ id: "PRJ-1", title: "Board" }],
   issues: [],

@@ -24,10 +24,10 @@ function createApi(notes: SeedNote[]) {
 }
 
 const hierarchyNotes: SeedNote[] = [
-  { path: "minutiae/object/area/AREA-1 Work.md", fields: { type: "area" } },
+  { path: "minutiae/object/team/TEAM-1 Work.md", fields: { type: "team" } },
   {
     path: "minutiae/object/initiative/INI-1 Q4.md",
-    fields: { type: "initiative", area: "AREA-1" },
+    fields: { type: "initiative", team: "TEAM-1" },
   },
   {
     path: "minutiae/object/project/PRJ-1 Core.md",
@@ -75,12 +75,12 @@ describe("createTrackerApi", () => {
       labels: ["mcp"],
       project: { id: "PRJ-1", title: "Core" },
       initiative: { id: "INI-1", title: "Q4" },
-      area: { id: "AREA-1", title: "Work" },
+      team: { id: "TEAM-1", title: "Work" },
       startedAt: new Date(2026, 11, 15, 9, 30).toISOString(),
       completedAt: null,
       filePath: "minutiae/object/issue/ISS-1 First.md",
     });
-    expect(issues[1]).toMatchObject({ project: null, initiative: null, area: null });
+    expect(issues[1]).toMatchObject({ project: null, initiative: null, team: null });
   });
 
   it("maps a timestamp outside the Date range to null", () => {
@@ -138,7 +138,7 @@ describe("createTrackerApi", () => {
 });
 
 describe("createTrackerApi other types", () => {
-  it("lists areas, initiatives and projects with their links, every status by default", () => {
+  it("lists teams, initiatives and projects with their links, every status by default", () => {
     const api = createApi([
       ...hierarchyNotes,
       {
@@ -147,9 +147,9 @@ describe("createTrackerApi other types", () => {
       },
     ]);
 
-    expect(api.listEntities("area")).toMatchObject([{ id: "AREA-1", title: "Work" }]);
+    expect(api.listEntities("team")).toMatchObject([{ id: "TEAM-1", title: "Work" }]);
     expect(api.listEntities("initiative")).toMatchObject([
-      { id: "INI-1", area: { id: "AREA-1", title: "Work" } },
+      { id: "INI-1", team: { id: "TEAM-1", title: "Work" } },
     ]);
     expect(api.listEntities("project").map((project) => project.id)).toEqual(["PRJ-1", "PRJ-2"]);
     expect(api.listEntities("project", { status: "completed" }).map((p) => p.id)).toEqual([
@@ -157,11 +157,11 @@ describe("createTrackerApi other types", () => {
     ]);
     expect(api.listEntities("project")[0]).toMatchObject({
       initiative: { id: "INI-1", title: "Q4" },
-      area: { id: "AREA-1", title: "Work" },
+      team: { id: "TEAM-1", title: "Work" },
     });
   });
 
-  it("lists every issue status with status all, and rejects a status on areas", () => {
+  it("lists every issue status with status all, and rejects a status on teams", () => {
     const api = createApi([
       {
         path: "minutiae/object/issue/ISS-1 A.md",
@@ -174,7 +174,7 @@ describe("createTrackerApi other types", () => {
     ]);
 
     expect(api.listEntities("issue", { status: "all" })).toHaveLength(2);
-    expect(() => api.listEntities("area", { status: "active" })).toThrow("has no status");
+    expect(() => api.listEntities("team", { status: "active" })).toThrow("has no status");
   });
 });
 
@@ -208,13 +208,13 @@ describe("createTrackerApi writes", () => {
     expect(vault.files.get(created.filePath)?.frontmatter[FRONTMATTER_KEYS.status]).toBe("backlog");
   });
 
-  it("creates an area, an initiative and a project linked to each other", async () => {
+  it("creates a team, an initiative and a project linked to each other", async () => {
     const { api } = createVaultAndApi([]);
 
-    const area = await api.createEntity("area", { title: "Work", description: "Day job" });
+    const team = await api.createEntity("team", { title: "Work", description: "Day job" });
     const initiative = await api.createEntity("initiative", {
       title: "Q4",
-      area: area.id,
+      team: team.id,
       color: "blue",
     });
     const project = await api.createEntity("project", {
@@ -224,18 +224,18 @@ describe("createTrackerApi writes", () => {
       body: "Scope",
     });
 
-    expect(area).toMatchObject({ type: "area", id: "AREA-1", description: "Day job" });
+    expect(team).toMatchObject({ type: "team", id: "TEAM-1", description: "Day job" });
     expect(initiative).toMatchObject({
       id: "INI-1",
       status: "active",
       color: "blue",
-      area: { id: "AREA-1", title: "Work" },
+      team: { id: "TEAM-1", title: "Work" },
     });
     expect(project).toMatchObject({
       id: "PRJ-1",
       status: "progressing",
       initiative: { id: "INI-1", title: "Q4" },
-      area: { id: "AREA-1", title: "Work" },
+      team: { id: "TEAM-1", title: "Work" },
       body: "Scope",
     });
   });
@@ -274,7 +274,7 @@ describe("createTrackerApi writes", () => {
   it("requires a title on create and at least one field on update", async () => {
     const { api } = createVaultAndApi([issueNote()]);
 
-    await expect(api.createEntity("area", {})).rejects.toThrow('"title" is required.');
+    await expect(api.createEntity("team", {})).rejects.toThrow('"title" is required.');
     await expect(api.updateEntity("issue", "ISS-1", {})).rejects.toThrow("No fields given.");
   });
 

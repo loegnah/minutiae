@@ -30,6 +30,6 @@ export const TYPE_PLURALS: Readonly<Record<ObjectType, string>> = {
   initiative: "Initiatives",
   project: "Projects",
   person: "People",
-  organization: "Organizations",
+  team: "Teams",
   component: "Components",
 };
