@@ -1,8 +1,8 @@
 import { type App, ItemView, type View, type WorkspaceLeaf } from "obsidian";
 
+import { EXPLORER_VIEW_TYPE } from "./panelSync";
 import type { FileExplorerView } from "./splitExplorer";
 
-export const EXPLORER_VIEW_TYPE = "minutiae-explorer";
 const EXPLORER_VIEW_NAME = "Minutiae Explorer";
 const EXPLORER_VIEW_ICON = "folder-tree";
 const CORE_EXPLORER_VIEW_TYPE = "file-explorer";

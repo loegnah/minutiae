@@ -1902,7 +1902,7 @@
   min-width: 0;
 }
 
-/* Atlas sidebar view: rows look like Obsidian's own navigation */
+/* Atlas sidebar panel inside the Explorer tab: rows look like Obsidian's own navigation */
 .minutiae-atlas-sidebar-view {
   display: flex;
   flex-direction: column;

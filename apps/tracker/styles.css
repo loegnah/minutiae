@@ -2,7 +2,7 @@
 
 /* Design tokens. Raised things (window, card, button) are notched and framed; sunken things (field, track) are square. */
 .workspace-leaf-content[data-type="minutiae-tracker-view"],
-.workspace-leaf-content[data-type="minutiae-tracker-sidebar-view"],
+.minutiae-tracker-sidebar-view,
 .modal:has(> .minutiae-tracker-modal),
 .suggestion-container:has(.minutiae-tracker-suggestion),
 .minutiae-tracker-menu-choice {
@@ -79,7 +79,7 @@
 }
 
 .theme-dark .workspace-leaf-content[data-type="minutiae-tracker-view"],
-.theme-dark .workspace-leaf-content[data-type="minutiae-tracker-sidebar-view"],
+.theme-dark .minutiae-tracker-sidebar-view,
 .theme-dark .modal:has(> .minutiae-tracker-modal),
 .theme-dark .suggestion-container:has(.minutiae-tracker-suggestion),
 .theme-dark .minutiae-tracker-menu-choice {
@@ -122,7 +122,7 @@
 /* Without corner-shape (older iOS WebKit) every corner stays square, which is still in the language. */
 @supports (corner-shape: notch) {
   .workspace-leaf-content[data-type="minutiae-tracker-view"],
-  .workspace-leaf-content[data-type="minutiae-tracker-sidebar-view"],
+  .minutiae-tracker-sidebar-view,
   .modal:has(> .minutiae-tracker-modal),
   .suggestion-container:has(.minutiae-tracker-suggestion),
   .minutiae-tracker-menu-choice {
@@ -137,7 +137,7 @@
   --background-secondary: var(--mt-bg);
 }
 
-.workspace-leaf-content[data-type="minutiae-tracker-sidebar-view"] {
+.minutiae-tracker-sidebar-view {
   --background-primary: var(--mt-bg-sidebar);
 }
 
@@ -283,7 +283,7 @@
   min-height: 0;
 }
 
-/* Right-Dock Sidebar View */
+/* Sidebar panel inside the Explorer tab */
 .minutiae-tracker-sidebar-view {
   padding: 8px 8px 16px !important;
   height: 100%;

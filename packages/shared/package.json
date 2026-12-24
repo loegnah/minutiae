@@ -10,6 +10,7 @@
     "./atlasApi": "./src/atlasApi.ts",
     "./entityApi": "./src/entityApi.ts",
     "./entityColors": "./src/entityColors.ts",
+    "./explorerApi": "./src/explorerApi.ts",
     "./frontmatterKeys": "./src/frontmatterKeys.ts",
     "./keyboard": "./src/keyboard.ts",
     "./localState": "./src/localState.ts",

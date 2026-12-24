@@ -1,11 +1,10 @@
-import { ItemView, type WorkspaceLeaf, setIcon } from "obsidian";
+import { setIcon } from "obsidian";
 
 import { type AtlasNavGroup, atlasNav } from "./home/nav";
 import type { AtlasScreen } from "./home/types";
 import type { ObjectIndex } from "./objectIndex";
-import { ATLAS_SIDEBAR_VIEW_TYPE } from "./sidebarSync";
 
-export interface AtlasSidebarViewDeps {
+export interface AtlasSidebarDeps {
   objects: ObjectIndex;
   currentScreen(): AtlasScreen | null;
   openScreen(screen: AtlasScreen, options: { newTab: boolean }): void;
@@ -63,47 +62,31 @@ export function renderAtlasNav(
   }
 }
 
-export class AtlasSidebarView extends ItemView {
-  private pane: HTMLElement | null = null;
+/** The Atlas nav, drawn once in each container that the Explorer gives it. */
+export class AtlasSidebar {
+  private readonly panes = new Set<HTMLElement>();
 
-  constructor(
-    leaf: WorkspaceLeaf,
-    private readonly deps: AtlasSidebarViewDeps,
-  ) {
-    super(leaf);
-  }
+  constructor(private readonly deps: AtlasSidebarDeps) {}
 
-  getViewType(): string {
-    return ATLAS_SIDEBAR_VIEW_TYPE;
-  }
-
-  getDisplayText(): string {
-    return "Atlas";
-  }
-
-  getIcon(): string {
-    return "map";
-  }
-
-  async onOpen(): Promise<void> {
-    this.contentEl.empty();
-    this.contentEl.addClass("minutiae-atlas-sidebar-view");
-    this.pane = this.contentEl.createDiv({ cls: "minutiae-atlas-pane" });
-    this.register(this.deps.objects.subscribe(() => this.refresh()));
+  mount(container: HTMLElement): () => void {
+    const root = createEl(container, "div", "minutiae-atlas-sidebar-view");
+    const pane = createEl(root, "div", "minutiae-atlas-pane");
+    this.panes.add(pane);
     this.refresh();
-  }
-
-  async onClose(): Promise<void> {
-    this.pane = null;
+    return () => {
+      this.panes.delete(pane);
+      root.remove();
+    };
   }
 
   refresh(): void {
-    if (!this.pane) return;
-    renderAtlasNav(
-      this.pane,
-      atlasNav(this.deps.objects),
-      this.deps.currentScreen(),
-      (screen, newTab) => this.deps.openScreen(screen, { newTab }),
-    );
+    if (this.panes.size === 0) return;
+    const groups = atlasNav(this.deps.objects);
+    const current = this.deps.currentScreen();
+    for (const pane of this.panes) {
+      renderAtlasNav(pane, groups, current, (screen, newTab) =>
+        this.deps.openScreen(screen, { newTab }),
+      );
+    }
   }
 }

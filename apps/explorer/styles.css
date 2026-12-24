@@ -223,3 +223,80 @@
   color: var(--text-faint);
   text-align: center;
 }
+
+/* Panels of other Minutiae plugins, drawn over the file tree */
+.workspace-leaf-content[data-type="minutiae-explorer"].is-showing-panel
+  > :not(.view-header, .minutiae-explorer-switcher, .minutiae-explorer-panel) {
+  display: none !important;
+}
+
+.minutiae-explorer-panel {
+  display: none;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.minutiae-explorer-panel.is-active {
+  display: flex;
+}
+
+.minutiae-explorer-panel > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.minutiae-explorer-switcher {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  padding: 6px 8px;
+}
+
+.minutiae-explorer-switcher:empty {
+  display: none;
+}
+
+.minutiae-explorer-switcher button.minutiae-explorer-switcher-item {
+  display: flex;
+  flex: 1 1 0%;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  border: none;
+  border-radius: var(--radius-s);
+  background: transparent;
+  box-shadow: none;
+  color: var(--nav-item-color);
+  font-size: var(--font-ui-smaller);
+  cursor: pointer;
+}
+
+.minutiae-explorer-switcher button.minutiae-explorer-switcher-item:hover {
+  background: var(--nav-item-background-hover);
+  color: var(--nav-item-color-hover);
+}
+
+.minutiae-explorer-switcher button.minutiae-explorer-switcher-item.is-active {
+  background: var(--nav-item-background-active);
+  color: var(--nav-item-color-active);
+  font-weight: var(--nav-item-weight-active);
+}
+
+.minutiae-explorer-switcher button.minutiae-explorer-switcher-item:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--background-modifier-border-focus);
+}
+
+.minutiae-explorer-switcher-icon {
+  --icon-size: 14px;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+body.is-mobile .minutiae-explorer-switcher button.minutiae-explorer-switcher-item {
+  height: 36px;
+}

@@ -1,10 +1,12 @@
 import type { AtlasApi, AtlasPlugin } from "@minutiae/shared/atlasApi";
+import { connectExplorerPanel } from "@minutiae/shared/explorerApi";
 import { loadLocalState } from "@minutiae/shared/localState";
 import { isAtlasObjectType } from "@minutiae/shared/objectTypes";
 import { SingleTabController } from "@minutiae/shared/singleTab";
 import { createLocalTabs } from "@minutiae/shared/tabs";
 import { MarkdownView, Platform, Plugin, TFile, type WorkspaceLeaf } from "obsidian";
 
+import { activateAtlasLeaf } from "./activateLeaf";
 import { createAtlasApi } from "./api";
 import { AtlasLeafSync, type ShownInLeaf } from "./atlasLeaf";
 import { type AtlasLeafSnapshot, resolveAtlasScreen } from "./atlasNavigation";
@@ -31,16 +33,8 @@ import { NoteLines } from "./page/noteLines";
 import { onNoteLoad } from "./page/noteLoad";
 import { createPageActions } from "./page/pageActions";
 import { PageWidth } from "./page/pageWidth";
-import { AtlasSidebarView } from "./sidebar";
+import { AtlasSidebar } from "./sidebar";
 import { NoteSidebarButton } from "./sidebarButton";
-import {
-  ATLAS_SIDEBAR_VIEW_TYPE,
-  type AtlasSidebarWorkspace,
-  activateAtlasLeaf,
-  findShownLeftSidebarLeaf,
-  resolveAtlasSidebarAction,
-  revealSidebarLeaf,
-} from "./sidebarSync";
 import {
   type AtlasScope,
   type AtlasTabs,
@@ -52,6 +46,7 @@ import {
 import { NoteTabStrip } from "./tabStrip";
 
 const OPEN_ATLAS_SIDEBAR_COMMAND = "open-atlas-sidebar";
+const REPLACED_SIDEBAR_VIEW_TYPE = "minutiae-atlas-sidebar";
 const TABS_STORAGE_KEY = "minutiae-atlas-tabs";
 const EXPANDED_BODIES_STORAGE_KEY = "minutiae-atlas-expanded-bodies";
 const WIDE_PAGES_STORAGE_KEY = "minutiae-atlas-wide-pages";
@@ -74,8 +69,6 @@ function isAtlasObjectLeaf(leaf: WorkspaceLeaf, objects: Pick<ObjectIndex, "get"
   return !!object && isAtlasObjectType(object.type);
 }
 
-type SidebarRequest = { kind: "sync"; leaf: WorkspaceLeaf | null } | { kind: "open" };
-
 export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
   readonly objects = new ObjectIndex();
   readonly graph = new ObjectGraph(this.objects, createLinkResolver(this.app));
@@ -83,10 +76,8 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
   api: AtlasApi | null = null;
   private tabs!: AtlasTabs;
   private atlasLeaf!: AtlasLeafSync<WorkspaceLeaf>;
-  private rememberedLeftLeaf: WorkspaceLeaf | null = null;
-  private syncingSidebar = false;
-  private activeSyncMainLeaf: WorkspaceLeaf | null = null;
-  private pendingSidebarRequest: SidebarRequest | null = null;
+  private sidebar!: AtlasSidebar;
+  private sidebarPanel!: ReturnType<typeof connectExplorerPanel>;
 
   async onload(): Promise<void> {
     const { metadataCache, vault, workspace } = this.app;
@@ -168,19 +159,27 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
           actions,
           tabs: this.tabs,
           resume,
-          openSidebar: () => void this.openAtlasSidebar(),
+          openSidebar: () => void this.sidebarPanel.open(),
         }),
     );
-    this.registerView(
-      ATLAS_SIDEBAR_VIEW_TYPE,
-      (leaf) =>
-        new AtlasSidebarView(leaf, {
-          objects: this.objects,
-          currentScreen: () => this.screenOf(workspace.getMostRecentLeaf()),
-          openScreen: (screen, { newTab }) => {
-            void this.openScreen(screen, newTab);
-          },
-        }),
+    this.sidebar = new AtlasSidebar({
+      objects: this.objects,
+      currentScreen: () => this.screenOf(workspace.getMostRecentLeaf()),
+      openScreen: (screen, { newTab }) => {
+        void this.openScreen(screen, newTab);
+      },
+    });
+    this.sidebarPanel = connectExplorerPanel(
+      this,
+      {
+        id: "atlas",
+        label: "Atlas",
+        icon: "map",
+        expandsSidebar: false,
+        claims: (leaf) => this.screenOf(leaf) !== null,
+        mount: (container) => this.sidebar.mount(container),
+      },
+      REPLACED_SIDEBAR_VIEW_TYPE,
     );
     this.addRibbonIcon("map", "Open Atlas", () => void this.openAtlasView());
     this.addCommand({
@@ -191,7 +190,7 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
     this.addCommand({
       id: OPEN_ATLAS_SIDEBAR_COMMAND,
       name: "Open Atlas Sidebar",
-      callback: () => void this.openAtlasSidebar(),
+      callback: () => void this.sidebarPanel.open(),
     });
     this.registerEditorSuggest(new ObjectLinkSuggest(this.app, this.objects));
 
@@ -201,7 +200,7 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
       if (workspace.layoutReady) this.atlasLeaf.followLeaf();
       refreshSidebarButton();
       refreshPages();
-      this.refreshSidebars();
+      this.sidebar.refresh();
     };
     this.register(
       onNoteLoad(MarkdownView.prototype, (view) => {
@@ -210,36 +209,18 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
         pages.mountNow(view);
       }),
     );
-    this.registerEvent(
-      workspace.on("file-open", () => {
-        refreshAll();
-        if (workspace.layoutReady) {
-          void this.syncSidebarForLeaf(workspace.getMostRecentLeaf());
-        }
-      }),
-    );
+    this.registerEvent(workspace.on("file-open", refreshAll));
     this.registerEvent(workspace.on("layout-change", refreshAll));
-    this.registerEvent(
-      workspace.on("active-leaf-change", (leaf) => {
-        refreshAll();
-        if (!leaf || !workspace.layoutReady) return;
-        if (leaf.getRoot() === workspace.leftSplit || leaf.getRoot() === workspace.rightSplit) {
-          return;
-        }
-        if (this.syncingSidebar && leaf === this.activeSyncMainLeaf) return;
-        void this.syncSidebarForLeaf(leaf);
-      }),
-    );
+    this.registerEvent(workspace.on("active-leaf-change", refreshAll));
     this.register(
       this.objects.subscribe(() => {
         refreshPages();
         refreshSidebarButton();
-        if (workspace.layoutReady) {
-          void this.syncSidebarForLeaf(workspace.getMostRecentLeaf());
-        }
+        this.sidebar.refresh();
+        void this.sidebarPanel.sync();
       }),
     );
-    this.register(this.tabs.subscribe(() => this.refreshSidebars()));
+    this.register(this.tabs.subscribe(() => this.sidebar.refresh()));
     this.register(this.graph.subscribe(refreshPages));
     this.register(noteLines.subscribe(refreshPages));
     this.register(() => pages.unmountAll());
@@ -257,56 +238,10 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
         const path = objectPathOf(scope);
         return path === null || this.app.vault.getFileByPath(path) !== null;
       });
-      this.refreshSidebars();
-      void this.syncSidebarForLeaf(workspace.getMostRecentLeaf());
+      this.sidebar.refresh();
+      void this.sidebarPanel.sync();
       void this.registerInSharedTypes();
     });
-  }
-
-  private refreshSidebars(): void {
-    for (const leaf of this.app.workspace.getLeavesOfType(ATLAS_SIDEBAR_VIEW_TYPE)) {
-      if (leaf.view instanceof AtlasSidebarView) leaf.view.refresh();
-    }
-  }
-
-  private sidebarWorkspace(): AtlasSidebarWorkspace<WorkspaceLeaf> {
-    const { workspace } = this.app;
-    return {
-      leftSplit: workspace.leftSplit,
-      rightSplit: workspace.rightSplit,
-      getLeavesOfType: (viewType) => workspace.getLeavesOfType(viewType),
-      getLeftLeaves: () => {
-        const leaves: WorkspaceLeaf[] = [];
-        workspace.iterateAllLeaves((leaf) => {
-          if (leaf.getRoot() === workspace.leftSplit) leaves.push(leaf);
-        });
-        return leaves;
-      },
-      getLeftLeaf: (split) => workspace.getLeftLeaf(split),
-      revealLeaf: (leaf) => workspace.revealLeaf(leaf),
-      setActiveLeaf: (leaf, params) => workspace.setActiveLeaf(leaf, params),
-    };
-  }
-
-  private findAtlasSidebarLeaf(
-    adapter: AtlasSidebarWorkspace<WorkspaceLeaf>,
-  ): WorkspaceLeaf | null {
-    return (
-      adapter
-        .getLeavesOfType(ATLAS_SIDEBAR_VIEW_TYPE)
-        .find((leaf) => leaf.getRoot() === this.app.workspace.leftSplit) ?? null
-    );
-  }
-
-  private async ensureAtlasSidebarLeaf(
-    adapter: AtlasSidebarWorkspace<WorkspaceLeaf>,
-  ): Promise<WorkspaceLeaf | null> {
-    const existing = this.findAtlasSidebarLeaf(adapter);
-    if (existing) return existing;
-    const created = adapter.getLeftLeaf(false);
-    if (!created) return null;
-    await created.setViewState({ type: ATLAS_SIDEBAR_VIEW_TYPE, active: true });
-    return created;
   }
 
   private screenOf(leaf: WorkspaceLeaf | null): AtlasScreen | null {
@@ -320,7 +255,7 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
   /** A phone has no tab bar on the note, so the note header leads to the other screens. */
   private createSidebarButtonRefresh(): () => void {
     if (!Platform.isPhone) return () => {};
-    const button = new NoteSidebarButton(() => void this.openAtlasSidebar());
+    const button = new NoteSidebarButton(() => void this.sidebarPanel.open());
     this.register(() => button.release());
     return () => {
       const leaf = this.app.workspace.getMostRecentLeaf();
@@ -413,95 +348,10 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
     await this.atlasLeaf.showActive();
     await activateAtlasLeaf(workspace, leaf);
     if (Platform.isPhone) workspace.leftSplit.collapse();
-    this.refreshSidebars();
-    if (this.app.workspace.layoutReady) {
-      await this.syncSidebarForLeaf(leaf);
-    }
+    this.sidebar.refresh();
+    await this.sidebarPanel.sync();
     if (leaf.view instanceof AtlasHomeView) {
       leaf.view.focusView();
-    }
-  }
-
-  private openAtlasSidebar(): Promise<void> {
-    return this.runSidebarRequest({ kind: "open" });
-  }
-
-  private async syncSidebarForLeaf(leaf: WorkspaceLeaf | null): Promise<void> {
-    // The sidebar of a phone covers the view, so only the user opens it.
-    if (Platform.isPhone) return;
-    await this.runSidebarRequest({ kind: "sync", leaf });
-  }
-
-  private async runSidebarRequest(request: SidebarRequest): Promise<void> {
-    if (this.syncingSidebar) {
-      this.pendingSidebarRequest = request;
-      return;
-    }
-
-    this.syncingSidebar = true;
-    let current: SidebarRequest = request;
-    try {
-      while (true) {
-        this.pendingSidebarRequest = null;
-        this.activeSyncMainLeaf = current.kind === "sync" ? current.leaf : null;
-        const adapter = this.sidebarWorkspace();
-
-        if (current.kind === "open") {
-          const existing = this.findAtlasSidebarLeaf(adapter);
-          const currentLeft = findShownLeftSidebarLeaf(
-            adapter.getLeftLeaves(),
-            adapter.leftSplit,
-            ATLAS_SIDEBAR_VIEW_TYPE,
-            existing?.parent ?? null,
-          );
-          const sidebarLeaf = await this.ensureAtlasSidebarLeaf(adapter);
-          if (currentLeft && sidebarLeaf && currentLeft.parent === sidebarLeaf.parent) {
-            this.rememberedLeftLeaf = currentLeft;
-          }
-          if (sidebarLeaf) await adapter.revealLeaf(sidebarLeaf);
-          this.refreshSidebars();
-        } else {
-          const action = resolveAtlasSidebarAction({
-            workspace: adapter,
-            mainLeaf: current.leaf,
-            isAtlasLeaf: (target) => this.screenOf(target) !== null,
-            rememberedLeaf: this.rememberedLeftLeaf,
-          });
-          if (action.kind === "reveal-atlas" && current.leaf) {
-            const sidebarLeaf = await this.ensureAtlasSidebarLeaf(adapter);
-            if (
-              action.rememberLeaf &&
-              sidebarLeaf &&
-              action.rememberLeaf.parent === sidebarLeaf.parent
-            ) {
-              this.rememberedLeftLeaf = action.rememberLeaf;
-            }
-            if (sidebarLeaf) {
-              await revealSidebarLeaf(
-                adapter,
-                sidebarLeaf,
-                current.leaf,
-                () => this.pendingSidebarRequest === null,
-              );
-            }
-            this.refreshSidebars();
-          } else if (action.kind === "restore" && current.leaf) {
-            await revealSidebarLeaf(
-              adapter,
-              action.leaf,
-              current.leaf,
-              () => this.pendingSidebarRequest === null,
-            );
-          }
-        }
-
-        if (!this.pendingSidebarRequest) break;
-        current = this.pendingSidebarRequest;
-      }
-    } finally {
-      this.syncingSidebar = false;
-      this.activeSyncMainLeaf = null;
-      this.pendingSidebarRequest = null;
     }
   }
 

@@ -1,9 +1,10 @@
+import { connectExplorerPanel } from "@minutiae/shared/explorerApi";
 import { OBJECT_ROOT_FOLDER } from "@minutiae/shared/objectFolders";
 import { nextObjectId } from "@minutiae/shared/objectIds";
 import { SingleTabController } from "@minutiae/shared/singleTab";
 import { type TabsController, createLocalTabs } from "@minutiae/shared/tabs";
 import type { TrackerApi } from "@minutiae/shared/trackerApi";
-import { Platform, Plugin, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
+import { Platform, Plugin, TAbstractFile, TFile } from "obsidian";
 
 import { createTrackerApi } from "./api";
 import {
@@ -12,6 +13,7 @@ import {
   parseBoardViewState,
   replaceBoardView,
 } from "./boardView";
+import { pickPreferredTrackerLeaf, revealAndFocusLeaf } from "./leafFocus";
 import {
   AreaModal,
   CustomViewModal,
@@ -24,12 +26,7 @@ import type { BoardView } from "./model";
 import { type TrackerScope, cloneIssueFilters, cloneProjectFilters } from "./query";
 import { DEFAULT_SETTINGS, TrackerSettingTab, type TrackerSettings } from "./settings";
 import { type GlobalCommandId, TRACKER_GLOBAL_COMMANDS } from "./shortcuts";
-import {
-  pickPreferredTrackerLeaf,
-  resolveSidebarSyncAction,
-  revealAndFocusLeaf,
-  revealOutlineInRightSidebar,
-} from "./sidebarSync";
+import type { TrackerSidebar } from "./sidebar";
 import {
   TrackerStore,
   createObsidianVaultAdapter,
@@ -37,13 +34,9 @@ import {
   whenMetadataCacheSettled,
 } from "./store";
 import { isScopeAvailable, trackerScopes } from "./tabs";
-import {
-  TRACKER_SIDEBAR_VIEW_TYPE,
-  TRACKER_VIEW_TYPE,
-  TrackerSidebarView,
-  TrackerView,
-} from "./view";
+import { TRACKER_VIEW_TYPE, TrackerView, createTrackerSidebar } from "./view";
 
+const REPLACED_SIDEBAR_VIEW_TYPE = "minutiae-tracker-sidebar-view";
 const TABS_STORAGE_KEY = "minutiae-tracker-tabs";
 const DEFAULT_VIEWS_STORAGE_KEY = "minutiae-tracker-default-views";
 
@@ -55,9 +48,9 @@ export default class MinutiaeTrackerPlugin extends Plugin {
   tabs!: TabsController<TrackerScope>;
   private refreshTimer: number | null = null;
   private vaultRead = false;
-  private syncingSidebar = false;
-  private sidebarSyncPromise: Promise<void> | null = null;
-  private sidebarSyncKind: "tracker" | "outline" | "focus" | null = null;
+  sidebarPanel!: ReturnType<typeof connectExplorerPanel>;
+  private readonly sidebars = new Set<TrackerSidebar>();
+  private activation: Promise<void> = Promise.resolve();
 
   async onload(): Promise<void> {
     await this.loadSettings();
@@ -66,7 +59,18 @@ export default class MinutiaeTrackerPlugin extends Plugin {
     this.api = createTrackerApi(this.store);
 
     this.registerView(TRACKER_VIEW_TYPE, (leaf) => new TrackerView(leaf, this));
-    this.registerView(TRACKER_SIDEBAR_VIEW_TYPE, (leaf) => new TrackerSidebarView(leaf, this));
+    this.sidebarPanel = connectExplorerPanel(
+      this,
+      {
+        id: "tracker",
+        label: "Tracker",
+        icon: "list-todo",
+        expandsSidebar: !Platform.isMobile,
+        claims: (leaf) => leaf.view.getViewType() === TRACKER_VIEW_TYPE,
+        mount: (container) => this.mountSidebar(container),
+      },
+      REPLACED_SIDEBAR_VIEW_TYPE,
+    );
     this.addSettingTab(new TrackerSettingTab(this.app, this));
 
     this.addRibbonIcon("list-todo", "Open Minutiae Tracker", () => {
@@ -75,7 +79,7 @@ export default class MinutiaeTrackerPlugin extends Plugin {
 
     const commandHandlers: Record<GlobalCommandId, () => void> = {
       "open-tracker": () => void this.activateView(),
-      "open-tracker-sidebar": () => void this.ensureSidebarRevealed(),
+      "open-tracker-sidebar": () => void this.sidebarPanel.open(),
       "create-view": () => this.openCustomViewModal(),
       "create-issue": () => {
         const scope = this.getScope();
@@ -126,13 +130,6 @@ export default class MinutiaeTrackerPlugin extends Plugin {
       this.app.vault.on("rename", (file, oldPath) => onVaultChange(file, oldPath)),
     );
 
-    this.registerEvent(
-      this.app.workspace.on("active-leaf-change", (leaf) => {
-        if (!leaf || this.syncingSidebar || !this.app.workspace.layoutReady) return;
-        void this.syncSidebarForLeaf(leaf);
-      }),
-    );
-
     this.app.workspace.onLayoutReady(() => {
       this.store.refresh();
       whenMetadataCacheSettled(this.app.metadataCache, () => {
@@ -140,10 +137,6 @@ export default class MinutiaeTrackerPlugin extends Plugin {
         this.vaultRead = true;
         this.tabs.keepScopes((scope) => isScopeAvailable(scope, snapshot, this.settings.views));
       });
-      const activeLeaf = this.app.workspace.getMostRecentLeaf();
-      if (activeLeaf) {
-        void this.syncSidebarForLeaf(activeLeaf);
-      }
     });
   }
 
@@ -211,11 +204,7 @@ export default class MinutiaeTrackerPlugin extends Plugin {
     Object.assign(this.settings, replaceBoardView(this.settings, updated));
     if (isDefaultBoardView(updated)) this.saveDefaultViews();
     else await this.saveSettings();
-    for (const leaf of this.app.workspace.getLeavesOfType(TRACKER_SIDEBAR_VIEW_TYPE)) {
-      if (leaf.view instanceof TrackerSidebarView) {
-        leaf.view.refresh();
-      }
-    }
+    this.refreshSidebars();
   }
 
   async duplicateCustomView(viewId: string): Promise<BoardView | null> {
@@ -321,122 +310,42 @@ export default class MinutiaeTrackerPlugin extends Plugin {
         leaf.view.refresh();
       }
     }
-    for (const leaf of this.app.workspace.getLeavesOfType(TRACKER_SIDEBAR_VIEW_TYPE)) {
-      if (leaf.view instanceof TrackerSidebarView) {
-        leaf.view.refresh();
-      }
-    }
+    this.refreshSidebars();
   }
 
-  isSyncingSidebar(): boolean {
-    return this.syncingSidebar;
+  private mountSidebar(container: HTMLElement): () => void {
+    const sidebar = createTrackerSidebar(this, container);
+    this.sidebars.add(sidebar);
+    return () => {
+      this.sidebars.delete(sidebar);
+      sidebar.destroy();
+    };
   }
 
-  async activateView(): Promise<void> {
-    await this.waitForPendingSidebarSync();
-    await this.runSidebarSync("focus", async () => {
-      const existing = this.app.workspace.getLeavesOfType(TRACKER_VIEW_TYPE);
-      const leaf =
-        pickPreferredTrackerLeaf(this.app.workspace, existing) ?? this.app.workspace.getLeaf("tab");
-      if (existing.length === 0) {
-        await leaf.setViewState({ type: TRACKER_VIEW_TYPE, active: true });
-      }
-      if (Platform.isPhone) this.app.workspace.rightSplit.collapse();
-      if (this.shouldAutoRevealSidebar()) {
-        try {
-          await this.revealTrackerSidebarLeaf();
-        } catch {
-          // Focusing the tracker tab must still succeed even if sidebar reveal fails.
-        }
-      }
-      await revealAndFocusLeaf(this.app.workspace, leaf, (focusedLeaf) => {
-        if (focusedLeaf.view instanceof TrackerView) {
-          focusedLeaf.view.focusWorkspace();
-        }
-      });
-    });
+  private refreshSidebars(): void {
+    for (const sidebar of this.sidebars) sidebar.render();
   }
 
-  private shouldAutoRevealSidebar(): boolean {
-    if (Platform.isPhone) return false;
-    if (Platform.isMobile && this.app.workspace.rightSplit?.collapsed) return false;
-    return true;
+  /** One at a time, so a second call finds the tab that the first one opens. */
+  activateView(): Promise<void> {
+    const activation = this.activation.then(() => this.focusTrackerLeaf());
+    this.activation = activation.catch(() => {});
+    return activation;
   }
 
-  private async revealTrackerSidebarLeaf(): Promise<void> {
-    const existing = this.app.workspace.getLeavesOfType(TRACKER_SIDEBAR_VIEW_TYPE);
-    const sidebarLeaf = existing[0] ?? this.app.workspace.getRightLeaf(false);
-    if (!sidebarLeaf) return;
-    if (existing.length === 0) {
-      await sidebarLeaf.setViewState({ type: TRACKER_SIDEBAR_VIEW_TYPE, active: true });
-    }
-    await this.app.workspace.revealLeaf(sidebarLeaf);
-  }
-
-  async syncSidebarForLeaf(leaf: WorkspaceLeaf): Promise<void> {
-    // The sidebar of a phone covers the view, so only the user opens it.
-    if (this.syncingSidebar || Platform.isPhone) return;
-    const action = resolveSidebarSyncAction(
-      this.app.workspace,
-      leaf,
-      TRACKER_VIEW_TYPE,
-      TRACKER_SIDEBAR_VIEW_TYPE,
-    );
-    if (action.kind === "reveal-tracker-sidebar") {
-      await this.ensureSidebarRevealed(leaf, { auto: true });
-      return;
-    }
-    if (action.kind === "reveal-outline") {
-      await this.runSidebarSync("outline", () =>
-        revealOutlineInRightSidebar(this.app.workspace, leaf, action.trackerSidebarLeaf.parent),
-      );
-    }
-  }
-
-  async ensureSidebarRevealed(
-    keepActiveLeaf?: WorkspaceLeaf,
-    { auto = false }: { auto?: boolean } = {},
-  ): Promise<void> {
-    if (auto && !this.shouldAutoRevealSidebar()) return;
-    if (this.sidebarSyncPromise) {
-      const alreadyRevealingTracker =
-        this.sidebarSyncKind === "tracker" || this.sidebarSyncKind === "focus";
-      await this.waitForPendingSidebarSync();
-      if (alreadyRevealingTracker) return;
-    }
-    await this.runSidebarSync("tracker", async () => {
-      await this.revealTrackerSidebarLeaf();
-      if (keepActiveLeaf) {
-        this.app.workspace.setActiveLeaf(keepActiveLeaf, { focus: false });
-      }
-    });
-  }
-
-  private async waitForPendingSidebarSync(): Promise<void> {
-    while (this.sidebarSyncPromise) {
-      await this.sidebarSyncPromise.catch(() => {});
-    }
-  }
-
-  private async runSidebarSync(
-    kind: "tracker" | "outline" | "focus",
-    fn: () => Promise<unknown>,
-  ): Promise<void> {
-    this.syncingSidebar = true;
-    this.sidebarSyncKind = kind;
-    const task = (async () => {
-      await fn();
-    })();
-    this.sidebarSyncPromise = task;
+  private async focusTrackerLeaf(): Promise<void> {
+    const { workspace } = this.app;
+    const existing = workspace.getLeavesOfType(TRACKER_VIEW_TYPE);
+    const leaf = pickPreferredTrackerLeaf(workspace, existing) ?? workspace.getLeaf("tab");
+    if (existing.length === 0) await leaf.setViewState({ type: TRACKER_VIEW_TYPE, active: true });
+    if (Platform.isPhone) workspace.leftSplit.collapse();
+    await revealAndFocusLeaf(workspace, leaf);
     try {
-      await task;
-    } finally {
-      if (this.sidebarSyncPromise === task) {
-        this.sidebarSyncPromise = null;
-        this.sidebarSyncKind = null;
-        this.syncingSidebar = false;
-      }
+      await this.sidebarPanel.sync();
+    } catch {
+      // Focusing the tracker tab must still succeed even if the sidebar cannot open.
     }
+    if (leaf.view instanceof TrackerView) leaf.view.focusWorkspace();
   }
 
   private scheduleRefresh(): void {

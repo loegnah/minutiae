@@ -38,7 +38,6 @@ import { resolveScopeTitle, scopeIcon, trackerScopes } from "./tabs";
 import { TrackerWorkspace } from "./workspace";
 
 export const TRACKER_VIEW_TYPE = "minutiae-tracker-view";
-export const TRACKER_SIDEBAR_VIEW_TYPE = "minutiae-tracker-sidebar-view";
 
 function runSafely(task: () => Promise<unknown>, fallbackError: string): void {
   void task().catch((error) => {
@@ -516,8 +515,8 @@ export class TrackerView extends ItemView {
 
   private mountPhoneHeader(history: LeafScopeHistory<TrackerScope>): void {
     this.register(history.followTabs());
-    this.addAction("panel-right", "Open Tracker sidebar", () => {
-      void this.plugin.ensureSidebarRevealed();
+    this.addAction("panel-left", "Open Tracker sidebar", () => {
+      void this.plugin.sidebarPanel.open();
     });
     this.refreshPhoneTitle();
     this.register(this.plugin.tabs.subscribe(() => this.refreshPhoneTitle()));
@@ -661,9 +660,7 @@ export class TrackerView extends ItemView {
       }
     });
 
-    if (this.app.workspace.layoutReady && !this.plugin.isSyncingSidebar()) {
-      void this.plugin.ensureSidebarRevealed(this.leaf, { auto: true });
-    }
+    void this.plugin.sidebarPanel.sync();
   }
 
   private renderMarkdown(target: HTMLElement, markdown: string, sourcePath: string): () => void {
@@ -712,89 +709,59 @@ function parseCollapsedSections(raw: unknown): SidebarSectionId[] {
   return SIDEBAR_SECTION_IDS.filter((id) => raw.includes(id));
 }
 
-export class TrackerSidebarView extends ItemView {
-  private readonly plugin: MinutiaeTrackerPlugin;
-  private sidebar: TrackerSidebar | null = null;
-
-  constructor(leaf: WorkspaceLeaf, plugin: MinutiaeTrackerPlugin) {
-    super(leaf);
-    this.plugin = plugin;
-  }
-
-  getViewType(): string {
-    return TRACKER_SIDEBAR_VIEW_TYPE;
-  }
-
-  getDisplayText(): string {
-    return "Tracker Navigation";
-  }
-
-  getIcon(): string {
-    return "list-todo";
-  }
-
-  async onOpen(): Promise<void> {
-    this.contentEl.empty();
-    this.contentEl.addClass("minutiae-tracker-sidebar-view");
-
-    this.sidebar = new TrackerSidebar({
-      container: this.contentEl,
-      store: this.plugin.store,
-      getScope: () => this.plugin.getScope(),
-      getViews: () => this.plugin.getViews(),
-      subscribeScope: (listener) => this.plugin.subscribeScope(listener),
-      renderIcon: setIcon,
-      collapsedSections: parseCollapsedSections(
-        this.app.loadLocalStorage(SIDEBAR_COLLAPSED_STORAGE_KEY),
-      ),
-      onCollapsedSectionsChange: (collapsed) =>
-        this.app.saveLocalStorage(SIDEBAR_COLLAPSED_STORAGE_KEY, collapsed),
-      actions: {
-        onSelectScope: (scope) => {
-          void this.plugin.selectScopeFromSidebar(scope);
-        },
-        onOpenScopeInNewTab: (scope) => {
-          void this.plugin.openScopeInNewTab(scope);
-        },
-        onCreateView: () => {
-          this.plugin.openCustomViewModal();
-        },
-        onCreateInitiative: () => {
-          new InitiativeModal(this.app, this.plugin.store, null).open();
-        },
-        onMoveInitiative: (initiativeId, targetIndex) => {
-          void this.plugin.store.moveInitiative(initiativeId, targetIndex).catch((error) => {
-            new Notice(error instanceof Error ? error.message : "Failed to move initiative.");
-          });
-        },
-        onCreateProject: ({ initiativeId, status }) => {
-          new ProjectModal(this.app, this.plugin.store, {
-            defaultInitiativeId: initiativeId ?? null,
-            defaultStatus: status,
-          }).open();
-        },
-        onCreateIssue: ({ projectId }) => {
-          new IssueModal(this.app, this.plugin.store, {
-            defaultProjectId: projectId ?? null,
-            labelColors: this.plugin.settings.labelColors,
-          }).open();
-        },
-        onContextMenuView: (view, event) => showViewContextMenu(this.plugin, view, event),
-        onContextMenuInitiative: (initiative, event) =>
-          showInitiativeContextMenu(this.plugin, initiative, event),
-        onContextMenuProject: (project, event) =>
-          showProjectContextMenu(this.plugin, project, event),
+export function createTrackerSidebar(
+  plugin: MinutiaeTrackerPlugin,
+  container: HTMLElement,
+): TrackerSidebar {
+  const root = container.createDiv({ cls: "minutiae-tracker-sidebar-view" });
+  const sidebar = new TrackerSidebar({
+    container: root,
+    store: plugin.store,
+    getScope: () => plugin.getScope(),
+    getViews: () => plugin.getViews(),
+    subscribeScope: (listener) => plugin.subscribeScope(listener),
+    renderIcon: setIcon,
+    collapsedSections: parseCollapsedSections(
+      plugin.app.loadLocalStorage(SIDEBAR_COLLAPSED_STORAGE_KEY),
+    ),
+    onCollapsedSectionsChange: (collapsed) =>
+      plugin.app.saveLocalStorage(SIDEBAR_COLLAPSED_STORAGE_KEY, collapsed),
+    actions: {
+      onSelectScope: (scope) => {
+        void plugin.selectScopeFromSidebar(scope);
       },
-    });
-    this.sidebar.mount();
-  }
-
-  async onClose(): Promise<void> {
-    this.sidebar?.destroy();
-    this.sidebar = null;
-  }
-
-  refresh(): void {
-    this.sidebar?.render();
-  }
+      onOpenScopeInNewTab: (scope) => {
+        void plugin.openScopeInNewTab(scope);
+      },
+      onCreateView: () => {
+        plugin.openCustomViewModal();
+      },
+      onCreateInitiative: () => {
+        new InitiativeModal(plugin.app, plugin.store, null).open();
+      },
+      onMoveInitiative: (initiativeId, targetIndex) => {
+        void plugin.store.moveInitiative(initiativeId, targetIndex).catch((error) => {
+          new Notice(error instanceof Error ? error.message : "Failed to move initiative.");
+        });
+      },
+      onCreateProject: ({ initiativeId, status }) => {
+        new ProjectModal(plugin.app, plugin.store, {
+          defaultInitiativeId: initiativeId ?? null,
+          defaultStatus: status,
+        }).open();
+      },
+      onCreateIssue: ({ projectId }) => {
+        new IssueModal(plugin.app, plugin.store, {
+          defaultProjectId: projectId ?? null,
+          labelColors: plugin.settings.labelColors,
+        }).open();
+      },
+      onContextMenuView: (view, event) => showViewContextMenu(plugin, view, event),
+      onContextMenuInitiative: (initiative, event) =>
+        showInitiativeContextMenu(plugin, initiative, event),
+      onContextMenuProject: (project, event) => showProjectContextMenu(plugin, project, event),
+    },
+  });
+  sidebar.mount();
+  return sidebar;
 }

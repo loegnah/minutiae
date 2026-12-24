@@ -129,6 +129,8 @@ export type FileExplorerView = View & {
 
 export interface SplitExplorerHandle {
   followActiveFile: () => void;
+  /** Call after the file tree was hidden and is visible again. */
+  onFilesShown: () => void;
 }
 
 export function attachSplitExplorer(
@@ -139,7 +141,7 @@ export function attachSplitExplorer(
   // Obsidian 1.16 moved the tree from `containerEl` into `.view-content`.
   const navFiles = containerEl.querySelector<HTMLElement>(".nav-files-container");
   const paneHost = navFiles?.parentElement;
-  if (!navFiles || !paneHost) return { followActiveFile: () => {} };
+  if (!navFiles || !paneHost) return { followActiveFile: () => {}, onFilesShown: () => {} };
   let selectedFolderPath: string | null = null;
   let topRatio = DEFAULT_TOP_RATIO;
   let bottomRatio = DEFAULT_BOTTOM_RATIO;
@@ -366,9 +368,9 @@ export function attachSplitExplorer(
     revealWhenShown();
   };
 
-  // Scrolling does nothing in a background tab, so the reveal waits until this view is visible.
+  // Scrolling does nothing in a background tab or under a panel, so the reveal waits.
   const revealWhenShown = () => {
-    if (!isRevealPending || !containerEl.isShown()) return;
+    if (!isRevealPending || !navFiles.isShown()) return;
     isRevealPending = false;
     if (selectedFolderPath !== null) void revealFolderInTree(selectedFolderPath);
     splitEl.querySelector(".nav-file-title.is-active")?.scrollIntoView({ block: "nearest" });
@@ -539,5 +541,12 @@ export function attachSplitExplorer(
   applyRatios();
   schedule();
   followActiveFile();
-  return { followActiveFile };
+  return {
+    followActiveFile,
+    onFilesShown: () => {
+      // The virtualized tree measures nothing while it is hidden.
+      view.onResize();
+      schedule();
+    },
+  };
 }
