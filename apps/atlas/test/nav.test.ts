@@ -11,7 +11,7 @@ describe("ATLAS_NAV", () => {
       [null, ["Home"]],
       ["Records", ["Notes", "Meetings", "Decisions"]],
       ["Work", ["Initiatives", "Projects", "Issues"]],
-      ["Directory", ["People", "Teams", "Components"]],
+      ["Directory", ["People", "Teams", "Tools"]],
     ]);
   });
 

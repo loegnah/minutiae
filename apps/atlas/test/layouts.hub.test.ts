@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
 import type { ModelEnv } from "../src/page/context";
-import { componentLayout, componentModel } from "../src/page/layouts/component";
 import { initiativeLayout, initiativeModel } from "../src/page/layouts/initiative";
 import { personLayout, personModel } from "../src/page/layouts/person";
 import { projectLayout, projectModel } from "../src/page/layouts/project";
@@ -63,7 +62,6 @@ describe("initiative page", () => {
       fields: { mnt_status: "proposed", mnt_date: "2026-12-10" },
       links: { mnt_initiative: "INI-1 Core" },
     }),
-    note("component", "CMP-1 Tracker", { links: { mnt_initiative: "INI-1 Core" } }),
     note("meeting", "MTG-1 First", {
       fields: { mnt_date: "2026-12-14T10:00" },
       links: { mnt_initiative: "INI-1 Core", mnt_attendees: ["PER-1 Kim", "PER-2 Lee"] },
@@ -105,7 +103,6 @@ describe("initiative page", () => {
       ["PER-1", 2],
       ["PER-2", 1],
     ]);
-    expect(model.components.map((ref) => ref.id)).toEqual(["CMP-1"]);
   });
 
   it("limits the recent lists but counts all rows", () => {
@@ -159,7 +156,6 @@ describe("initiative page", () => {
     expect(above.findAll("atlas-empty").map((element) => element.text)).toEqual([
       "진행 중인 project 없음",
       "decision 없음",
-      "component 없음",
       "없음",
       "미팅 참석자가 없음",
     ]);
@@ -244,7 +240,6 @@ describe("project page", () => {
 describe("person page", () => {
   const org = note("team", "TEAM-1 Acme");
   const kim = note("person", "PER-1 김민지", { links: { mnt_team: "TEAM-1 Acme" } });
-  const cmp = note("component", "CMP-1 Atlas", { links: { mnt_owner: "PER-1 김민지" } });
   const dec = note("decision", "DEC-1 A", {
     fields: { mnt_status: "accepted" },
     body: ["PER-1 김민지"],
@@ -257,12 +252,11 @@ describe("person page", () => {
     fields: { mnt_date: "2026-12-21T14:00" },
     links: { mnt_attendees: ["PER-1 김민지"] },
   });
-  const files = [org, kim, cmp, dec, mtg1, mtg2];
+  const files = [org, kim, dec, mtg1, mtg2];
 
-  it("lists meetings newest first, owned components and mentioning decisions", () => {
+  it("lists meetings newest first and mentioning decisions", () => {
     const model = personModel(envOf(files, "PER-1 김민지").env);
     expect(model.meetings.map((meeting) => meeting.ref.id)).toEqual(["MTG-2", "MTG-1"]);
-    expect(model.components.map((ref) => ref.id)).toEqual(["CMP-1"]);
     expect(model.decisions.map((row) => [row.ref.id, row.badge])).toEqual([["DEC-1", "accepted"]]);
   });
 
@@ -283,7 +277,6 @@ describe("person page", () => {
     personLayout.prepare(env).above(makeContext(object).ctx, above);
     expect(above.findAll("atlas-empty").map((element) => element.text)).toEqual([
       "없음",
-      "담당 component 없음",
       "decision 없음",
     ]);
   });
@@ -336,68 +329,9 @@ describe("team page", () => {
   });
 });
 
-describe("component page", () => {
-  const shared = note("component", "CMP-3 Shared");
-  const tracker = note("component", "CMP-1 Tracker", {
-    links: { mnt_depends_on: ["CMP-3 Shared"] },
-  });
-  const atlas = note("component", "CMP-4 Atlas", { links: { mnt_depends_on: ["CMP-1 Tracker"] } });
-  const dec = note("decision", "DEC-1 A", {
-    fields: { mnt_status: "accepted" },
-    body: ["CMP-1 Tracker"],
-  });
-  const open = note("issue", "ISS-1 Open", {
-    fields: { mnt_status: "progressing" },
-    body: ["CMP-1 Tracker"],
-  });
-  const done = note("issue", "ISS-2 Done", {
-    fields: { mnt_status: "done" },
-    body: ["CMP-1 Tracker"],
-  });
-  const files = [shared, tracker, atlas, dec, open, done];
-
-  it("splits dependencies into both directions and lists ADRs and open issues", () => {
-    const model = componentModel(envOf(files, "CMP-1 Tracker").env);
-    expect(model.dependsOn.map((ref) => ref.id)).toEqual(["CMP-3"]);
-    expect(model.dependedBy.map((ref) => ref.id)).toEqual(["CMP-4"]);
-    expect(model.decisions.map((row) => row.ref.id)).toEqual(["DEC-1"]);
-    expect(model.openIssues.map((row) => [row.ref.id, row.badge])).toEqual([
-      ["ISS-1", "progressing"],
-    ]);
-  });
-
-  it("draws the diagram with the component in the middle", () => {
-    const { env, object } = envOf(files, "CMP-1 Tracker");
-    const { ctx, opened } = makeContext(object);
-    const above = fakeRoot();
-    componentLayout.prepare(env).above(ctx, above);
-    expect(above.find("atlas-deps-center").text).toBe("⬡ TrackerCMP-1");
-    expect(above.findAll("atlas-deps-caption").map((element) => element.text)).toEqual([
-      "depends on",
-      "used by",
-    ]);
-    expect(above.findAll("atlas-deps-col")[0].find("atlas-chip").text).toBe("⬡SharedCMP-3");
-    click(above.findAll("atlas-deps-col")[1].find("atlas-chip"));
-    expect(opened).toEqual([[atlas.path, false]]);
-  });
-
-  it("shows 없음 on both sides of a component with no dependencies", () => {
-    const { env, object } = envOf([shared], "CMP-3 Shared");
-    const above = fakeRoot();
-    componentLayout.prepare(env).above(makeContext(object).ctx, above);
-    expect(above.find("atlas-deps").findAll("atlas-empty")).toHaveLength(2);
-  });
-});
-
 describe("hub layouts", () => {
   it("fold the note body into a memo", () => {
-    for (const layout of [
-      initiativeLayout,
-      projectLayout,
-      personLayout,
-      teamLayout,
-      componentLayout,
-    ]) {
+    for (const layout of [initiativeLayout, projectLayout, personLayout, teamLayout]) {
       expect(layout.collapseBody).toBe(true);
     }
   });

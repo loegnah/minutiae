@@ -39,9 +39,9 @@ describe("index frame", () => {
   });
 
   it("searches the id and the title", () => {
-    expect(prepare("component", { query: "trac" }).firstPath).toContain("CMP-1 Tracker");
-    expect(prepare("component", { query: "cmp-2" }).firstPath).toContain("CMP-2 Shared");
-    expect(prepare("component", { query: "nothing" }).firstPath).toBeNull();
+    expect(prepare("tool", { query: "svel" }).firstPath).toContain("TOOL-1 Svelte");
+    expect(prepare("tool", { query: "tool-2" }).firstPath).toContain("TOOL-2 Raindrop");
+    expect(prepare("tool", { query: "nothing" }).firstPath).toBeNull();
   });
 
   it("keeps the same key for the same data and changes it with a chip", () => {
@@ -303,27 +303,24 @@ describe("team index", () => {
   });
 });
 
-describe("component index", () => {
-  it("shapes a card with owner, stack and counts of dependencies and decisions", () => {
-    const { root } = rendered(prepare("component"));
+describe("tool index", () => {
+  it("shapes a card with the kind and what the tool is, and leaves out what is missing", () => {
+    const { root } = rendered(prepare("tool"));
     const cards = root.findAll("atlas-card");
     expect(cards.map((element) => element.find("atlas-card-title").text)).toEqual([
-      "Shared",
-      "Tracker",
+      "Raindrop",
+      "Svelte",
     ]);
-    expect(cards[1].find("atlas-card-aside").text).toBe("owner Kim");
-    expect(cards[1].findAll("atlas-chip-label").map((label) => label.text)).toEqual([
-      "TypeScript",
-      "Obsidian",
-    ]);
-    expect(cards[1].find("atlas-meta-line").text).toBe("→ 1 deps← 0 used by◈ 1 ADR");
-    expect(cards[0].find("atlas-meta-line").text).toBe("→ 0 deps← 1 used by◈ 0 ADR");
+    expect(cards[1].find("atlas-card-aside").text).toBe("framework");
+    expect(cards[1].find("atlas-card-sub").text).toBe("Compiles UI to plain JS");
+    expect(cards[0].findAll("atlas-card-aside")).toHaveLength(0);
+    expect(cards[0].findAll("atlas-card-sub")).toHaveLength(0);
   });
 
-  it("filters by initiative", () => {
-    const core = "initiative:minutiae/object/initiative/INI-1 Core.md";
-    expect(chipIds(prepare("component"))).toEqual([core]);
-    expect(prepare("component", { chips: new Set([core]) }).shown).toBe(1);
+  it("filters by kind", () => {
+    expect(chipIds(prepare("tool"))).toEqual(["service", "library", "framework"]);
+    expect(prepare("tool", { chips: new Set(["framework"]) }).firstPath).toContain("TOOL-1");
+    expect(prepare("tool", { chips: new Set(["service"]) }).shown).toBe(0);
   });
 });
 
@@ -339,6 +336,6 @@ describe("empty indexes", () => {
     expect(text("project")).toBe("일치하는 project 없음");
     expect(text("person")).toBe("일치하는 person 없음");
     expect(text("team")).toBe("일치하는 team 없음");
-    expect(text("component")).toBe("일치하는 component 없음");
+    expect(text("tool")).toBe("일치하는 tool 없음");
   });
 });

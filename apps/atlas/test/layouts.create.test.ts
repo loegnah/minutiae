@@ -60,7 +60,7 @@ describe("creation buttons per layout", () => {
     ["project", [note("project", "PRJ-1 P")], "PRJ-1 P", ["▣ 트래커에서 열기"]],
     ["person", [note("person", "PER-1 Kim")], "PER-1 Kim", ["+ 이 사람과 미팅"]],
     ["team", [note("team", "TEAM-1 Acme")], "TEAM-1 Acme", ["+ 사람"]],
-    ["component", [note("component", "CMP-1 X")], "CMP-1 X", ["+ decision"]],
+    ["tool", [note("tool", "TOOL-1 X")], "TOOL-1 X", []],
   ];
 
   for (const [type, files, name, labels] of cases) {
@@ -217,12 +217,6 @@ describe("hub buttons", () => {
     const { root, plans } = render([note("team", "TEAM-1 Acme")], "TEAM-1 Acme");
     await click(buttonLabeled(root, "+ 사람"));
     expect(plans).toEqual([{ type: "person", prefill: { mnt_team: "[[TEAM-1 Acme]]" } }]);
-  });
-
-  it("makes a decision about the component", async () => {
-    const { root, plans } = render([note("component", "CMP-1 X")], "CMP-1 X");
-    await click(buttonLabeled(root, "+ decision"));
-    expect(plans).toEqual([{ type: "decision", prefill: { mnt_component: ["[[CMP-1 X]]"] } }]);
   });
 
   it("keeps the button disabled while the note is being made", async () => {

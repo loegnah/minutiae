@@ -60,7 +60,7 @@ describe("filterPickerObjects", () => {
   const all = [
     object("project", "PRJ-2", "유지보수"),
     object("project", "PRJ-12", "Tracker UX"),
-    object("component", "CMP-1", "PRJ tracker"),
+    object("tool", "TOOL-1", "PRJ tracker"),
     object("initiative", "INI-6", "minutiae"),
   ];
 
@@ -73,11 +73,11 @@ describe("filterPickerObjects", () => {
     expect(filterPickerObjects(all, undefined, "prj").map((o) => o.id)).toEqual([
       "PRJ-2",
       "PRJ-12",
-      "CMP-1",
+      "TOOL-1",
     ]);
     expect(filterPickerObjects(all, undefined, "tracker").map((o) => o.id)).toEqual([
       "PRJ-12",
-      "CMP-1",
+      "TOOL-1",
     ]);
     expect(filterPickerObjects(all, undefined, "MINU").map((o) => o.id)).toEqual(["INI-6"]);
     expect(filterPickerObjects(all, undefined, "zzz")).toEqual([]);

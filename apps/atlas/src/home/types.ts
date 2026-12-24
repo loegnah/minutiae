@@ -26,10 +26,10 @@ export const TYPE_PLURALS: Readonly<Record<ObjectType, string>> = {
   decision: "Decisions",
   meeting: "Meetings",
   note: "Notes",
+  tool: "Tools",
   issue: "Issues",
   initiative: "Initiatives",
   project: "Projects",
   person: "People",
   team: "Teams",
-  component: "Components",
 };

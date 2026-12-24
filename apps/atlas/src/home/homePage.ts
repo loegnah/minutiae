@@ -19,8 +19,8 @@ export const QUICK_CREATE_TYPES: readonly ObjectType[] = [
   "decision",
   "meeting",
   "note",
+  "tool",
   "person",
-  "component",
 ];
 
 /** The tracker owns these two, so their tile points there instead of at recent edits. */

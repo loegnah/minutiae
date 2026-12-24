@@ -26,7 +26,7 @@ export interface DecisionModel {
   chain: ChainNode[];
   /** True while no decision has replaced this one. */
   inForce: boolean;
-  /** The components it names and the other objects its body mentions. */
+  /** The work objects its body mentions. */
   impact: RefRow[];
 }
 
@@ -37,7 +37,6 @@ export function decisionModel({ object, graph }: ModelEnv): DecisionModel {
     status: statusOf(decision),
     current,
   });
-  const { components, mentioned } = decisionImpact(graph, object.path);
   return {
     status: statusOf(object),
     date: dateOnly(object.frontmatter[DATE_KEY]),
@@ -48,10 +47,7 @@ export function decisionModel({ object, graph }: ModelEnv): DecisionModel {
       ...newer.map((decision) => node(decision, false)),
     ],
     inForce: newer.length === 0,
-    impact: [
-      ...components.map((component) => toRow(component)),
-      ...mentioned.map((affected) => toRow(affected, { via: "body" })),
-    ],
+    impact: decisionImpact(graph, object.path).map((affected) => toRow(affected, { via: "body" })),
   };
 }
 

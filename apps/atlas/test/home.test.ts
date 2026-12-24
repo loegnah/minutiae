@@ -64,7 +64,7 @@ describe("homeModel", () => {
       ["issue", 4],
       ["person", 3],
       ["team", 1],
-      ["component", 2],
+      ["tool", 2],
     ]);
   });
 
@@ -134,7 +134,7 @@ describe("home page", () => {
     expect(tiles[0].find("atlas-tile-name").text).toBe("Notes");
     expect(tiles[0].find("atlas-tile-count").text).toBe("2");
     click(tiles[8]);
-    expect(screens).toEqual(["component"]);
+    expect(screens).toEqual(["tool"]);
   });
 
   it("fills the panels and opens an object from a row", () => {
@@ -173,8 +173,8 @@ describe("home page", () => {
       "+ ◈ Decision",
       "+ ◷ Meeting",
       "+ ▤ Note",
+      "+ ⬡ Tool",
       "+ ◉ Person",
-      "+ ⬡ Component",
     ]);
     expect(QUICK_CREATE_TYPES).toHaveLength(buttons.length);
     click(buttons[1]);

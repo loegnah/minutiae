@@ -58,12 +58,9 @@ describe("create plans", () => {
     });
   });
 
-  it("points a new object at its parent with a single link or a list", () => {
-    expect(linkedObjectPlan("project", "mnt_initiative", "INI-1 Core", false).prefill).toEqual({
+  it("points a new object at its parent", () => {
+    expect(linkedObjectPlan("project", "mnt_initiative", "INI-1 Core").prefill).toEqual({
       mnt_initiative: "[[INI-1 Core]]",
-    });
-    expect(linkedObjectPlan("decision", "mnt_component", "CMP-1 X", true).prefill).toEqual({
-      mnt_component: ["[[CMP-1 X]]"],
     });
   });
 

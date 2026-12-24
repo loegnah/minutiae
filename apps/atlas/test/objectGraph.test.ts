@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 
 import {
   ObjectGraph,
-  componentOverview,
   connectedObjects,
   countProgress,
   decisionChain,
@@ -489,11 +488,6 @@ describe("initiativeOverview and projectOverview", () => {
     decision(4, { links: { mnt_initiative: "INI-2 Other" } }),
     decision(5, { links: { mnt_initiative: "INI-1 Core" } }),
   ];
-  const components = [
-    note("component", "CMP-1 Api", { links: { mnt_initiative: "INI-1 Core" } }),
-    note("component", "CMP-2 Db", { links: { mnt_initiative: "INI-2 Other" } }),
-    note("component", "CMP-3 Web", { links: { mnt_initiative: "INI-1 Core" } }),
-  ];
   const world = [
     INI_1,
     INI_2,
@@ -509,7 +503,6 @@ describe("initiativeOverview and projectOverview", () => {
     ...issues,
     ...meetings,
     ...decisions,
-    ...components,
   ];
 
   it("lists the active projects with progress", () => {
@@ -537,12 +530,11 @@ describe("initiativeOverview and projectOverview", () => {
     expect(initiativeOverview(graph, INI_2.path).openIssueCount).toBe(1);
   });
 
-  it("lists decisions and meetings newest first, undated last, and components in id order", () => {
+  it("lists decisions and meetings newest first, undated last", () => {
     const { graph } = setup(world);
     const overview = initiativeOverview(graph, INI_1.path);
     expect(names(overview.decisions)).toEqual(["DEC-3 D", "DEC-2 D", "DEC-1 D", "DEC-5 D"]);
     expect(names(overview.meetings)).toEqual(["MTG-3 M", "MTG-2 M", "MTG-1 M", "MTG-5 M"]);
-    expect(names(overview.components)).toEqual(["CMP-1 Api", "CMP-3 Web"]);
   });
 
   it("ranks people by the meetings they attended", () => {
@@ -598,22 +590,16 @@ describe("personOverview", () => {
     meeting(3, { date: "2026-12-20", attendees: ["PER-2 Lee"], body: ["PER-1 Kim"] }),
     meeting(4, { attendees: ["PER-1 Kim"] }),
   ];
-  const components = [
-    note("component", "CMP-1 Api", { links: { mnt_owner: "PER-1 Kim" } }),
-    note("component", "CMP-2 Db", { links: { mnt_owner: "PER-2 Lee" } }),
-    note("component", "CMP-3 Web", { body: ["PER-1 Kim"] }),
-  ];
   const decisions = [
     decision(1, { date: "2026-11-01", body: ["PER-1 Kim"] }),
     decision(2, { date: "2026-11-09", links: { mnt_related: "PER-1 Kim" } }),
     decision(3, { body: ["PER-2 Lee"] }),
   ];
 
-  it("collects meetings, owned components and decisions", () => {
-    const { graph } = setup([INI_1, KIM, LEE, ...meetings, ...components, ...decisions]);
+  it("collects meetings and decisions", () => {
+    const { graph } = setup([INI_1, KIM, LEE, ...meetings, ...decisions]);
     const overview = personOverview(graph, KIM.path);
     expect(names(overview.meetings)).toEqual(["MTG-2 M", "MTG-1 M", "MTG-4 M"]);
-    expect(names(overview.components)).toEqual(["CMP-1 Api"]);
     expect(names(overview.decisions)).toEqual(["DEC-2 D", "DEC-1 D"]);
   });
 });
@@ -650,55 +636,6 @@ describe("teamOverview", () => {
   });
 });
 
-describe("componentOverview", () => {
-  const api = note("component", "CMP-1 Api", {
-    links: { mnt_depends_on: ["CMP-2 Db", "PER-1 Kim"] },
-  });
-  const db = note("component", "CMP-2 Db");
-  const web = note("component", "CMP-3 Web", { links: { mnt_depends_on: "CMP-1 Api" } });
-  const cli = note("component", "CMP-4 Cli", {
-    links: { mnt_depends_on: ["CMP-1 Api", "CMP-3 Web"] },
-  });
-  const decisions = [
-    decision(1, { date: "2026-11-01", links: { mnt_component: "CMP-1 Api" } }),
-    decision(2, { date: "2026-12-01", body: ["CMP-1 Api"] }),
-    decision(3, { links: { mnt_component: "CMP-2 Db" } }),
-  ];
-  const issues = [
-    issue(1, { body: ["CMP-1 Api"] }),
-    issue(2, { status: "progressing", links: { mnt_related: "CMP-1 Api" } }),
-    issue(3, { status: "done", body: ["CMP-1 Api"] }),
-    issue(4, { status: "canceled", links: { mnt_related: "CMP-1 Api" } }),
-    issue(5, { links: { mnt_labels: "CMP-1 Api" } }),
-    issue(6, { body: ["CMP-2 Db"] }),
-  ];
-  const world = [KIM, api, db, web, cli, ...decisions, ...issues];
-
-  it("follows the dependencies both ways", () => {
-    const { graph } = setup(world);
-    const overview = componentOverview(graph, api.path);
-    expect(names(overview.dependsOn)).toEqual(["CMP-2 Db"]);
-    expect(names(overview.dependedBy)).toEqual(["CMP-3 Web", "CMP-4 Cli"]);
-
-    const leaf = componentOverview(graph, db.path);
-    expect(leaf.dependsOn).toEqual([]);
-    expect(names(leaf.dependedBy)).toEqual(["CMP-1 Api"]);
-  });
-
-  it("finds the decisions that link to the component, newest first", () => {
-    const { graph } = setup(world);
-    expect(names(componentOverview(graph, api.path).decisions)).toEqual(["DEC-2 D", "DEC-1 D"]);
-  });
-
-  it("finds open issues linked from the body or mnt_related only", () => {
-    const { graph } = setup(world);
-    expect(names(componentOverview(graph, api.path).openIssues)).toEqual([
-      "ISS-1 Task",
-      "ISS-2 Task",
-    ]);
-  });
-});
-
 describe("meetingAttendees", () => {
   it("lists the people in mnt_attendees in link order and skips other objects", () => {
     const kim = note("person", "PER-1 Kim");
@@ -715,27 +652,23 @@ describe("meetingAttendees", () => {
 });
 
 describe("decisionImpact", () => {
-  const cmp = note("component", "CMP-1 Tracker");
-  const cmp2 = note("component", "CMP-2 Atlas");
+  const project = note("project", "PRJ-1 Atlas");
   const issue = note("issue", "ISS-1 Fix");
   const person = note("person", "PER-1 Kim");
   const meeting = note("meeting", "MTG-1 Sync");
 
-  it("lists the named components, then the other affected objects the body mentions", () => {
+  it("lists the work objects the body mentions, in link order", () => {
     const decision = note("decision", "DEC-1 Keep ids", {
-      links: { mnt_component: ["CMP-1 Tracker"] },
-      body: ["ISS-1 Fix", "CMP-1 Tracker", "CMP-2 Atlas", "PER-1 Kim", "MTG-1 Sync"],
+      body: ["ISS-1 Fix", "PRJ-1 Atlas", "PER-1 Kim", "MTG-1 Sync"],
     });
-    const { graph } = setup([cmp, cmp2, issue, person, meeting, decision]);
-    const impact = decisionImpact(graph, decision.path);
-    expect(names(impact.components)).toEqual(["CMP-1 Tracker"]);
-    expect(names(impact.mentioned)).toEqual(["ISS-1 Fix", "CMP-2 Atlas"]);
+    const { graph } = setup([project, issue, person, meeting, decision]);
+    expect(names(decisionImpact(graph, decision.path))).toEqual(["ISS-1 Fix", "PRJ-1 Atlas"]);
   });
 
   it("is empty for a decision without links", () => {
     const decision = note("decision", "DEC-2 Alone");
     const { graph } = setup([decision]);
-    expect(decisionImpact(graph, decision.path)).toEqual({ components: [], mentioned: [] });
+    expect(decisionImpact(graph, decision.path)).toEqual([]);
   });
 });
 

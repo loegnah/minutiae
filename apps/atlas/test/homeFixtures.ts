@@ -46,7 +46,7 @@ export function vaultNotes(overrides: { issueLinks?: boolean } = {}): Note[] {
     }),
     note("decision", "DEC-2 Plan", {
       fields: { mnt_status: "proposed", mnt_date: "2026-12-20" },
-      links: { mnt_initiative: "INI-1 Core", mnt_component: ["CMP-1 Tracker"] },
+      links: { mnt_initiative: "INI-1 Core" },
       body: withLinks ? ["ISS-1 I1"] : [],
     }),
     note("decision", "DEC-3 New way", {
@@ -71,15 +71,10 @@ export function vaultNotes(overrides: { issueLinks?: boolean } = {}): Note[] {
     note("person", "PER-2 Lee", {}),
     note("person", "PER-3 Pat", {}),
     note("team", "TEAM-1 Acme", { fields: { mnt_description: "Partner" } }),
-    note("component", "CMP-1 Tracker", {
-      fields: { mnt_stack: ["TypeScript", "Obsidian"] },
-      links: {
-        mnt_initiative: "INI-1 Core",
-        mnt_owner: "PER-1 Kim",
-        mnt_depends_on: ["CMP-2 Shared"],
-      },
+    note("tool", "TOOL-1 Svelte", {
+      fields: { mnt_kind: "framework", mnt_description: "Compiles UI to plain JS" },
     }),
-    note("component", "CMP-2 Shared", {}),
+    note("tool", "TOOL-2 Raindrop", {}),
   ];
 }
 

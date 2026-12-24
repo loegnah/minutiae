@@ -8,12 +8,12 @@ export const MINUTIAE_OBJECT_TYPES = {
   decision: { atlas: true, tracker: false },
   meeting: { atlas: true, tracker: false },
   note: { atlas: true, tracker: false },
+  tool: { atlas: true, tracker: false },
   issue: { atlas: true, tracker: true },
   initiative: { atlas: true, tracker: true },
   project: { atlas: true, tracker: true },
   person: { atlas: true, tracker: false },
   team: { atlas: true, tracker: true },
-  component: { atlas: true, tracker: false },
 } as const satisfies Record<string, MinutiaeObjectTypeSupport>;
 
 export type MinutiaeObjectType = keyof typeof MINUTIAE_OBJECT_TYPES;

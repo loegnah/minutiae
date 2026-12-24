@@ -28,12 +28,12 @@ describe("type schemas", () => {
       ["decision", "DEC"],
       ["meeting", "MTG"],
       ["note", "NOTE"],
+      ["tool", "TOOL"],
       ["issue", "ISS"],
       ["initiative", "INI"],
       ["project", "PRJ"],
       ["person", "PER"],
       ["team", "TEAM"],
-      ["component", "CMP"],
     ]);
   });
 
@@ -50,7 +50,6 @@ describe("type schemas", () => {
         "mnt_status:choice:proposed|accepted|superseded",
         "mnt_date:date",
         "mnt_initiative:link:initiative",
-        "mnt_component:link:component:multiple",
         "mnt_supersedes:link:decision",
       ],
       meeting: [
@@ -60,6 +59,7 @@ describe("type schemas", () => {
         "mnt_initiative:link:initiative",
       ],
       note: ["mnt_initiative:link:initiative"],
+      tool: ["mnt_kind:choice:service|library|framework"],
       issue: [
         "mnt_status:text:readOnly",
         "mnt_priority:text:readOnly",
@@ -78,13 +78,6 @@ describe("type schemas", () => {
       ],
       person: ["mnt_team:link:team", "mnt_role:text", "mnt_email:text"],
       team: [],
-      component: [
-        "mnt_initiative:link:initiative",
-        "mnt_repo:text",
-        "mnt_stack:text:multiple",
-        "mnt_owner:link:person",
-        "mnt_depends_on:link:component:multiple",
-      ],
     });
   });
 
@@ -125,13 +118,14 @@ describe("type schemas", () => {
     expect(TRACKER_SHARED_TYPES).toEqual(["issue", "initiative", "project", "team"]);
   });
 
-  it("starts decisions and meetings with their section headings and leaves other bodies empty", () => {
+  it("starts decisions, meetings and tools with their section headings and leaves other bodies empty", () => {
     expect(TYPE_SCHEMAS.decision.defaultBody).toBe(
       "## Context\n\n## Decision\n\n## Consequences\n",
     );
     expect(TYPE_SCHEMAS.meeting.defaultBody).toBe("## 안건\n\n## 메모\n\n## 액션 아이템\n");
+    expect(TYPE_SCHEMAS.tool.defaultBody).toBe("## 언제 썼나\n");
     for (const type of OBJECT_TYPES) {
-      if (type !== "decision" && type !== "meeting")
+      if (type !== "decision" && type !== "meeting" && type !== "tool")
         expect(TYPE_SCHEMAS[type].defaultBody).toBe("");
     }
   });

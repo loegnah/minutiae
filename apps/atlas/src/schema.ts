@@ -40,6 +40,7 @@ export const COMMON_FIELDS: readonly FieldSpec[] = [
 ];
 
 export const DECISION_STATUSES = ["proposed", "accepted", "superseded"] as const;
+export const TOOL_KINDS = ["service", "library", "framework"] as const;
 
 function bodyWithHeadings(headings: readonly string[]): string {
   return headings.map((heading) => `## ${heading}\n`).join("\n");
@@ -54,7 +55,6 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
       { key: "mnt_status", kind: "choice", choices: DECISION_STATUSES },
       { key: "mnt_date", kind: "date" },
       { key: "mnt_initiative", kind: "link", target: "initiative" },
-      { key: "mnt_component", kind: "link", target: "component", multiple: true },
       { key: "mnt_supersedes", kind: "link", target: "decision" },
     ],
     defaultBody: bodyWithHeadings(["Context", "Decision", "Consequences"]),
@@ -75,6 +75,12 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
     idPrefix: "NOTE",
     fields: [{ key: "mnt_initiative", kind: "link", target: "initiative" }],
     defaultBody: "",
+  },
+  tool: {
+    type: "tool",
+    idPrefix: "TOOL",
+    fields: [{ key: "mnt_kind", kind: "choice", choices: TOOL_KINDS }],
+    defaultBody: bodyWithHeadings(["언제 썼나"]),
   },
   issue: {
     type: "issue",
@@ -121,18 +127,6 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
     type: "team",
     idPrefix: SHARED_OBJECT_ID_PREFIXES.team,
     fields: [],
-    defaultBody: "",
-  },
-  component: {
-    type: "component",
-    idPrefix: "CMP",
-    fields: [
-      { key: "mnt_initiative", kind: "link", target: "initiative" },
-      { key: "mnt_repo", kind: "text" },
-      { key: "mnt_stack", kind: "text", multiple: true },
-      { key: "mnt_owner", kind: "link", target: "person" },
-      { key: "mnt_depends_on", kind: "link", target: "component", multiple: true },
-    ],
     defaultBody: "",
   },
 };

@@ -26,19 +26,18 @@ function buttons(root: FakeElement): FakeElement[] {
 }
 
 describe("decision page", () => {
-  const cmp = note("component", "CMP-1 Tracker");
   const issue = note("issue", "ISS-1 Fix");
   const dec1 = note("decision", "DEC-1 First", { fields: { mnt_status: "superseded" } });
   const dec2 = note("decision", "DEC-2 Second", {
     fields: { mnt_status: "accepted", mnt_date: "2026-12-21" },
-    links: { mnt_supersedes: "DEC-1 First", mnt_component: ["CMP-1 Tracker"] },
+    links: { mnt_supersedes: "DEC-1 First" },
     body: ["ISS-1 Fix"],
   });
   const dec3 = note("decision", "DEC-3 Third", {
     fields: { mnt_status: "proposed" },
     links: { mnt_supersedes: "DEC-2 Second" },
   });
-  const files = [cmp, issue, dec1, dec2, dec3];
+  const files = [issue, dec1, dec2, dec3];
 
   it("lists the chain oldest first with this decision marked, and names who replaced it", () => {
     const model = decisionModel(envOf(files, "DEC-2 Second").env);
@@ -53,12 +52,9 @@ describe("decision page", () => {
     expect(model.date).toBe("2026-12-21");
   });
 
-  it("puts the named components before the body mentions", () => {
+  it("lists the issues the body mentions as affected", () => {
     const model = decisionModel(envOf(files, "DEC-2 Second").env);
-    expect(model.impact.map((row) => [row.ref.id, row.via ?? null])).toEqual([
-      ["CMP-1", null],
-      ["ISS-1", "body"],
-    ]);
+    expect(model.impact.map((row) => [row.ref.id, row.via ?? null])).toEqual([["ISS-1", "body"]]);
   });
 
   it("shows the banner of a replaced decision and opens the newer one when it is clicked", () => {
@@ -257,11 +253,11 @@ describe("note page", () => {
 describe("issue page", () => {
   const dec = note("decision", "DEC-1 Pick", { body: ["ISS-1 Fix"] });
   const mtg = note("meeting", "MTG-1 Sync", { links: { mnt_related: "ISS-1 Fix" } });
-  const cmp = note("component", "CMP-1 Tracker", { links: { mnt_related: "ISS-1 Fix" } });
+  const kim = note("person", "PER-1 Kim", { links: { mnt_related: "ISS-1 Fix" } });
   const iss = note("issue", "ISS-1 Fix", {
     fields: { mnt_status: "progressing", mnt_priority: "high", mnt_labels: ["design", "atlas"] },
   });
-  const files = [dec, mtg, cmp, iss];
+  const files = [dec, mtg, kim, iss];
 
   it("lists connected decisions, meetings and notes only", () => {
     const model = issueModel(envOf(files, "ISS-1 Fix").env);

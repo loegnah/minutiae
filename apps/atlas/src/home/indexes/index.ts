@@ -1,6 +1,5 @@
 import type { ObjectType } from "../../schema";
 import type { TypeIndex } from "../common";
-import { componentIndex } from "./component";
 import { decisionIndex } from "./decision";
 import { initiativeIndex } from "./initiative";
 import { issueIndex } from "./issue";
@@ -9,17 +8,18 @@ import { noteIndex } from "./note";
 import { personIndex } from "./person";
 import { projectIndex } from "./project";
 import { teamIndex } from "./team";
+import { toolIndex } from "./tool";
 
 const INDEXES: Record<ObjectType, TypeIndex> = {
   decision: decisionIndex,
   meeting: meetingIndex,
   note: noteIndex,
+  tool: toolIndex,
   issue: issueIndex,
   initiative: initiativeIndex,
   project: projectIndex,
   person: personIndex,
   team: teamIndex,
-  component: componentIndex,
 };
 
 export function indexFor(type: ObjectType): TypeIndex {

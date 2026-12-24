@@ -1,6 +1,5 @@
 import type { ObjectType } from "../../schema";
 import type { AtlasLayout } from "../context";
-import { componentLayout } from "./component";
 import { decisionLayout } from "./decision";
 import { initiativeLayout } from "./initiative";
 import { issueLayout } from "./issue";
@@ -14,12 +13,12 @@ const LAYOUTS: Record<ObjectType, AtlasLayout> = {
   decision: decisionLayout,
   meeting: meetingLayout,
   note: noteLayout,
+  tool: noteLayout,
   issue: issueLayout,
   initiative: initiativeLayout,
   project: projectLayout,
   person: personLayout,
   team: teamLayout,
-  component: componentLayout,
 };
 
 export function layoutFor(type: ObjectType): AtlasLayout {

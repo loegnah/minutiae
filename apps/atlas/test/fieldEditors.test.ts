@@ -200,7 +200,6 @@ describe("buildFieldRows", () => {
       "status",
       "date",
       "initiative",
-      "component",
       "supersedes",
     ]);
     const status = rows.find((row) => row.key === "mnt_status");

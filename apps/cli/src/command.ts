@@ -13,7 +13,7 @@ Options:
 
 Types:
   team, initiative, project, issue                             work, kept by Minutiae Tracker
-  decision, meeting, note, person, component                   knowledge, kept by Minutiae Atlas
+  decision, meeting, note, tool, person                        knowledge, kept by Minutiae Atlas
 
 Fields:
   name=text       text value

@@ -139,7 +139,7 @@ export function createEntityTools(
     enum: allTypes,
     description:
       "Work: team > initiative > project > issue, where an issue belongs to a project, and so on. " +
-      "Knowledge: decision, meeting, note, person, component.",
+      "Knowledge: decision, meeting, note, tool (a service, library or framework), person.",
   };
   const idProperty = { type: "string", description: "Entity id, for example ISS-12 or DEC-3." };
 

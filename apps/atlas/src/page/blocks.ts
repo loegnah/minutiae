@@ -448,38 +448,3 @@ export function chain(
   }
   return element;
 }
-
-export interface DependencyDiagram {
-  dependsOn: readonly ObjectRef[];
-  center: ObjectRef;
-  dependedBy: readonly ObjectRef[];
-}
-
-function dependencyColumn(
-  parent: HTMLElement,
-  caption: string,
-  refs: readonly ObjectRef[],
-  openObject: OpenObject,
-): void {
-  const column = parent.createDiv({ cls: "atlas-deps-col" });
-  column.createDiv({ cls: "atlas-deps-caption", text: caption });
-  if (refs.length === 0) column.createDiv({ cls: "atlas-empty", text: "없음" });
-  for (const ref of refs) objectChip(column, ref, openObject);
-}
-
-/** The ones a component needs on the left, the component in the middle, the ones that need it on the right. */
-export function dependencyDiagram(
-  parent: HTMLElement,
-  data: DependencyDiagram,
-  openObject: OpenObject,
-): HTMLElement {
-  const element = parent.createDiv({ cls: "atlas-deps" });
-  dependencyColumn(element, "depends on", data.dependsOn, openObject);
-  element.createDiv({ cls: "atlas-deps-arrow", text: "→" });
-  const center = element.createDiv({ cls: "atlas-deps-center" });
-  center.createDiv({ text: `${TYPE_LOOKS[data.center.type].glyph} ${data.center.title}` });
-  if (data.center.id) center.createDiv({ cls: "atlas-deps-id", text: data.center.id });
-  element.createDiv({ cls: "atlas-deps-arrow", text: "←" });
-  dependencyColumn(element, "used by", data.dependedBy, openObject);
-  return element;
-}

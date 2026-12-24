@@ -9,7 +9,6 @@ import {
   chain,
   chip,
   collapsedMemo,
-  dependencyDiagram,
   kanban,
   layoutGrid,
   lockTag,
@@ -321,23 +320,5 @@ describe("composite blocks", () => {
     chain(root, [{ ref: issueRef("ISS-1", "Only"), status: null, current: true }], null, () => {});
     expect(root.findAll("is-tail")).toHaveLength(0);
     expect(root.findAll("atlas-chain-arrow")).toHaveLength(0);
-  });
-
-  it("builds a dependency diagram with the component between its two sides", () => {
-    const root = fakeRoot();
-    dependencyDiagram(
-      root,
-      {
-        dependsOn: [issueRef("CMP-3", "Shared")],
-        center: issueRef("CMP-1", "Tracker"),
-        dependedBy: [],
-      },
-      () => {},
-    );
-    expect(root.find("atlas-deps-center").text).toBe("● TrackerCMP-1");
-    expect(root.findAll("atlas-deps-arrow").map((arrow) => arrow.text)).toEqual(["→", "←"]);
-    const [left, right] = root.findAll("atlas-deps-col");
-    expect(left.findAll("atlas-chip")).toHaveLength(1);
-    expect(right.find("atlas-empty").text).toBe("없음");
   });
 });

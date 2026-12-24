@@ -50,7 +50,6 @@ export interface InitiativeModel {
   projects: ProjectCardModel[];
   decisions: RefRow[];
   decisionCount: number;
-  components: ObjectRef[];
   meetings: DatedRef[];
   meetingCount: number;
   people: { ref: ObjectRef; meetings: number }[];
@@ -76,7 +75,6 @@ export function initiativeModel({ object, graph }: ModelEnv): InitiativeModel {
     })),
     decisions: overview.decisions.slice(0, RECENT_LIMIT).map(decisionRow),
     decisionCount: overview.decisions.length,
-    components: overview.components.map(refOf),
     meetings: meetings.slice(0, RECENT_LIMIT),
     meetingCount: meetings.length,
     people: overview.people
@@ -97,7 +95,7 @@ function renderProjects(ctx: LayoutContext, model: InitiativeModel, container: H
         small: true,
         run: () =>
           ctx.actions.createObject(
-            linkedObjectPlan("project", "mnt_initiative", selfLinktext(ctx), false),
+            linkedObjectPlan("project", "mnt_initiative", selfLinktext(ctx)),
           ),
       }),
   });
@@ -151,20 +149,8 @@ function above(ctx: LayoutContext, model: InitiativeModel, container: HTMLElemen
   });
   renderProjects(ctx, model, container);
 
-  const middle = layoutGrid(container, "two");
-  const decisions = panel(middle, { title: "최근 decision", count: model.decisionCount });
+  const decisions = panel(container, { title: "최근 decision", count: model.decisionCount });
   objectList(decisions.body, rowItems(model.decisions, openObject), "decision 없음");
-  const components = panel(middle, { title: "component", count: model.components.length });
-  if (model.components.length === 0) objectList(components.body, [], "component 없음");
-  const componentGrid = layoutGrid(components.body, "two");
-  for (const ref of model.components) {
-    card(componentGrid, {
-      title: ref.title,
-      id: ref.id,
-      glyph: "⬡",
-      onOpen: (newLeaf) => openObject(ref.path, newLeaf),
-    });
-  }
 
   const bottom = layoutGrid(container, "two");
   const meetings = panel(bottom, { title: "최근 meeting", count: model.meetingCount });

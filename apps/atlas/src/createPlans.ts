@@ -40,10 +40,8 @@ export function linkedObjectPlan(
   type: CreatePlan["type"],
   key: string,
   parentLinktext: string,
-  multiple: boolean,
 ): CreatePlan {
-  const link = toLinkValue(parentLinktext);
-  return { type, prefill: { [key]: multiple ? [link] : link } };
+  return { type, prefill: { [key]: toLinkValue(parentLinktext) } };
 }
 
 /** The issue title is the action item's text; the meeting is linked so it lists the issue. */

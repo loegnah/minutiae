@@ -6,12 +6,12 @@ const KOREAN_NAMES: Record<MinutiaeObjectType, string> = {
   decision: "결정",
   meeting: "회의",
   note: "노트",
+  tool: "도구",
   issue: "이슈",
   initiative: "이니셔티브",
   project: "프로젝트",
   person: "사람",
   team: "팀",
-  component: "컴포넌트",
 };
 
 const TYPE_TRIGGER = /(?:^|\s)#(\S*)$/;

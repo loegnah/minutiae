@@ -88,8 +88,8 @@ const fakeAtlas: AtlasApi = {
     decision: atlasSchema,
     meeting: atlasSchema,
     note: atlasSchema,
+    tool: atlasSchema,
     person: atlasSchema,
-    component: atlasSchema,
   },
   listEntities: (type) => {
     calls.push({ op: "atlas list", type });
@@ -241,7 +241,7 @@ describe("MCP server with the official SDK client", () => {
 describe("MCP tool errors tell the model how to fix the call", () => {
   it("names the valid types for a wrong type", async () => {
     expect(await callError("list", { type: "task" })).toBe(
-      '"type" must be one of: team, initiative, project, issue, decision, meeting, note, person, component (got "task").',
+      '"type" must be one of: team, initiative, project, issue, decision, meeting, note, tool, person (got "task").',
     );
     expect(await callError("get", {})).toContain('"type" must be one of:');
   });

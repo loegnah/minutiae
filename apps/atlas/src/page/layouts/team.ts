@@ -47,9 +47,7 @@ function above(ctx: LayoutContext, model: TeamModel, container: HTMLElement): vo
         label: "+ 사람",
         small: true,
         run: () =>
-          ctx.actions.createObject(
-            linkedObjectPlan("person", "mnt_team", selfLinktext(ctx), false),
-          ),
+          ctx.actions.createObject(linkedObjectPlan("person", "mnt_team", selfLinktext(ctx))),
       }),
   });
   if (model.people.length === 0) objectList(people.body, [], "소속 사람 없음");

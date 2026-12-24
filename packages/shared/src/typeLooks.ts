@@ -13,10 +13,10 @@ export const TYPE_LOOKS: Record<MinutiaeObjectType, TypeLook> = {
   decision: { glyph: "◈", icon: "scale", label: "Decision", color: "violet" },
   meeting: { glyph: "◷", icon: "calendar", label: "Meeting", color: "sky" },
   note: { glyph: "▤", icon: "file-text", label: "Note", color: "amber" },
+  tool: { glyph: "⬡", icon: "wrench", label: "Tool", color: "indigo" },
   issue: { glyph: "●", icon: "circle-dot", label: "Issue", color: "coral" },
   initiative: { glyph: "◆", icon: "target", label: "Initiative", color: "gold" },
   project: { glyph: "▣", icon: "folder", label: "Project", color: "orange" },
   person: { glyph: "◉", icon: "user", label: "Person", color: "emerald" },
   team: { glyph: "▦", icon: "users", label: "Team", color: "teal" },
-  component: { glyph: "⬡", icon: "puzzle", label: "Component", color: "indigo" },
 };

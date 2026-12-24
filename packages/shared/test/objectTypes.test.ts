@@ -16,12 +16,12 @@ describe("MINUTIAE_OBJECT_TYPES", () => {
       "decision",
       "meeting",
       "note",
+      "tool",
       "issue",
       "initiative",
       "project",
       "person",
       "team",
-      "component",
     ]);
   });
 

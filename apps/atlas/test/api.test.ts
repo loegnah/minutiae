@@ -146,7 +146,6 @@ describe("reading Atlas objects", () => {
       status: "accepted",
       date: "2026-12-20",
       initiative: { type: "initiative", id: "INI-1", title: "Core" },
-      component: [],
       supersedes: null,
     });
   });

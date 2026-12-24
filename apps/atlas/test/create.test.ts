@@ -134,7 +134,7 @@ describe("buildObjectNote", () => {
   });
 
   it("has no body for the other types without a default", () => {
-    for (const type of ["note", "person", "team", "component"] as const) {
+    for (const type of ["note", "person", "team"] as const) {
       expect(TYPE_SCHEMAS[type].defaultBody).toBe("");
       expect(buildObjectNote(type, NOW, {}).endsWith("---\n")).toBe(true);
     }

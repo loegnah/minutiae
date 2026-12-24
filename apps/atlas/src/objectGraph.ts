@@ -1,5 +1,3 @@
-import { SHARED_FRONTMATTER_KEYS } from "@minutiae/shared/frontmatterKeys";
-
 import type { AtlasObject, IndexedFile, ObjectIndex } from "./objectIndex";
 import type { ObjectType } from "./schema";
 
@@ -35,11 +33,7 @@ const KEYS = {
   project: "mnt_project",
   supersedes: "mnt_supersedes",
   attendees: "mnt_attendees",
-  component: "mnt_component",
   team: "mnt_team",
-  owner: "mnt_owner",
-  dependsOn: "mnt_depends_on",
-  related: SHARED_FRONTMATTER_KEYS.related,
 } as const;
 
 // Obsidian reports list items as `key.0`, `key.1`.
@@ -390,7 +384,6 @@ export interface InitiativeOverview {
   /** Issues of every project of the initiative that are not done or canceled. */
   openIssueCount: number;
   decisions: AtlasObject[];
-  components: AtlasObject[];
   meetings: AtlasObject[];
   /** The people who attended its meetings, most meetings first. */
   people: { person: AtlasObject; meetings: number }[];
@@ -418,7 +411,6 @@ export function initiativeOverview(graph: ObjectGraph, path: string): Initiative
     }),
     openIssueCount: issuesByProject.flat().filter(isOpenIssue).length,
     decisions: newestFirst(linkedFrom(graph, path, "decision", [KEYS.initiative])),
-    components: linkedFrom(graph, path, "component", [KEYS.initiative]),
     meetings,
     people: [...attendance.values()].sort((a, b) => b.meetings - a.meetings),
   };
@@ -451,14 +443,12 @@ export function projectOverview(graph: ObjectGraph, path: string): ProjectOvervi
 
 export interface PersonOverview {
   meetings: AtlasObject[];
-  components: AtlasObject[];
   decisions: AtlasObject[];
 }
 
 export function personOverview(graph: ObjectGraph, path: string): PersonOverview {
   return {
     meetings: newestFirst(linkedFrom(graph, path, "meeting", [KEYS.attendees])),
-    components: linkedFrom(graph, path, "component", [KEYS.owner]),
     decisions: newestFirst(linkedFrom(graph, path, "decision")),
   };
 }
@@ -485,25 +475,6 @@ export function teamOverview(graph: ObjectGraph, path: string): TeamOverview {
   };
 }
 
-export interface ComponentOverview {
-  /** The components this one depends on. */
-  dependsOn: AtlasObject[];
-  /** The components that depend on this one. */
-  dependedBy: AtlasObject[];
-  decisions: AtlasObject[];
-  /** Issues not done or canceled that link here from the body or through `mnt_related`. */
-  openIssues: AtlasObject[];
-}
-
-export function componentOverview(graph: ObjectGraph, path: string): ComponentOverview {
-  return {
-    dependsOn: linkedTo(graph, path, KEYS.dependsOn, "component"),
-    dependedBy: linkedFrom(graph, path, "component", [KEYS.dependsOn]),
-    decisions: newestFirst(linkedFrom(graph, path, "decision")),
-    openIssues: linkedFrom(graph, path, "issue", [null, KEYS.related]).filter(isOpenIssue),
-  };
-}
-
 /** Objects that the note's body links to, once each, in link order. */
 function linkedFromBody(graph: ObjectGraph, path: string): AtlasObject[] {
   const found = new Map<string, AtlasObject>();
@@ -515,21 +486,11 @@ function linkedFromBody(graph: ObjectGraph, path: string): AtlasObject[] {
 }
 
 /** Objects of these types are things a decision can change. */
-const IMPACT_TYPES: readonly ObjectType[] = ["component", "issue", "project", "initiative"];
+const IMPACT_TYPES: readonly ObjectType[] = ["issue", "project", "initiative"];
 
-export interface DecisionImpact {
-  components: AtlasObject[];
-  /** Other affected objects that the decision body names. */
-  mentioned: AtlasObject[];
-}
-
-export function decisionImpact(graph: ObjectGraph, path: string): DecisionImpact {
-  const components = linkedTo(graph, path, KEYS.component, "component");
-  const listed = new Set(components.map((component) => component.path));
-  const mentioned = linkedFromBody(graph, path).filter(
-    (object) => IMPACT_TYPES.includes(object.type) && !listed.has(object.path),
-  );
-  return { components, mentioned };
+/** The affected objects that the decision body names. */
+export function decisionImpact(graph: ObjectGraph, path: string): AtlasObject[] {
+  return linkedFromBody(graph, path).filter((object) => IMPACT_TYPES.includes(object.type));
 }
 
 /** Objects linked in either direction, through any key or the body, in index order. */

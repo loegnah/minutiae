@@ -21,7 +21,7 @@ export interface AtlasNavGroup {
 export const TYPE_GROUPS: readonly { label: string; types: readonly ObjectType[] }[] = [
   { label: "Records", types: ["note", "meeting", "decision"] },
   { label: "Work", types: ["initiative", "project", "issue"] },
-  { label: "Directory", types: ["person", "team", "component"] },
+  { label: "Directory", types: ["person", "team", "tool"] },
 ];
 
 export const ATLAS_NAV: readonly AtlasNavGroup[] = [
