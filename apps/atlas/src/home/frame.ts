@@ -67,8 +67,18 @@ export function buildFrame(
   heading.createDiv({ cls: "atlas-home-title", text: spec.title });
   const description = heading.createDiv({ cls: "atlas-home-desc" });
 
-  const controls = top.createDiv({ cls: "atlas-home-controls" });
-  const field = controls.createEl("label", { cls: "atlas-search" });
+  if (spec.createType) {
+    const { createType } = spec;
+    taskButton(top, {
+      label: `+ New ${TYPE_LOOKS[createType].label.toLowerCase()}`,
+      primary: true,
+      run: () => ctx.actions.createObject({ type: createType, prefill: {} }),
+    });
+  }
+  if (spec.quick) spec.quick(head.createDiv({ cls: "atlas-home-quick" }));
+
+  const filters = header.createDiv({ cls: "atlas-home-filters" });
+  const field = filters.createEl("label", { cls: "atlas-search" });
   field.createSpan({ cls: "atlas-search-glyph", text: "⌕" });
   const search = field.createEl("input", {
     cls: "atlas-search-input",
@@ -83,17 +93,7 @@ export function buildFrame(
       handlers.onSearch("");
     }
   });
-  if (spec.createType) {
-    const { createType } = spec;
-    taskButton(controls, {
-      label: `+ New ${TYPE_LOOKS[createType].label.toLowerCase()}`,
-      primary: true,
-      run: () => ctx.actions.createObject({ type: createType, prefill: {} }),
-    });
-  }
-  if (spec.quick) spec.quick(head.createDiv({ cls: "atlas-home-quick" }));
-
-  const toolbar = header.createDiv({ cls: "atlas-toolbar" });
+  const toolbar = filters.createDiv({ cls: "atlas-toolbar" });
   const body = page.createDiv({ cls: "atlas-home-body" });
   return { page, tag, description, search, toolbar, body };
 }
