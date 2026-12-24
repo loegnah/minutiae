@@ -70,6 +70,9 @@ export class AtlasSidebar {
 
   mount(container: HTMLElement): () => void {
     const root = createEl(container, "div", "minutiae-atlas-sidebar-view");
+    const brand = createEl(root, "div", "minutiae-atlas-brand");
+    createEl(brand, "span", "minutiae-atlas-brand-mark", "A").setAttribute("aria-hidden", "true");
+    createEl(brand, "span", "minutiae-atlas-brand-title", "Atlas");
     const pane = createEl(root, "div", "minutiae-atlas-pane");
     this.panes.add(pane);
     this.refresh();

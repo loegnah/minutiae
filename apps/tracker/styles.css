@@ -8,7 +8,7 @@
 .minutiae-tracker-menu-choice {
   /* Repaint Obsidian chrome (view header) inside Tracker leaves to match */
   --background-primary: var(--mt-bg);
-  --background-secondary: var(--mt-bg-sidebar);
+  --background-secondary: var(--mt-column);
   --mt-accent: var(--interactive-accent);
   /* Weight follows role: 4px status, 2px window, 1px + edge for cards, 1px control, 1px faint for rules; columns are unframed */
   --mt-line-heavy-w: 4px;
@@ -43,7 +43,6 @@
   --text-on-accent: var(--mt-on-accent);
   --text-accent: var(--mt-accent-ink);
   --mt-bg: #d3d5da;
-  --mt-bg-sidebar: #e6e7eb;
   --mt-column: #e6e7eb;
   --mt-surface: #f7f7f9;
   --mt-surface-hover: #ffffff;
@@ -83,25 +82,25 @@
 .theme-dark .modal:has(> .minutiae-tracker-modal),
 .theme-dark .suggestion-container:has(.minutiae-tracker-suggestion),
 .theme-dark .minutiae-tracker-menu-choice {
-  --mt-bg: #131416;
-  --mt-bg-sidebar: #191a1d;
-  --mt-column: #191a1d;
-  --mt-surface: #232428;
-  --mt-surface-hover: #2c2e33;
-  --mt-elevated: #1f2024;
-  --mt-well: #101113;
+  /* Neutral grays anchored on the editor background of the minutiae theme (#1c1c1c) */
+  --mt-bg: #1c1c1c;
+  --mt-column: #222222;
+  --mt-surface: #2b2b2b;
+  --mt-surface-hover: #353535;
+  --mt-elevated: #272727;
+  --mt-well: #161616;
   --mt-fill: rgba(255, 255, 255, 0.05);
   --mt-hover: rgba(255, 255, 255, 0.07);
   --mt-selected: rgba(255, 255, 255, 0.12);
-  --mt-border: #747883;
-  --mt-border-mid: #50535c;
-  --mt-border-subtle: #3f4148;
-  --mt-border-strong: #a9adb7;
+  --mt-border: #7a7a7a;
+  --mt-border-mid: #575757;
+  --mt-border-subtle: #464646;
+  --mt-border-strong: #adadad;
   --mt-text: #d6d8de;
   --mt-text-strong: #f3f4f6;
   --mt-text-muted: #c6c9d1;
   --mt-text-faint: #b8bcc4;
-  --mt-cast: #060607;
+  --mt-cast: #0a0a0a;
   --mt-cast-strong: rgba(0, 0, 0, 0.72);
   --mt-inverse-bg: #dcdee3;
   --mt-inverse-text: #1b1c1f;
@@ -135,10 +134,6 @@
 
 .workspace-leaf-content[data-type="minutiae-tracker-view"] {
   --background-secondary: var(--mt-bg);
-}
-
-.minutiae-tracker-sidebar-view {
-  --background-primary: var(--mt-bg-sidebar);
 }
 
 :is(
@@ -290,7 +285,6 @@
   overflow-y: auto;
   font-size: var(--font-ui-small);
   color: var(--mt-text);
-  background: var(--mt-bg-sidebar);
 }
 
 .minutiae-tracker-sidebar-panel {
@@ -342,7 +336,7 @@
   --icon-stroke: 1.75px;
   border: var(--mt-frame);
   border-radius: var(--mt-radius);
-  background: var(--mt-surface);
+  background: var(--nav-item-background-active);
   box-shadow: none;
   color: var(--mt-text-strong);
 }
@@ -377,6 +371,12 @@
   content: "";
   flex: 1;
   border-top: var(--mt-hairline);
+}
+
+/* The sidebar is see-through, so the line stops short of the add button instead of passing under it. */
+.minutiae-tracker-nav-section-header:hover::after,
+.minutiae-tracker-nav-section-header:has(.minutiae-tracker-nav-section-add:focus-visible)::after {
+  margin-right: 26px;
 }
 
 .minutiae-tracker-sidebar-view .minutiae-tracker-nav-section-toggle {
@@ -423,6 +423,10 @@
 }
 
 @media (hover: none) {
+  .minutiae-tracker-nav-section-header::after {
+    margin-right: 26px;
+  }
+
   .minutiae-tracker-nav-section-chevron,
   .minutiae-tracker-sidebar-view .minutiae-tracker-nav-section-add {
     opacity: 1;
@@ -462,7 +466,7 @@
   color: var(--mt-text-strong);
   border-color: var(--mt-border-mid);
   background: linear-gradient(var(--mt-accent-line) 0 0) left / var(--mt-line-heavy-w) 100%
-    no-repeat var(--mt-surface);
+    no-repeat var(--nav-item-background-active);
   font-weight: 600;
 }
 
@@ -887,7 +891,6 @@
   --icon-stroke: 2px;
   order: 2;
   margin-left: -26px;
-  background: var(--mt-bg-sidebar);
 }
 
 /* Toolbar */
