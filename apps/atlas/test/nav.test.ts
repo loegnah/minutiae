@@ -1,35 +1,27 @@
 import { describe, expect, it } from "bun:test";
 
-import { atlasNav } from "../src/home/nav";
-import { homeEnv } from "./homeFixtures";
+import { ATLAS_NAV } from "../src/home/nav";
+import { OBJECT_TYPES } from "../src/schema";
 
-describe("atlasNav", () => {
-  const groups = atlasNav(homeEnv().graph.index);
-  const items = groups.flatMap((group) => group.items);
+describe("ATLAS_NAV", () => {
+  const items = ATLAS_NAV.flatMap((group) => group.items);
 
-  it("puts home first, then every type by group", () => {
-    expect(groups.map((group) => group.label)).toEqual([null, "문서형", "허브형"]);
-    expect(items.map((item) => item.label)).toEqual([
-      "Home",
-      "Decisions",
-      "Meetings",
-      "Notes",
-      "Issues",
-      "Initiatives",
-      "Projects",
-      "People",
-      "Teams",
-      "Components",
+  it("puts home first, then the types by group", () => {
+    expect(ATLAS_NAV.map((group) => [group.label, group.items.map((item) => item.label)])).toEqual([
+      [null, ["Home"]],
+      ["Records", ["Notes", "Meetings", "Decisions"]],
+      ["Work", ["Initiatives", "Projects", "Issues"]],
+      ["Directory", ["People", "Teams", "Components"]],
     ]);
-    expect(items.map((item) => item.screen).slice(0, 2)).toEqual(["home", "decision"]);
+  });
+
+  it("has one entry for every object type", () => {
+    const screens = items.slice(1).map((item) => item.screen);
+    expect(screens.sort()).toEqual([...OBJECT_TYPES].sort());
   });
 
   it("gives every entry its own icon", () => {
     expect(new Set(items.map((item) => item.icon)).size).toBe(items.length);
-  });
-
-  it("counts the objects of each type and leaves home without a count", () => {
-    expect(items.map((item) => item.count)).toEqual([null, 3, 2, 2, 4, 2, 3, 3, 1, 2]);
   });
 
   it("gives each type its own hex color and home none", () => {

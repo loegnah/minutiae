@@ -1,8 +1,7 @@
 import { resolveEntityColorHex } from "@minutiae/shared/entityColors";
 import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
 
-import type { ObjectIndexReader } from "../objectGraph";
-import { OBJECT_TYPES, TYPE_SCHEMAS } from "../schema";
+import type { ObjectType } from "../schema";
 import { type AtlasScreen, HOME_SCREEN, TYPE_PLURALS } from "./types";
 
 export interface AtlasNavItem {
@@ -11,7 +10,6 @@ export interface AtlasNavItem {
   icon: string;
   label: string;
   color: string | null;
-  count: number | null;
 }
 
 export interface AtlasNavGroup {
@@ -19,30 +17,22 @@ export interface AtlasNavGroup {
   items: AtlasNavItem[];
 }
 
-const NAV_GROUPS = [
-  { group: "doc", label: "문서형" },
-  { group: "hub", label: "허브형" },
-] as const;
+/** The sections of the sidebar and the home tiles, in display order. */
+export const TYPE_GROUPS: readonly { label: string; types: readonly ObjectType[] }[] = [
+  { label: "Records", types: ["note", "meeting", "decision"] },
+  { label: "Work", types: ["initiative", "project", "issue"] },
+  { label: "Directory", types: ["person", "team", "component"] },
+];
 
-export function atlasNav(index: ObjectIndexReader): AtlasNavGroup[] {
-  const home: AtlasNavItem = {
-    screen: HOME_SCREEN,
-    icon: "house",
-    label: "Home",
-    color: null,
-    count: null,
-  };
-  return [
-    { label: null, items: [home] },
-    ...NAV_GROUPS.map(({ group, label }) => ({
-      label,
-      items: OBJECT_TYPES.filter((type) => TYPE_SCHEMAS[type].group === group).map((type) => ({
-        screen: type,
-        icon: TYPE_LOOKS[type].icon,
-        label: TYPE_PLURALS[type],
-        color: resolveEntityColorHex(TYPE_LOOKS[type].color),
-        count: index.list(type).length,
-      })),
+export const ATLAS_NAV: readonly AtlasNavGroup[] = [
+  { label: null, items: [{ screen: HOME_SCREEN, icon: "house", label: "Home", color: null }] },
+  ...TYPE_GROUPS.map(({ label, types }) => ({
+    label,
+    items: types.map((type) => ({
+      screen: type,
+      icon: TYPE_LOOKS[type].icon,
+      label: TYPE_PLURALS[type],
+      color: resolveEntityColorHex(TYPE_LOOKS[type].color),
     })),
-  ];
-}
+  })),
+];

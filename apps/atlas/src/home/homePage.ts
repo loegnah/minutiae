@@ -7,9 +7,10 @@ import { type AtlasObject, type ObjectRef, refOf } from "../objectIndex";
 import { layoutGrid, objectList, objectListItem, panel } from "../page/blocks";
 import { dateOnly, plainTaskText } from "../page/format";
 import { DATE_KEY, statusOf, taskButton } from "../page/layouts/common";
-import { OBJECT_TYPES, type ObjectType, TYPE_SCHEMAS } from "../schema";
+import type { ObjectType } from "../schema";
 import { type HomeContext } from "./common";
 import { groupHead, tile } from "./homeBlocks";
+import { TYPE_GROUPS } from "./nav";
 import { agoLabel, dayCaption, startOfDay } from "./time";
 import { TYPE_PLURALS, type HomeEnv } from "./types";
 
@@ -71,8 +72,6 @@ function tileCaption(env: HomeEnv, type: ObjectType, objects: readonly AtlasObje
   return latest > 0 ? `최근 수정 ${dayCaption(latest, env.now)}` : "객체 있음";
 }
 
-const GROUP_LABELS = { doc: "문서형 · 본문 중심", hub: "허브형 · 연결 중심" } as const;
-
 function openActionsOf(env: HomeEnv): OpenAction[] {
   const { graph } = env;
   const meetings = graph.index
@@ -100,9 +99,9 @@ export function homeModel(env: HomeEnv, query: string): HomeModel {
   return {
     total: objects.length,
     modifiedToday: objects.filter((object) => (times.get(object.path) ?? 0) >= today).length,
-    groups: (["doc", "hub"] as const).map((group) => ({
-      label: GROUP_LABELS[group],
-      tiles: OBJECT_TYPES.filter((type) => TYPE_SCHEMAS[type].group === group).map((type) => {
+    groups: TYPE_GROUPS.map(({ label, types }) => ({
+      label,
+      tiles: types.map((type) => {
         const ofType = objects.filter((object) => object.type === type);
         return { type, count: ofType.length, caption: tileCaption(env, type, ofType) };
       }),
@@ -167,7 +166,7 @@ export function renderHome(ctx: HomeContext, model: HomeModel, container: HTMLEl
   const { openObject } = ctx.actions;
   for (const group of model.groups) {
     groupHead(container, group.label);
-    const grid = layoutGrid(container, group.tiles.length === 4 ? "four" : "five");
+    const grid = layoutGrid(container, "three");
     for (const { type, count, caption } of group.tiles) {
       tile(grid, {
         glyph: TYPE_LOOKS[type].glyph,

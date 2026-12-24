@@ -1562,23 +1562,18 @@
   padding-bottom: 8px;
 }
 
-.minutiae-atlas-page .atlas-grid.is-five {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-}
-
 .minutiae-atlas-page .atlas-grid.is-wide-side {
   grid-template-columns: minmax(0, 1fr) minmax(240px, 340px);
   gap: 32px;
 }
 
-@container (max-width: 780px) {
-  .minutiae-atlas-page .atlas-grid.is-five {
+@container (min-width: 641px) and (max-width: 780px) {
+  .minutiae-atlas-page .atlas-grid.is-three:has(> .atlas-tile) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @container (max-width: 640px) {
-  .minutiae-atlas-page .atlas-grid.is-five,
   .minutiae-atlas-page .atlas-grid.is-wide-side {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
@@ -2027,18 +2022,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.minutiae-atlas-sidebar-view .minutiae-atlas-nav-count {
-  flex-shrink: 0;
-  color: var(--text-faint);
-  font-size: var(--font-ui-smaller);
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
-.minutiae-atlas-sidebar-view .minutiae-atlas-nav-count.is-zero {
-  opacity: 0.65;
 }
 
 /* Workspace tab: light ink on a solid fill, set through Obsidian's own tab variables so its state rules keep working */

@@ -163,7 +163,6 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
         }),
     );
     this.sidebar = new AtlasSidebar({
-      objects: this.objects,
       currentScreen: () => this.screenOf(workspace.getMostRecentLeaf()),
       openScreen: (screen, { newTab }) => {
         void this.openScreen(screen, newTab);

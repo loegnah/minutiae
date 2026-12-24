@@ -10,9 +10,6 @@ import {
 export const OBJECT_TYPES = ATLAS_OBJECT_TYPES;
 export type ObjectType = AtlasObjectType;
 
-/** Documents center on the body; hubs center on the objects linked to them. */
-export type ObjectGroup = "doc" | "hub";
-
 export type FieldSpec = { key: string; readOnly?: boolean } & (
   | { kind: "text"; multiple?: boolean }
   | { kind: "number" | "date" | "datetime" | "checkbox" }
@@ -24,7 +21,6 @@ export type FieldKind = FieldSpec["kind"];
 
 export interface TypeSchema {
   type: ObjectType;
-  group: ObjectGroup;
   /** Written to object.json when the type folder has no idPrefix yet. */
   idPrefix: string;
   /** Fields of this type on top of COMMON_FIELDS. */
@@ -53,7 +49,6 @@ function bodyWithHeadings(headings: readonly string[]): string {
 export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
   decision: {
     type: "decision",
-    group: "doc",
     idPrefix: "DEC",
     fields: [
       { key: "mnt_status", kind: "choice", choices: DECISION_STATUSES },
@@ -66,7 +61,6 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
   },
   meeting: {
     type: "meeting",
-    group: "doc",
     idPrefix: "MTG",
     fields: [
       { key: "mnt_date", kind: "datetime" },
@@ -78,14 +72,12 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
   },
   note: {
     type: "note",
-    group: "doc",
     idPrefix: "NOTE",
     fields: [{ key: "mnt_initiative", kind: "link", target: "initiative" }],
     defaultBody: "",
   },
   issue: {
     type: "issue",
-    group: "doc",
     idPrefix: SHARED_OBJECT_ID_PREFIXES.issue,
     fields: [
       { key: "mnt_status", kind: "text", readOnly: true },
@@ -97,7 +89,6 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
   },
   initiative: {
     type: "initiative",
-    group: "hub",
     idPrefix: SHARED_OBJECT_ID_PREFIXES.initiative,
     fields: [
       { key: KEYS.color, kind: "text", readOnly: true },
@@ -108,7 +99,6 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
   },
   project: {
     type: "project",
-    group: "hub",
     idPrefix: SHARED_OBJECT_ID_PREFIXES.project,
     fields: [
       { key: "mnt_status", kind: "text", readOnly: true },
@@ -119,7 +109,6 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
   },
   person: {
     type: "person",
-    group: "hub",
     idPrefix: "PER",
     fields: [
       { key: "mnt_team", kind: "link", target: "team" },
@@ -130,14 +119,12 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
   },
   team: {
     type: "team",
-    group: "hub",
     idPrefix: SHARED_OBJECT_ID_PREFIXES.team,
     fields: [],
     defaultBody: "",
   },
   component: {
     type: "component",
-    group: "hub",
     idPrefix: "CMP",
     fields: [
       { key: "mnt_initiative", kind: "link", target: "initiative" },

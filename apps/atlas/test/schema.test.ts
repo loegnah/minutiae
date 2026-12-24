@@ -23,19 +23,17 @@ function summarize(field: FieldSpec): string {
 }
 
 describe("type schemas", () => {
-  it("lists the nine types with their group and default id prefix", () => {
-    expect(
-      OBJECT_TYPES.map((type) => [type, TYPE_SCHEMAS[type].group, TYPE_SCHEMAS[type].idPrefix]),
-    ).toEqual([
-      ["decision", "doc", "DEC"],
-      ["meeting", "doc", "MTG"],
-      ["note", "doc", "NOTE"],
-      ["issue", "doc", "ISS"],
-      ["initiative", "hub", "INI"],
-      ["project", "hub", "PRJ"],
-      ["person", "hub", "PER"],
-      ["team", "hub", "TEAM"],
-      ["component", "hub", "CMP"],
+  it("lists the nine types with their default id prefix", () => {
+    expect(OBJECT_TYPES.map((type) => [type, TYPE_SCHEMAS[type].idPrefix])).toEqual([
+      ["decision", "DEC"],
+      ["meeting", "MTG"],
+      ["note", "NOTE"],
+      ["issue", "ISS"],
+      ["initiative", "INI"],
+      ["project", "PRJ"],
+      ["person", "PER"],
+      ["team", "TEAM"],
+      ["component", "CMP"],
     ]);
   });
 

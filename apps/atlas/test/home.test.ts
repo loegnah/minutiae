@@ -53,18 +53,15 @@ describe("homeModel", () => {
   });
 
   it("makes a tile for each type, grouped as the nav groups them", () => {
-    expect(model.groups.map((group) => group.label)).toEqual([
-      "문서형 · 본문 중심",
-      "허브형 · 연결 중심",
-    ]);
+    expect(model.groups.map((group) => group.label)).toEqual(["Records", "Work", "Directory"]);
     const tiles = model.groups.flatMap((group) => group.tiles);
     expect(tiles.map((tile) => [tile.type, tile.count])).toEqual([
-      ["decision", 3],
-      ["meeting", 2],
       ["note", 2],
-      ["issue", 4],
+      ["meeting", 2],
+      ["decision", 3],
       ["initiative", 2],
       ["project", 3],
+      ["issue", 4],
       ["person", 3],
       ["team", 1],
       ["component", 2],
@@ -134,8 +131,8 @@ describe("home page", () => {
     renderHome(ctx, homeModel(env, ""), root);
     const tiles = root.findAll("atlas-tile");
     expect(tiles).toHaveLength(9);
-    expect(tiles[0].find("atlas-tile-name").text).toBe("Decisions");
-    expect(tiles[0].find("atlas-tile-count").text).toBe("3");
+    expect(tiles[0].find("atlas-tile-name").text).toBe("Notes");
+    expect(tiles[0].find("atlas-tile-count").text).toBe("2");
     click(tiles[8]);
     expect(screens).toEqual(["component"]);
   });

@@ -1,11 +1,9 @@
 import { setIcon } from "obsidian";
 
-import { type AtlasNavGroup, atlasNav } from "./home/nav";
+import { ATLAS_NAV, type AtlasNavGroup } from "./home/nav";
 import type { AtlasScreen } from "./home/types";
-import type { ObjectIndex } from "./objectIndex";
 
 export interface AtlasSidebarDeps {
-  objects: ObjectIndex;
   currentScreen(): AtlasScreen | null;
   openScreen(screen: AtlasScreen, options: { newTab: boolean }): void;
 }
@@ -50,10 +48,6 @@ export function renderAtlasNav(
       if (item.color) button.style.setProperty("--atlas-type-color", item.color);
       setIcon(createEl(button, "span", "minutiae-atlas-nav-icon"), item.icon);
       createEl(button, "span", "minutiae-atlas-nav-label", item.label);
-      if (item.count !== null) {
-        const count = createEl(button, "span", "minutiae-atlas-nav-count", String(item.count));
-        if (item.count === 0) count.classList.add("is-zero");
-      }
       button.addEventListener("click", (evt) => onOpen(item.screen, evt.metaKey || evt.ctrlKey));
       button.addEventListener("auxclick", (evt) => {
         if (evt.button === 1) onOpen(item.screen, true);
@@ -84,10 +78,9 @@ export class AtlasSidebar {
 
   refresh(): void {
     if (this.panes.size === 0) return;
-    const groups = atlasNav(this.deps.objects);
     const current = this.deps.currentScreen();
     for (const pane of this.panes) {
-      renderAtlasNav(pane, groups, current, (screen, newTab) =>
+      renderAtlasNav(pane, ATLAS_NAV, current, (screen, newTab) =>
         this.deps.openScreen(screen, { newTab }),
       );
     }

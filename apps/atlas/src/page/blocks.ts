@@ -348,7 +348,7 @@ export function lockTag(parent: HTMLElement, owner: string): HTMLElement {
   return parent.createSpan({ cls: "atlas-lock", text: `🔒 ${owner}` });
 }
 
-export type GridShape = "two" | "three" | "four" | "five" | "side" | "wide-side";
+export type GridShape = "two" | "three" | "four" | "side" | "wide-side";
 
 /** Columns for panels and cards; the page stacks them when its pane is narrow. */
 export function layoutGrid(parent: HTMLElement, shape: GridShape): HTMLElement {
