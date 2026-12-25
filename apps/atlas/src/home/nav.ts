@@ -2,10 +2,10 @@ import { resolveEntityColorHex } from "@minutiae/shared/entityColors";
 import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
 
 import type { ObjectType } from "../schema";
-import { type AtlasScreen, HOME_SCREEN, TYPE_PLURALS } from "./types";
+import { TYPE_PLURALS } from "./types";
 
 export interface AtlasNavItem {
-  screen: AtlasScreen;
+  screen: ObjectType;
   /** A Lucide icon name. */
   icon: string;
   label: string;
@@ -13,26 +13,26 @@ export interface AtlasNavItem {
 }
 
 export interface AtlasNavGroup {
-  label: string | null;
+  label: string;
   items: AtlasNavItem[];
 }
 
+/** What the user writes down, as opposed to the work that the tracker manages. */
+export const RECORD_TYPES: readonly ObjectType[] = ["note", "meeting", "decision"];
+
 /** The sections of the sidebar and the home tiles, in display order. */
 export const TYPE_GROUPS: readonly { label: string; types: readonly ObjectType[] }[] = [
-  { label: "Records", types: ["note", "meeting", "decision"] },
+  { label: "Records", types: RECORD_TYPES },
   { label: "Work", types: ["initiative", "project", "issue"] },
   { label: "Directory", types: ["person", "team", "tool"] },
 ];
 
-export const ATLAS_NAV: readonly AtlasNavGroup[] = [
-  { label: null, items: [{ screen: HOME_SCREEN, icon: "house", label: "Home", color: null }] },
-  ...TYPE_GROUPS.map(({ label, types }) => ({
-    label,
-    items: types.map((type) => ({
-      screen: type,
-      icon: TYPE_LOOKS[type].icon,
-      label: TYPE_PLURALS[type],
-      color: resolveEntityColorHex(TYPE_LOOKS[type].color),
-    })),
+export const ATLAS_NAV: readonly AtlasNavGroup[] = TYPE_GROUPS.map(({ label, types }) => ({
+  label,
+  items: types.map((type) => ({
+    screen: type,
+    icon: TYPE_LOOKS[type].icon,
+    label: TYPE_PLURALS[type],
+    color: resolveEntityColorHex(TYPE_LOOKS[type].color),
   })),
-];
+}));

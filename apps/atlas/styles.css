@@ -1875,7 +1875,7 @@
   --nav-item-color-hover: #d6d8de;
 }
 
-/* Same mark, size and position as the brand row of the Tracker sidebar */
+/* Same size and position as the brand row of the Tracker sidebar */
 .minutiae-atlas-sidebar-view .minutiae-atlas-brand {
   flex: none;
   display: flex;
@@ -1885,26 +1885,91 @@
   padding: 10px 14px 0;
 }
 
-.minutiae-atlas-sidebar-view .minutiae-atlas-brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+/* The name drawn as an SVG; the mask lets it take the text color of the theme */
+.minutiae-atlas-sidebar-view .minutiae-atlas-brand-title {
   flex: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 3px;
-  corner-shape: notch;
-  background: var(--interactive-accent);
-  color: oklch(from var(--interactive-accent) clamp(0.16, (0.62 - l) * 1000, 1) 0 0);
-  font-size: 10.5px;
-  font-weight: 700;
+  width: 48.4px;
+  height: 12px;
+  background: var(--text-normal);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48.4 12' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath transform='translate(1)' d='M0 11 4.5 1 9 11'/%3E%3Cpath transform='translate(11)' d='M0 1h8M4 1v10'/%3E%3Cpath transform='translate(22)' d='M0 1v10h5.8'/%3E%3Cpath transform='translate(29.2)' d='M0 11 4.5 1 9 11'/%3E%3Cpath transform='translate(40.6)' d='M6.4 2.7C5.8 1.6 4.8 1 3.4 1 1.6 1 .3 2 .3 3.5c0 1.7 1.4 2.1 3.1 2.5s3.4.9 3.4 2.6c0 1.5-1.4 2.4-3.2 2.4C1.9 11 .7 10.3 0 9.1'/%3E%3C/svg%3E")
+    center / contain no-repeat;
 }
 
-.minutiae-atlas-sidebar-view .minutiae-atlas-brand-title {
-  color: var(--text-normal);
-  font-size: var(--font-ui-small);
+.minutiae-atlas-sidebar-view .minutiae-atlas-brand > .minutiae-atlas-icon-button {
+  margin-left: auto;
+}
+
+.minutiae-atlas-sidebar-view .minutiae-atlas-icon-button {
+  --icon-size: 15px;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--nav-item-color);
+}
+
+.minutiae-atlas-sidebar-view .minutiae-atlas-icon-button.is-active {
+  background: var(--nav-item-background-active);
+  color: var(--nav-item-color-active);
+}
+
+.minutiae-atlas-sidebar-view .minutiae-atlas-body {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+  margin-top: 10px;
+}
+
+/* The rail that picks the view of the pane */
+.minutiae-atlas-sidebar-view .minutiae-atlas-rail {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 56px;
+  padding: 6px 4px;
+  border-right: 1px solid var(--background-modifier-border);
+}
+
+.minutiae-atlas-sidebar-view button.minutiae-atlas-rail-item {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  height: 46px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-s);
+  background: transparent;
+  box-shadow: none;
+  color: var(--nav-item-color);
+  font: inherit;
+  cursor: pointer;
+}
+
+.minutiae-atlas-sidebar-view .minutiae-atlas-rail-icon {
+  --icon-size: 18px;
+  --icon-stroke: 1.75px;
+  display: inline-flex;
+}
+
+.minutiae-atlas-sidebar-view .minutiae-atlas-rail-label {
+  font-size: 10px;
+  line-height: 12px;
+}
+
+.minutiae-atlas-sidebar-view button.minutiae-atlas-rail-item:hover {
+  background: var(--nav-item-background-hover);
+  color: var(--nav-item-color-hover);
+}
+
+.minutiae-atlas-sidebar-view button.minutiae-atlas-rail-item[aria-pressed="true"] {
+  background: var(--nav-item-background-active);
+  color: var(--nav-item-color-active);
   font-weight: 600;
-  letter-spacing: -0.01em;
 }
 
 .minutiae-atlas-sidebar-view .minutiae-atlas-pane {
@@ -1912,8 +1977,9 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
   overflow-y: auto;
-  padding: 18px 8px 14px;
+  padding: 6px 8px 14px;
   color: var(--nav-item-color);
   font-size: var(--nav-item-size);
 }
@@ -1924,10 +1990,239 @@
   gap: 1px;
 }
 
+.minutiae-atlas-sidebar-view .minutiae-atlas-nav-section.is-work {
+  padding-top: 10px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
 .minutiae-atlas-sidebar-view .minutiae-atlas-nav-heading {
-  padding: 0 8px 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0 0 0 8px;
   color: var(--text-faint);
   font-size: var(--font-ui-smaller);
+  font-weight: 600;
+}
+
+.minutiae-atlas-sidebar-view .minutiae-atlas-nav-heading > .minutiae-atlas-icon-button {
+  margin-left: auto;
+}
+
+.minutiae-atlas-sidebar-view .minutiae-atlas-nav-heading-count {
+  flex: none;
+  font-weight: 400;
+}
+
+.minutiae-atlas-sidebar-view button.minutiae-atlas-nav-heading-link {
+  appearance: none;
+  display: block;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.minutiae-atlas-sidebar-view button.minutiae-atlas-nav-heading-link:hover {
+  text-decoration: underline;
+}
+
+.minutiae-atlas-sidebar-view .is-title .minutiae-atlas-nav-heading {
+  font-size: var(--font-ui-medium);
+}
+
+.minutiae-atlas-sidebar-view .is-title .minutiae-atlas-nav-heading-count {
+  font-size: var(--font-ui-smaller);
+}
+
+.minutiae-atlas-sidebar-view .minutiae-atlas-nav-empty {
+  padding: 2px 8px;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+}
+
+/* A row or a tile with its star; the text makes room for the star while it shows */
+.minutiae-atlas-sidebar-view .minutiae-atlas-nav-row {
+  position: relative;
+  min-width: 0;
+}
+
+.minutiae-atlas-sidebar-view .minutiae-atlas-star {
+  position: absolute;
+  right: 4px;
+  bottom: 2px;
+  opacity: 0;
+}
+
+.minutiae-atlas-sidebar-view .minutiae-atlas-star[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+.minutiae-atlas-sidebar-view .minutiae-atlas-nav-row:is(:hover, :focus-within) .minutiae-atlas-star,
+body.is-mobile .minutiae-atlas-sidebar-view .minutiae-atlas-star {
+  opacity: 1;
+}
+
+.minutiae-atlas-sidebar-view
+  .minutiae-atlas-nav-row:is(:hover, :focus-within):has(.minutiae-atlas-star)
+  .minutiae-atlas-nav-item
+  > :last-child,
+body.is-mobile
+  .minutiae-atlas-sidebar-view
+  .minutiae-atlas-nav-row:has(.minutiae-atlas-star)
+  .minutiae-atlas-nav-item
+  > :last-child {
+  margin-right: 24px;
+}
+
+/* The star sits on the first line of the title */
+.minutiae-atlas-sidebar-view .minutiae-atlas-tile + .minutiae-atlas-star {
+  top: 2px;
+  bottom: auto;
+}
+
+/* A fade instead of a margin, which would wrap the title again under the pointer */
+body:not(.is-mobile)
+  .minutiae-atlas-sidebar-view
+  .minutiae-atlas-nav-row:is(:hover, :focus-within)
+  .minutiae-atlas-tile-title {
+  mask-image: linear-gradient(to left, transparent 18px, black 34px);
+}
+
+body.is-mobile .minutiae-atlas-sidebar-view .minutiae-atlas-tile-title {
+  margin-right: 20px;
+}
+
+.minutiae-atlas-sidebar-view .minutiae-atlas-nav-detail {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.minutiae-atlas-sidebar-view .minutiae-atlas-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 6px;
+}
+
+/* The tiles of the last row share its whole width */
+.minutiae-atlas-sidebar-view .minutiae-atlas-tiles > .minutiae-atlas-nav-row {
+  flex: 1 1 96px;
+  display: flex;
+}
+
+.minutiae-atlas-sidebar-view button.minutiae-atlas-tile {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 2px;
+  width: 100%;
+  height: auto;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-s);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+body.is-mobile .minutiae-atlas-sidebar-view button.minutiae-atlas-tile {
+  padding-block: 10px;
+}
+
+.minutiae-atlas-sidebar-view button.minutiae-atlas-tile:hover {
+  background: var(--nav-item-background-hover);
+}
+
+.minutiae-atlas-sidebar-view button.minutiae-atlas-tile.is-active {
+  background: var(--nav-item-background-active);
+}
+
+.minutiae-atlas-sidebar-view .minutiae-atlas-tile-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--font-ui-smaller);
+  font-weight: 500;
+  line-height: 16px;
+  white-space: normal;
+  word-break: break-all;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.minutiae-atlas-sidebar-view .minutiae-atlas-tile-foot {
+  color: var(--text-faint);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.minutiae-atlas-sidebar-view .minutiae-atlas-tile-icon {
+  --icon-size: 1em;
+  --icon-stroke: 2.25px;
+  display: inline-flex;
+  margin-right: 4px;
+  color: color-mix(in srgb, var(--atlas-type-color, currentColor) 80%, var(--text-normal));
+  vertical-align: -0.125em;
+}
+
+.minutiae-atlas-sidebar-view .minutiae-atlas-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.minutiae-atlas-sidebar-view button.minutiae-atlas-chip {
+  appearance: none;
+  display: block;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 8px;
+  overflow: hidden;
+  border: none;
+  border-radius: var(--radius-s);
+  background: color-mix(
+    in srgb,
+    var(--atlas-type-color, var(--text-faint)) 18%,
+    var(--background-secondary)
+  );
+  box-shadow: none;
+  color: var(--text-normal);
+  font: inherit;
+  font-size: var(--font-ui-smaller);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.minutiae-atlas-sidebar-view button.minutiae-atlas-chip:hover {
+  background: color-mix(
+    in srgb,
+    var(--atlas-type-color, var(--text-faint)) 30%,
+    var(--background-secondary)
+  );
+}
+
+.minutiae-atlas-sidebar-view button.minutiae-atlas-chip[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--atlas-type-color, var(--text-faint));
   font-weight: 600;
 }
 
@@ -1961,7 +2256,7 @@
   font-weight: var(--nav-item-weight-active);
 }
 
-.minutiae-atlas-sidebar-view button.minutiae-atlas-nav-item:focus-visible {
+.minutiae-atlas-sidebar-view button:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 2px var(--background-modifier-border-focus);
 }
@@ -2123,6 +2418,12 @@ body.is-mobile .minutiae-atlas-page .atlas-chip-remove {
 
 body.is-mobile .minutiae-atlas-sidebar-view button.minutiae-atlas-nav-item {
   height: 36px;
+}
+
+body.is-mobile .minutiae-atlas-sidebar-view button.minutiae-atlas-chip,
+body.is-mobile .minutiae-atlas-sidebar-view .minutiae-atlas-icon-button {
+  min-width: 32px;
+  height: 32px;
 }
 
 @media (hover: none) {

@@ -11,12 +11,14 @@ import { createAtlasApi } from "./api";
 import { AtlasLeafSync, type ShownInLeaf } from "./atlasLeaf";
 import { type AtlasLeafSnapshot, resolveAtlasScreen } from "./atlasNavigation";
 import { registerObjectCommands } from "./commands";
+import { linkedObjectPlan } from "./createPlans";
 import type { AtlasScreen } from "./home/types";
 import { ATLAS_VIEW_TYPE, AtlasHomeView, OPEN_ATLAS_COMMAND } from "./home/view";
 import { AtlasLeafHeader, type LeafHeader } from "./leafHeader";
 import { ObjectLinkSuggest } from "./linkSuggest";
 import { ObjectGraph } from "./objectGraph";
 import { ObjectIndex } from "./objectIndex";
+import { ObjectKeys, parseObjectKeys } from "./objectKeys";
 import { registerAtlasInSharedTypes } from "./objectManifest";
 import {
   createAtlasApiVault,
@@ -27,6 +29,7 @@ import {
   toGraphFile,
   toIndexedFile,
 } from "./obsidianVault";
+import type { PageActions } from "./page/context";
 import { ExpandedBodies, parseExpandedBodies } from "./page/expandedBodies";
 import { PageMounter } from "./page/mount";
 import { NoteLines } from "./page/noteLines";
@@ -35,6 +38,7 @@ import { createPageActions } from "./page/pageActions";
 import { PageWidth } from "./page/pageWidth";
 import { AtlasSidebar } from "./sidebar";
 import { NoteSidebarButton } from "./sidebarButton";
+import { SIDEBAR_VIEWS, parseSidebarState } from "./sidebarModel";
 import {
   type AtlasScope,
   type AtlasTabs,
@@ -50,6 +54,10 @@ const REPLACED_SIDEBAR_VIEW_TYPE = "minutiae-atlas-sidebar";
 const TABS_STORAGE_KEY = "minutiae-atlas-tabs";
 const EXPANDED_BODIES_STORAGE_KEY = "minutiae-atlas-expanded-bodies";
 const WIDE_PAGES_STORAGE_KEY = "minutiae-atlas-wide-pages";
+const SIDEBAR_STORAGE_KEY = "minutiae-atlas-sidebar";
+const RECENTS_STORAGE_KEY = "minutiae-atlas-recents";
+/** More than the sidebar shows, so that deleted objects leave no gap. */
+const MAX_RECENTS = 20;
 
 function snapshotLeaf(
   leaf: WorkspaceLeaf | null,
@@ -74,6 +82,8 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
   readonly graph = new ObjectGraph(this.objects, createLinkResolver(this.app));
   /** Read by other plugins through `app.plugins.getPlugin(ATLAS_PLUGIN_ID)`; null until the vault is indexed. */
   api: AtlasApi | null = null;
+  /** In data.json, so that every device has the same favorites. */
+  private readonly favorites = new ObjectKeys([], (favorites) => void this.saveData({ favorites }));
   private tabs!: AtlasTabs;
   private atlasLeaf!: AtlasLeafSync<WorkspaceLeaf>;
   private sidebar!: AtlasSidebar;
@@ -82,7 +92,12 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
   async onload(): Promise<void> {
     const { metadataCache, vault, workspace } = this.app;
     // Older versions kept this state in data.json, which syncs and conflicts between devices.
-    const legacy = ((await this.loadData()) ?? {}) as Record<string, unknown>;
+    const { favorites, ...legacy } = ((await this.loadData()) ?? {}) as Record<string, unknown>;
+    this.favorites.replace(parseObjectKeys(favorites));
+    const recents = new ObjectKeys(
+      parseObjectKeys(this.app.loadLocalStorage(RECENTS_STORAGE_KEY)),
+      (keys) => this.app.saveLocalStorage(RECENTS_STORAGE_KEY, keys),
+    );
     const bodies = new ExpandedBodies(
       parseExpandedBodies(
         loadLocalState(this.app, EXPANDED_BODIES_STORAGE_KEY, legacy.expandedBodies),
@@ -96,7 +111,7 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
     this.tabs = Platform.isPhone
       ? new SingleTabController(atlasScopes)
       : createLocalTabs(this.app, TABS_STORAGE_KEY, atlasScopes, legacy.tabs);
-    if (Object.keys(legacy).length > 0) await this.saveData({});
+    if (Object.keys(legacy).length > 0) await this.saveData(favorites ? { favorites } : {});
     this.atlasLeaf = this.createLeafSync();
     this.register(this.tabs.subscribe(() => void this.atlasLeaf.showActive()));
     const noteLines = new NoteLines(createNoteSource(this.app));
@@ -138,6 +153,8 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
       vault.on("rename", (file, oldPath) => {
         if (!(file instanceof TFile) || file.extension !== "md") return;
         this.tabs.mapScopes(renameObjectScope(oldPath, file.path));
+        this.favorites.rename(oldPath, file.path);
+        recents.rename(oldPath, file.path);
         this.objects.rename(oldPath, toIndexedFile(this.app, file, oldPath));
         if (this.objects.get(file.path)) {
           this.graph.rename(oldPath, toGraphFile(this.app, file, oldPath));
@@ -162,12 +179,35 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
           openSidebar: () => void this.sidebarPanel.open(),
         }),
     );
-    this.sidebar = new AtlasSidebar({
-      currentScreen: () => this.screenOf(workspace.getMostRecentLeaf()),
-      openScreen: (screen, { newTab }) => {
-        void this.openScreen(screen, newTab);
+    this.sidebar = new AtlasSidebar(
+      {
+        graph: this.graph,
+        favorites: this.favorites,
+        recents,
+        current: () => {
+          const leaf = workspace.getMostRecentLeaf();
+          const path = leaf?.view instanceof MarkdownView ? leaf.view.file?.path : undefined;
+          return { screen: this.screenOf(leaf), path: path ?? null };
+        },
+        openScreen: (screen, newTab) => void this.openScreen(screen, newTab),
+        openObject: (path, newTab) => {
+          this.openObject(path, newTab);
+          if (Platform.isPhone) workspace.leftSplit.collapse();
+        },
+        addFavorite: () => void this.addFavorite(actions),
+        createRecord: (type, initiativePath) => {
+          const plan = initiativePath
+            ? linkedObjectPlan(type, "mnt_initiative", actions.linktextFor(initiativePath, ""))
+            : { type, prefill: {} };
+          void actions.createObject(plan).then((created) => {
+            if (created && Platform.isPhone) workspace.leftSplit.collapse();
+          });
+        },
+        openTracker: () => actions.openInTracker(),
+        saveState: (state) => this.app.saveLocalStorage(SIDEBAR_STORAGE_KEY, state),
       },
-    });
+      parseSidebarState(this.app.loadLocalStorage(SIDEBAR_STORAGE_KEY)),
+    );
     this.sidebarPanel = connectExplorerPanel(
       this,
       {
@@ -191,12 +231,28 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
       name: "Open Atlas Sidebar",
       callback: () => void this.sidebarPanel.open(),
     });
+    for (const { id, commandName } of SIDEBAR_VIEWS) {
+      this.addCommand({
+        id: `${OPEN_ATLAS_SIDEBAR_COMMAND}-${id}`,
+        name: `Open Atlas Sidebar: ${commandName}`,
+        callback: () => {
+          this.sidebar.setState({ view: id });
+          void this.sidebarPanel.open();
+        },
+      });
+    }
     this.registerEditorSuggest(new ObjectLinkSuggest(this.app, this.objects));
 
     const refreshPages = () => pages.scheduleRefresh();
     const refreshSidebarButton = this.createSidebarButtonRefresh();
+    // A new note opens before the index knows it, so this also runs when the index changes.
+    const touchRecent = () => {
+      const file = workspace.getActiveFile();
+      if (file && this.objects.get(file.path)) recents.touch(file.path, MAX_RECENTS);
+    };
     const refreshAll = () => {
       if (workspace.layoutReady) this.atlasLeaf.followLeaf();
+      touchRecent();
       refreshSidebarButton();
       refreshPages();
       this.sidebar.refresh();
@@ -213,6 +269,7 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
     this.registerEvent(workspace.on("active-leaf-change", refreshAll));
     this.register(
       this.objects.subscribe(() => {
+        touchRecent();
         refreshPages();
         refreshSidebarButton();
         this.sidebar.refresh();
@@ -220,7 +277,12 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
       }),
     );
     this.register(this.tabs.subscribe(() => this.sidebar.refresh()));
-    this.register(this.graph.subscribe(refreshPages));
+    this.register(
+      this.graph.subscribe(() => {
+        refreshPages();
+        this.sidebar.refresh();
+      }),
+    );
     this.register(noteLines.subscribe(refreshPages));
     this.register(() => pages.unmountAll());
 
@@ -241,6 +303,21 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
       void this.sidebarPanel.sync();
       void this.registerInSharedTypes();
     });
+  }
+
+  /** Sync brought the favorites of another device. */
+  async onExternalSettingsChange(): Promise<void> {
+    const data = ((await this.loadData()) ?? {}) as Record<string, unknown>;
+    this.favorites.replace(parseObjectKeys(data.favorites));
+    this.sidebar.refresh();
+  }
+
+  private async addFavorite(actions: PageActions): Promise<void> {
+    const choices = this.objects.list().filter((object) => !this.favorites.has(object.path));
+    const picked = await actions.chooseObject(choices, "즐겨찾기에 추가할 객체");
+    if (!picked) return;
+    this.favorites.toggle(picked.path);
+    this.sidebar.refresh();
   }
 
   private screenOf(leaf: WorkspaceLeaf | null): AtlasScreen | null {

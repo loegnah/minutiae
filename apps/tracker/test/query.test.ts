@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import type { Team, Initiative, Issue, Project, BoardView, TrackerSnapshot } from "../src/model";
+import type { Team, Initiative, Issue, Project, TrackerSnapshot } from "../src/model";
 import {
   KANBAN_DONE_LIMIT,
   KANBAN_DONE_WINDOW_DAYS,
@@ -9,7 +9,6 @@ import {
   computeKanbanDrop,
   createEmptyIssueFilters,
   createEmptyProjectFilters,
-  evaluateBoardViewCount,
   filterIssues,
   filterProjects,
   getInitiativeStats,
@@ -250,7 +249,7 @@ describe("filtering, sorting, grouping, and labels", () => {
     ).toEqual(["ISS-1", "ISS-2", "ISS-4"]);
   });
 
-  it("filters projects and evaluates saved view counts excluding hidden statuses", () => {
+  it("filters projects and lists statuses that are not hidden", () => {
     expect(
       filterProjects(projects, snapshot, {
         ...createEmptyProjectFilters(),
@@ -271,22 +270,6 @@ describe("filtering, sorting, grouping, and labels", () => {
       "ongoing",
       "completed",
     ]);
-
-    const issueView: BoardView = {
-      id: "VIEW-1",
-      name: "Active UX",
-      target: "issues",
-      viewMode: "kanban",
-      sortField: "manual",
-      hiddenStatuses: ["backlog", "canceled"],
-      groupByProject: true,
-      subGroup: "team",
-      issueFilters: {
-        ...createEmptyIssueFilters(),
-        labels: { operator: "is", values: ["ux"] },
-      },
-    };
-    expect(evaluateBoardViewCount(snapshot, issueView)).toBe(1);
   });
 
   it("sorts by priority rank descending and collects unique sorted labels", () => {

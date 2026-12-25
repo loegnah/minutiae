@@ -16,7 +16,6 @@ import {
   type Project,
   type ProjectFilterState,
   type ProjectStatus,
-  type BoardView,
   type TrackerEntity,
   type TrackerSnapshot,
 } from "./model";
@@ -407,24 +406,6 @@ export function getVisibleIssueStatuses(hiddenStatuses: readonly string[]): Issu
 export function getVisibleProjectStatuses(hiddenStatuses: readonly string[]): ProjectStatus[] {
   const hidden = new Set(hiddenStatuses);
   return PROJECT_STATUSES.filter((status) => !hidden.has(status));
-}
-
-export function evaluateBoardViewCount(snapshot: TrackerSnapshot, view: BoardView): number {
-  const hidden = new Set(view.hiddenStatuses);
-  if (view.target === "projects") {
-    const filtered = filterProjects(
-      snapshot.projects,
-      snapshot,
-      view.projectFilters ?? createEmptyProjectFilters(),
-    );
-    return filtered.filter((project) => !hidden.has(project.status)).length;
-  }
-  const filtered = filterIssues(
-    snapshot.issues,
-    snapshot,
-    view.issueFilters ?? createEmptyIssueFilters(),
-  );
-  return filtered.filter((issue) => !hidden.has(issue.status)).length;
 }
 
 export function compareOrderedManual(a: OrderedEntityLike, b: OrderedEntityLike): number {

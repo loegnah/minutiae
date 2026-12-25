@@ -280,9 +280,9 @@
 
 /* Sidebar panel inside the Explorer tab */
 .minutiae-tracker-sidebar-view {
-  padding: 8px 8px 16px !important;
+  padding: 8px 0 0 !important;
   height: 100%;
-  overflow-y: auto;
+  overflow: hidden;
   font-size: var(--font-ui-small);
   color: var(--mt-text);
 }
@@ -290,7 +290,56 @@
 .minutiae-tracker-sidebar-panel {
   display: flex;
   flex-direction: column;
+  gap: 10px;
+  height: 100%;
+}
+
+.minutiae-tracker-sidebar-body {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+
+/* Same width and position as the rail of the Atlas sidebar */
+.minutiae-tracker-nav-rail {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 56px;
+  padding: 6px 4px;
+  border-right: var(--mt-hairline);
+}
+
+.minutiae-tracker-sidebar-view .minutiae-tracker-nav-rail .minutiae-tracker-nav-item {
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  min-height: 46px;
+  padding: 0;
+}
+
+.minutiae-tracker-nav-rail .minutiae-tracker-nav-item-icon {
+  width: 18px;
+  height: 18px;
+  --icon-size: 18px;
+}
+
+.minutiae-tracker-nav-rail .minutiae-tracker-nav-item-label {
+  flex: none;
+  max-width: 100%;
+  font-size: 10px;
+  line-height: 12px;
+}
+
+.minutiae-tracker-sidebar-pane {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
   gap: 18px;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 6px 8px 16px;
 }
 
 .minutiae-tracker-sidebar-brand {
@@ -298,35 +347,17 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 2px 0 0 6px;
+  padding: 2px 8px 0 14px;
 }
 
-.minutiae-tracker-brand-identity {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.minutiae-tracker-brand-mark {
-  width: 18px;
-  height: 18px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  background: var(--mt-accent);
-  color: var(--text-on-accent);
-  font-size: 10.5px;
-  border-radius: var(--mt-radius);
-  font-weight: 700;
-}
-
+/* The name drawn as an SVG; the mask lets it take the text color of the theme */
 .minutiae-tracker-brand-title {
-  font-weight: 600;
-  font-size: var(--font-ui-small);
-  letter-spacing: -0.01em;
-  color: var(--mt-text-strong);
+  flex: none;
+  width: 71.1px;
+  height: 12px;
+  background: var(--mt-text-strong);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 71.1 12' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath transform='translate(1)' d='M0 1h8M4 1v10'/%3E%3Cpath transform='translate(12)' d='M0 11V1h4.2a2.8 2.8 0 0 1 0 5.6H0M4 6.6 7 11'/%3E%3Cpath transform='translate(21)' d='M0 11 4.5 1 9 11'/%3E%3Cpath transform='translate(32)' d='M8.5 2.5a5 5 0 1 0 0 7'/%3E%3Cpath transform='translate(43.7)' d='M0 1v10M6.8 1 0 7.2M2.6 4.9 7 11'/%3E%3Cpath transform='translate(53.7)' d='M6.2 1H0v10h6.2M0 6h5.2'/%3E%3Cpath transform='translate(63.1)' d='M0 11V1h4.2a2.8 2.8 0 0 1 0 5.6H0M4 6.6 7 11'/%3E%3C/svg%3E")
+    center / contain no-repeat;
 }
 
 .minutiae-tracker-sidebar-view .minutiae-tracker-icon-btn.minutiae-tracker-brand-compose {
@@ -346,7 +377,6 @@
   color: var(--mt-inverse-text);
 }
 
-.minutiae-tracker-nav-group,
 .minutiae-tracker-nav-section-items {
   display: flex;
   flex-direction: column;
@@ -547,12 +577,6 @@
   align-items: center;
 }
 
-.minutiae-tracker-nav-item-count {
-  font-variant-numeric: tabular-nums;
-  color: var(--mt-text-faint);
-  flex-shrink: 0;
-}
-
 .minutiae-tracker-sidebar-view .minutiae-tracker-nav-item-add {
   position: absolute;
   right: 3px;
@@ -577,11 +601,6 @@
   padding-right: 26px;
 }
 
-.minutiae-tracker-nav-row:hover .minutiae-tracker-nav-item-count,
-.minutiae-tracker-nav-row:focus-within .minutiae-tracker-nav-item-count {
-  opacity: 0;
-}
-
 .minutiae-tracker-sidebar-view .minutiae-tracker-nav-row:hover .minutiae-tracker-nav-item-add,
 .minutiae-tracker-sidebar-view
   .minutiae-tracker-nav-row:focus-within
@@ -591,10 +610,6 @@
 }
 
 @media (hover: none) {
-  .minutiae-tracker-nav-row .minutiae-tracker-nav-item-count {
-    opacity: 0;
-  }
-
   .minutiae-tracker-sidebar-view .minutiae-tracker-nav-row .minutiae-tracker-nav-item {
     padding-right: 34px;
   }
@@ -2883,7 +2898,6 @@
 }
 
 .minutiae-tracker-column-count,
-.minutiae-tracker-nav-item-count,
 .minutiae-tracker-id,
 .minutiae-tracker-card-date,
 .minutiae-tracker-done-day-label,
@@ -4492,10 +4506,6 @@ body.is-mobile .minutiae-tracker-popover-item {
 
 body.is-mobile .minutiae-tracker-sidebar-view .minutiae-tracker-nav-item {
   height: 36px;
-}
-
-body.is-mobile .minutiae-tracker-nav-row .minutiae-tracker-nav-item-count {
-  opacity: 0;
 }
 
 body.is-mobile .minutiae-tracker-sidebar-view .minutiae-tracker-nav-row .minutiae-tracker-nav-item {

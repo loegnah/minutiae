@@ -10,9 +10,6 @@ import {
 } from "./model";
 import {
   type TrackerScope,
-  evaluateBoardViewCount,
-  getInitiativeStats,
-  getProjectStats,
   groupProjectsByStatus,
   resolveInitiativeColor,
   resolveInitiativeForProject,
@@ -59,13 +56,12 @@ interface NavItemSpec {
   icon?: string;
   label: string;
   status?: { label: string; tone: StatusTone };
-  count?: number;
   active: boolean;
   color?: string | null;
   dataset?: Record<string, string>;
   onSelect(event: MouseEvent): void;
   onContextMenu?(event: MouseEvent): void;
-  /** Rendered on the right in place of the count on hover. */
+  /** Rendered on the right on hover. */
   add?: { title: string; onClick(): void };
   /** Rendered indented under this item, like issues under a project group. */
   children?: readonly NavItemSpec[];
@@ -105,6 +101,8 @@ export class TrackerSidebar {
   private draggingId: string | null = null;
 
   private rootEl!: HTMLElement;
+  /** Scrolls beside the rail; every render replaces it. */
+  private paneEl!: HTMLElement;
   private unsubscribeStore: (() => void) | null = null;
   private unsubscribeScope: (() => void) | null = null;
 
@@ -125,6 +123,7 @@ export class TrackerSidebar {
     this.container.innerHTML = "";
     this.rootEl = this.el("nav", "minutiae-tracker-sidebar-panel");
     this.container.appendChild(this.rootEl);
+    this.paneEl = this.el("div");
 
     this.unsubscribeStore = this.store.subscribe(() => this.render());
     this.unsubscribeScope = this.subscribeScope ? this.subscribeScope(() => this.render()) : null;
@@ -142,17 +141,17 @@ export class TrackerSidebar {
   render(): void {
     const snapshot = this.store.getSnapshot();
     const scope = this.getScope();
-    const prevScrollTop = this.rootEl.scrollTop;
+    const prevScrollTop = this.paneEl.scrollTop;
     this.rootEl.innerHTML = "";
 
     this.rootEl.appendChild(this.createBrand(scope));
 
-    const primary = this.el("div", "minutiae-tracker-nav-group");
+    const body = this.el("div", "minutiae-tracker-sidebar-body");
+    const rail = this.el("div", "minutiae-tracker-nav-rail");
     for (const item of [
       {
         icon: "layers",
         label: "Issue",
-        count: snapshot.issues.length,
         active: scope.kind === "all",
         dataset: { scope: "all" },
         onSelect: (event: MouseEvent) => this.selectScope({ kind: "all" }, event),
@@ -160,7 +159,6 @@ export class TrackerSidebar {
       {
         icon: "box",
         label: "Project",
-        count: snapshot.projects.length,
         active: scope.kind === "projects",
         dataset: { scope: "projects" },
         onSelect: (event: MouseEvent) => this.selectScope({ kind: "projects" }, event),
@@ -168,7 +166,6 @@ export class TrackerSidebar {
       {
         icon: "target",
         label: "Initiative",
-        count: snapshot.initiatives.length,
         active: scope.kind === "initiatives",
         dataset: { scope: "initiatives" },
         onSelect: (event: MouseEvent) => this.selectScope({ kind: "initiatives" }, event),
@@ -176,15 +173,17 @@ export class TrackerSidebar {
       {
         icon: "users",
         label: "Team",
-        count: snapshot.teams.length,
         active: scope.kind === "teams" || scope.kind === "team",
         dataset: { scope: "teams" },
         onSelect: (event: MouseEvent) => this.selectScope({ kind: "teams" }, event),
       },
     ]) {
-      primary.appendChild(this.createNavItem(item));
+      rail.appendChild(this.createNavItem(item));
     }
-    this.rootEl.appendChild(primary);
+    body.appendChild(rail);
+    this.paneEl = this.el("div", "minutiae-tracker-sidebar-pane");
+    body.appendChild(this.paneEl);
+    this.rootEl.appendChild(body);
 
     this.renderSection({
       id: "views",
@@ -197,7 +196,6 @@ export class TrackerSidebar {
       items: this.getViews().map((view) => ({
         icon: "list-filter",
         label: view.name,
-        count: evaluateBoardViewCount(snapshot, view),
         active: scope.kind === "view" && scope.viewId === view.id,
         dataset: { viewId: view.id },
         onSelect: (event) => this.selectScope({ kind: "view", viewId: view.id }, event),
@@ -212,7 +210,6 @@ export class TrackerSidebar {
       return {
         label: project.title,
         status: { label: status.label, tone: status.tone },
-        count: getProjectStats(project, snapshot).total,
         active: scope.kind === "project" && scope.projectId === project.id,
         // An inherited initiative color would repeat the parent row's color on every child.
         color: resolveEntityColorHex(project.color),
@@ -262,7 +259,6 @@ export class TrackerSidebar {
       items: [
         ...snapshot.initiatives.map((initiative): NavItemSpec => ({
           label: initiative.title,
-          count: getInitiativeStats(initiative, snapshot).totalIssues,
           active: scope.kind === "initiative" && scope.initiativeId === initiative.id,
           color: resolveInitiativeColor(initiative),
           dataset: { initiativeId: initiative.id },
@@ -280,7 +276,7 @@ export class TrackerSidebar {
       ],
     });
 
-    this.rootEl.scrollTop = prevScrollTop;
+    this.paneEl.scrollTop = prevScrollTop;
   }
 
   private selectScope(scope: TrackerScope, event: MouseEvent): void {
@@ -293,10 +289,10 @@ export class TrackerSidebar {
 
   private createBrand(scope: TrackerScope): HTMLElement {
     const brand = this.el("div", "minutiae-tracker-sidebar-brand");
-    const identity = this.el("div", "minutiae-tracker-brand-identity");
-    identity.appendChild(this.el("span", "minutiae-tracker-brand-mark", "T"));
-    identity.appendChild(this.el("span", "minutiae-tracker-brand-title", "Tracker"));
-    brand.appendChild(identity);
+    const title = this.el("span", "minutiae-tracker-brand-title");
+    title.setAttribute("role", "img");
+    title.setAttribute("aria-label", "Tracker");
+    brand.appendChild(title);
 
     const compose = this.el("button", "minutiae-tracker-icon-btn minutiae-tracker-brand-compose");
     compose.type = "button";
@@ -373,7 +369,7 @@ export class TrackerSidebar {
       if (spec.grouped && spec.onReorder) this.bindDropZone(list, spec.onReorder);
       section.appendChild(list);
     }
-    this.rootEl.appendChild(section);
+    this.paneEl.appendChild(section);
   }
 
   private bindDragSource(handle: HTMLElement, group: HTMLElement, dragId: string): void {
@@ -480,9 +476,6 @@ export class TrackerSidebar {
       btn.appendChild(dot);
     }
     btn.appendChild(this.el("span", "minutiae-tracker-nav-item-label", spec.label));
-    if (spec.count !== undefined && spec.count > 0) {
-      btn.appendChild(this.el("span", "minutiae-tracker-nav-item-count", String(spec.count)));
-    }
     btn.addEventListener("click", (event) => spec.onSelect(event));
 
     const { onContextMenu } = spec;

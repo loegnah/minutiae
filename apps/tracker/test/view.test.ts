@@ -961,7 +961,7 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     ).toBeNull();
     expect(
       sidebarContainer
-        .querySelector(".minutiae-tracker-nav-group")!
+        .querySelector(".minutiae-tracker-nav-rail")!
         .querySelectorAll(".minutiae-tracker-nav-item-label")
         .map((label) => label.textContent),
     ).toEqual(["Issue", "Project", "Initiative", "Team"]);
