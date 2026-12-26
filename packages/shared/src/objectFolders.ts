@@ -11,6 +11,10 @@ export function objectTypeFolder(type: string): string {
   return `${OBJECT_ROOT_FOLDER}/${type}`;
 }
 
+export function secretTypeFolder(type: string): string {
+  return `${objectTypeFolder(type)}/${SECRETS_FOLDER_NAME}`;
+}
+
 export function objectManifestPath(type: string): string {
   return `${objectTypeFolder(type)}/${OBJECT_MANIFEST_FILE_NAME}`;
 }
@@ -23,6 +27,24 @@ export function isInObjectTypeFolder(path: string, type: string): boolean {
 /** True for a note in a `secrets/` folder at any depth; an API that serves LLM tools must leave it out. */
 export function isInSecretsFolder(path: string): boolean {
   return path.split("/").slice(0, -1).includes(SECRETS_FOLDER_NAME);
+}
+
+/** Moves a path inside `type`'s folder into or out of `secrets/`; null outside it or already there. */
+export function secretTogglePath(path: string, type: string, secret: boolean): string | null {
+  const prefix = `${objectTypeFolder(type)}/`;
+  if (!path.startsWith(prefix)) return null;
+  if (isInSecretsFolder(path) === secret) return null;
+  const relative = path.slice(prefix.length);
+  if (secret) return `${prefix}${SECRETS_FOLDER_NAME}/${relative}`;
+  const segments = relative.split("/");
+  const fileName = segments.pop()!;
+  const kept = segments.filter((segment) => segment !== SECRETS_FOLDER_NAME);
+  return `${prefix}${kept.length > 0 ? `${kept.join("/")}/` : ""}${fileName}`;
+}
+
+/** The path with any `secrets/` folder segments under `type` stripped; unchanged outside it. */
+export function canonicalObjectPath(path: string, type: string): string {
+  return secretTogglePath(path, type, false) ?? path;
 }
 
 /** `object.json` lists the plugins that use its type folder; other fields are kept as found. */

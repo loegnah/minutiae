@@ -7,11 +7,15 @@ import {
   SECRETS_FOLDER_NAME,
   addObjectManifestIdPrefix,
   addObjectManifestUser,
+  canonicalObjectPath,
   isInObjectTypeFolder,
+  isInSecretsFolder,
   objectIdPrefix,
   objectManifestPath,
   objectTypeFolder,
   parseObjectManifest,
+  secretTogglePath,
+  secretTypeFolder,
   serializeObjectManifest,
 } from "../src/objectFolders";
 
@@ -22,6 +26,7 @@ describe("object folder paths", () => {
     expect(OBJECT_MANIFEST_FILE_NAME).toBe("object.json");
     expect(SECRETS_FOLDER_NAME).toBe("secrets");
     expect(objectTypeFolder("issue")).toBe("minutiae/object/issue");
+    expect(secretTypeFolder("issue")).toBe("minutiae/object/issue/secrets");
     expect(objectManifestPath("team")).toBe("minutiae/object/team/object.json");
   });
 
@@ -33,6 +38,32 @@ describe("object folder paths", () => {
     expect(isInObjectTypeFolder("minutiae/object/issues/ISS-4.md", "issue")).toBe(false);
     expect(isInObjectTypeFolder("minutiae/object/issue", "issue")).toBe(false);
     expect(isInObjectTypeFolder("Tracker/Issues/ISS-5.md", "issue")).toBe(false);
+  });
+
+  it("toggles a note path into and out of secrets/ idempotently", () => {
+    const plain = "minutiae/object/note/NOTE-1 Key.md";
+    const secret = "minutiae/object/note/secrets/NOTE-1 Key.md";
+    expect(isInSecretsFolder(plain)).toBe(false);
+    expect(isInSecretsFolder(secret)).toBe(true);
+    expect(isInSecretsFolder("minutiae/object/note/secrets.md")).toBe(false);
+
+    expect(secretTogglePath(plain, "note", true)).toBe(secret);
+    expect(secretTogglePath(secret, "note", false)).toBe(plain);
+    expect(secretTogglePath(plain, "note", false)).toBeNull();
+    expect(secretTogglePath(secret, "note", true)).toBeNull();
+    expect(secretTogglePath(plain, "decision", true)).toBeNull();
+
+    expect(secretTogglePath("minutiae/object/note/sub/NOTE-2 A.md", "note", true)).toBe(
+      "minutiae/object/note/secrets/sub/NOTE-2 A.md",
+    );
+    expect(secretTogglePath("minutiae/object/note/sub/secrets/NOTE-2 A.md", "note", false)).toBe(
+      "minutiae/object/note/sub/NOTE-2 A.md",
+    );
+    expect(secretTogglePath("minutiae/object/note/secrets/secrets.md", "note", false)).toBe(
+      "minutiae/object/note/secrets.md",
+    );
+    expect(canonicalObjectPath(secret, "note")).toBe(plain);
+    expect(canonicalObjectPath(plain, "note")).toBe(plain);
   });
 });
 
