@@ -267,6 +267,20 @@ describe("createObject", () => {
     expect(created.title).toBe("a b c");
   });
 
+  it("creates secret notes inside the type's secrets/ folder without colliding on ids", async () => {
+    const { vault, state } = fakeVault({
+      notes: [decisionFolder + "/DEC-1 A.md", decisionFolder + "/secrets/DEC-2 Secret.md"],
+    });
+    const created = await createObject(vault, "decision", "Hidden", {}, NOW, undefined, true);
+    expect(created).toMatchObject({
+      id: "DEC-3",
+      path: decisionFolder + "/secrets/DEC-3 Hidden.md",
+      title: "Hidden",
+    });
+    expect(state.folders).toEqual([decisionFolder, decisionFolder + "/secrets"]);
+    expect(state.notes.has(created.path)).toBe(true);
+  });
+
   it("refuses an empty title", async () => {
     const { vault } = fakeVault();
     await expect(createObject(vault, "note", " / ", {}, NOW)).rejects.toThrow("Title is required.");
@@ -290,6 +304,15 @@ describe("planRetype", () => {
       "tracker",
       "atlas",
     ]);
+  });
+
+  it("keeps secret notes inside the new type's secrets/ folder when retyping", async () => {
+    const { vault } = fakeVault({ notes: [issueFolder + "/ISS-3 A.md"] });
+    expect(await planRetype(vault, "issue", "Private bug", true)).toEqual({
+      ok: true,
+      id: "ISS-4",
+      path: issueFolder + "/secrets/ISS-4 Private bug.md",
+    });
   });
 
   it("reports a target that exists and an empty title", async () => {

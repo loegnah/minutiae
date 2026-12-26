@@ -5,13 +5,19 @@ export interface TitleDialogOptions {
   heading: string;
   /** What the input holds when the dialog opens. */
   initial?: string;
+  secret?: boolean;
+}
+
+export interface TitleDialogResult {
+  title: string;
+  secret: boolean;
 }
 
 class TitleModal extends Modal {
   constructor(
     app: App,
     private readonly options: TitleDialogOptions,
-    private readonly settle: (title: string | null) => void,
+    private readonly settle: (result: TitleDialogResult | null) => void,
   ) {
     super(app);
   }
@@ -31,6 +37,15 @@ class TitleModal extends Modal {
       value: this.options.initial ?? "",
     });
 
+    const secretRow = contentEl.createEl("label", { cls: "minutiae-atlas-secret-row" });
+    const secretCheckbox = secretRow.createEl("input", { type: "checkbox" });
+    secretCheckbox.checked = this.options.secret === true;
+    secretRow.createSpan({ cls: "minutiae-atlas-secret-label", text: "Secret" });
+    secretRow.createSpan({
+      cls: "minutiae-atlas-secret-hint",
+      text: "Excluded from AI / MCP",
+    });
+
     const submit = () => {
       const title = input.value.trim();
       if (!title) {
@@ -38,7 +53,7 @@ class TitleModal extends Modal {
         input.focus();
         return;
       }
-      this.settle(title);
+      this.settle({ title, secret: secretCheckbox.checked });
       this.close();
     };
     input.addEventListener("keydown", (event) => {
@@ -62,8 +77,11 @@ class TitleModal extends Modal {
   }
 }
 
-/** The trimmed title the user typed, or null when the dialog was closed without one. */
-export function promptTitle(app: App, options: TitleDialogOptions): Promise<string | null> {
+/** The trimmed title and secret choice, or null when the dialog was closed without one. */
+export function promptTitle(
+  app: App,
+  options: TitleDialogOptions,
+): Promise<TitleDialogResult | null> {
   return new Promise((resolve) => new TitleModal(app, options, resolve).open());
 }
 

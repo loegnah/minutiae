@@ -39,6 +39,7 @@ function renderTitleBar(parent: HTMLElement, ctx: LayoutContext): void {
   name.setAttr("aria-label", `Atlas에서 ${look.label} 인덱스 열기`);
   makeOpenable(name, (newTab) => ctx.actions.openTypeIndex(ctx.object.type, newTab));
   if (ctx.object.id) bar.createSpan({ cls: "atlas-idtag", text: ctx.object.id });
+  ctx.renderSecretToggle(bar);
   ctx.renderWidthToggle(bar);
 }
 

@@ -32,6 +32,16 @@ export class NoteLines {
     this.loading.delete(path);
   }
 
+  rename(oldPath: string, newPath: string): void {
+    if (oldPath === newPath) return;
+    const entry = this.entries.get(oldPath);
+    if (entry) {
+      this.entries.delete(oldPath);
+      this.entries.set(newPath, entry);
+    }
+    this.loading.delete(oldPath);
+  }
+
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => {

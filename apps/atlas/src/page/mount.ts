@@ -1,4 +1,5 @@
-import { MarkdownView } from "obsidian";
+import { isInSecretsFolder } from "@minutiae/shared/objectFolders";
+import { MarkdownView, setIcon } from "obsidian";
 import type { App } from "obsidian";
 
 import type { ObjectGraph } from "../objectGraph";
@@ -22,6 +23,12 @@ import {
   rootClasses,
 } from "./pageClasses";
 import type { PageWidth } from "./pageWidth";
+import {
+  SecretMoveQueue,
+  createSecretToggle,
+  isSecretOnlyMove,
+  syncSecretToggle,
+} from "./secretToggle";
 import { createWidthToggle, syncWidthToggle } from "./widthToggle";
 
 type ViewMode = "source" | "preview";
@@ -32,6 +39,8 @@ const MAX_MISSING_SIZER_RETRIES = 10;
 
 interface MountedPage {
   path: string;
+  /** Mutable copy shared with rendered closures so secret moves keep live paths without rerendering. */
+  object: AtlasObject;
   mode: ViewMode;
   /** The key of the page as drawn; a refresh with the same key leaves the page alone. */
   key: string;
@@ -39,6 +48,8 @@ interface MountedPage {
   below: HTMLElement;
   rootClasses: string[];
   widthToggle: HTMLElement | null;
+  secretToggle: HTMLElement | null;
+  secretMoves: SecretMoveQueue;
   cleanup: ReturnType<typeof createCleanupRegistry>;
   observers: MutationObserver[];
   /** A refresh is waiting for the focused input inside the page to lose focus. */
@@ -162,7 +173,19 @@ export class PageMounter {
 
     const existing = this.pages.get(view);
     const page = existing ?? this.createPage(view, object, mode);
-    const moved = !existing || existing.path !== object.path || existing.mode !== mode;
+    const secretMoved =
+      existing !== undefined &&
+      existing.mode === mode &&
+      isSecretOnlyMove(existing.path, object.path, object.type);
+    if (secretMoved) {
+      page.path = object.path;
+      page.object.path = object.path;
+      if (page.secretToggle && !page.secretMoves.isBusy()) {
+        syncSecretToggle(page.secretToggle, isInSecretsFolder(object.path), setIcon);
+      }
+    }
+    const moved =
+      !existing || (existing.path !== object.path && !secretMoved) || existing.mode !== mode;
     if (rerender || moved) {
       const layout = layoutFor(object.type);
       const prepared = layout.prepare({
@@ -187,16 +210,30 @@ export class PageMounter {
   private createPage(view: MarkdownView, object: AtlasObject, mode: ViewMode): MountedPage {
     const page: MountedPage = {
       path: object.path,
+      object: { ...object },
       mode,
       key: "",
       above: createDiv({ cls: ABOVE_CLASS }),
       below: createDiv({ cls: BELOW_CLASS }),
       rootClasses: [],
       widthToggle: null,
+      secretToggle: null,
+      secretMoves: null!,
       cleanup: createCleanupRegistry(),
       observers: [],
       refreshDeferred: false,
     };
+    page.secretMoves = new SecretMoveQueue({
+      getObject: () => page.object,
+      applyMovedPath: (nextPath) => {
+        page.path = nextPath;
+        page.object.path = nextPath;
+      },
+      renderState: (secret) => {
+        if (page.secretToggle) syncSecretToggle(page.secretToggle, secret, setIcon);
+      },
+      move: (target, secret) => this.actions.setSecret(target, secret),
+    });
     this.pages.set(view, page);
     return page;
   }
@@ -209,30 +246,43 @@ export class PageMounter {
     layout: AtlasLayout,
     prepared: PreparedPage,
   ): void {
+    const switchedNote = page.path !== object.path;
     page.path = object.path;
+    page.object = { ...object };
     page.mode = mode;
     page.key = prepared.key;
+    if (switchedNote) page.secretMoves.reset();
+    page.widthToggle = null;
+    page.secretToggle = null;
     page.cleanup.run();
     page.above.empty();
     page.below.empty();
 
     const applyBodyState = (expanded: boolean) =>
-      this.setRootClasses(view, page, object, layout.collapseBody === true && !expanded);
-    const expanded = this.bodies.has(object.path);
+      this.setRootClasses(view, page, page.object, layout.collapseBody === true && !expanded);
+    const expanded = this.bodies.has(page.object.path);
     applyBodyState(expanded);
     view.contentEl.toggleClass(WIDE_PAGE_CLASS, this.width.isWide());
 
     const ctx: LayoutContext = {
-      object,
-      schema: TYPE_SCHEMAS[object.type],
+      object: page.object,
+      schema: TYPE_SCHEMAS[page.object.type],
       actions: this.actions,
       cleanup: page.cleanup,
       body: {
         expanded,
         setExpanded: (next: boolean) => {
-          this.bodies.set(object.path, next);
+          this.bodies.set(page.object.path, next);
           applyBodyState(next);
         },
+      },
+      renderSecretToggle: (parent) => {
+        page.secretToggle = createSecretToggle(
+          parent,
+          page.secretMoves.displayedSecret(),
+          () => page.secretMoves.toggle(),
+          setIcon,
+        );
       },
       renderWidthToggle: (parent) => {
         page.widthToggle = createWidthToggle(parent, this.width.isWide(), () => this.toggleWidth());
@@ -312,6 +362,7 @@ export class PageMounter {
     const page = this.pages.get(view);
     this.retries.delete(view);
     if (!page) return;
+    page.secretMoves.reset();
     for (const observer of page.observers) observer.disconnect();
     page.cleanup.run();
     page.above.remove();

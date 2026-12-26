@@ -113,7 +113,12 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
       : createLocalTabs(this.app, TABS_STORAGE_KEY, atlasScopes, legacy.tabs);
     if (Object.keys(legacy).length > 0) await this.saveData(favorites ? { favorites } : {});
     this.atlasLeaf = this.createLeafSync();
-    this.register(this.tabs.subscribe(() => void this.atlasLeaf.showActive()));
+    let syncingRename = false;
+    this.register(
+      this.tabs.subscribe(() => {
+        if (!syncingRename) void this.atlasLeaf.showActive();
+      }),
+    );
     const noteLines = new NoteLines(createNoteSource(this.app));
     const actions = createPageActions(
       this.app,
@@ -152,7 +157,12 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
     this.registerEvent(
       vault.on("rename", (file, oldPath) => {
         if (!(file instanceof TFile) || file.extension !== "md") return;
-        this.tabs.mapScopes(renameObjectScope(oldPath, file.path));
+        syncingRename = true;
+        try {
+          this.tabs.mapScopes(renameObjectScope(oldPath, file.path));
+        } finally {
+          syncingRename = false;
+        }
         this.favorites.rename(oldPath, file.path);
         recents.rename(oldPath, file.path);
         this.objects.rename(oldPath, toIndexedFile(this.app, file, oldPath));
@@ -160,7 +170,7 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
           this.graph.rename(oldPath, toGraphFile(this.app, file, oldPath));
         } else this.graph.remove(oldPath);
         bodies.rename(oldPath, file.path);
-        noteLines.forget(oldPath);
+        noteLines.rename(oldPath, file.path);
       }),
     );
 
@@ -381,8 +391,9 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
     const type = leaf.view.getViewType();
     if (type === ATLAS_VIEW_TYPE) return { kind: "atlas" };
     if (type !== "markdown") return { kind: "other" };
-    // The state also has the path of a note whose view Obsidian has not loaded yet.
-    const path = leaf.getViewState().state?.file;
+    // Live file.path updates immediately on rename; state.file covers a view not loaded yet.
+    const livePath = leaf.view instanceof MarkdownView ? leaf.view.file?.path : undefined;
+    const path = livePath ?? leaf.getViewState().state?.file;
     if (typeof path !== "string") return { kind: "loading" };
     return { kind: "note", path, isObject: this.objects.get(path) !== null };
   }

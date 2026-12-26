@@ -68,18 +68,20 @@ export function createManifestStore(app: App): ManifestStore {
   };
 }
 
+export async function ensureVaultFolder(vault: App["vault"], path: string): Promise<void> {
+  let current = "";
+  for (const segment of path.split("/")) {
+    current = current ? `${current}/${segment}` : segment;
+    if (vault.getAbstractFileByPath(current) || (await vault.adapter.exists(current))) continue;
+    await vault.createFolder(current);
+  }
+}
+
 export function createObjectVault(app: App): ObjectVault {
   const { vault } = app;
   return {
     ...createManifestStore(app),
-    async ensureFolder(path) {
-      let current = "";
-      for (const segment of path.split("/")) {
-        current = current ? `${current}/${segment}` : segment;
-        if (vault.getAbstractFileByPath(current) || (await vault.adapter.exists(current))) continue;
-        await vault.createFolder(current);
-      }
-    },
+    ensureFolder: (path) => ensureVaultFolder(vault, path),
     basenamesUnder: (folder) =>
       vault
         .getMarkdownFiles()

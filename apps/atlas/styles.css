@@ -197,6 +197,38 @@
   font: 500 11px/1.4 var(--mt-font-figure);
 }
 
+.minutiae-atlas-page .atlas-secret-toggle {
+  --icon-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: auto;
+  margin-block: -3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--mt-text-faint);
+  font: 500 11px/1.4 var(--font-interface);
+}
+
+.minutiae-atlas-page .atlas-secret-toggle:hover {
+  background: var(--mt-hover);
+  color: var(--mt-text);
+}
+
+.minutiae-atlas-page .atlas-secret-toggle.is-secret {
+  background: color-mix(in srgb, var(--mt-amber) 14%, transparent);
+  color: var(--mt-amber);
+}
+
+.minutiae-atlas-page .atlas-secret-toggle.is-secret:hover {
+  background: color-mix(in srgb, var(--mt-amber) 22%, transparent);
+}
+
+.minutiae-atlas-page .atlas-secret-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
 .minutiae-atlas-page .atlas-width-toggle {
   --icon-size: 15px;
   height: auto;
@@ -204,6 +236,7 @@
   padding: 4px;
 }
 
+.minutiae-atlas-page .atlas-type-name + .atlas-secret-toggle,
 .minutiae-atlas-page .atlas-type-name + .atlas-width-toggle {
   margin-left: auto;
 }
@@ -855,6 +888,24 @@
 
 .minutiae-atlas-modal .minutiae-atlas-input {
   width: 100%;
+}
+
+.minutiae-atlas-secret-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.minutiae-atlas-secret-label {
+  font-size: var(--font-ui-small);
+  font-weight: 500;
+}
+
+.minutiae-atlas-secret-hint {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
 }
 
 .minutiae-atlas-modal-actions {

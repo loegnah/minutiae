@@ -1,9 +1,11 @@
+import { secretTogglePath } from "@minutiae/shared/objectFolders";
 import { TRACKER_PLUGIN_ID } from "@minutiae/shared/trackerApi";
 import { Notice, getLinkpath } from "obsidian";
 import type { App } from "obsidian";
 
 import { chooseObjectRef, createFromPlan } from "../objectCreator";
 import type { ObjectIndex } from "../objectIndex";
+import { ensureVaultFolder } from "../obsidianVault";
 import type { PageActions } from "./context";
 import { titleRenamePath } from "./fieldEditors";
 import { ObjectPicker } from "./linkPicker";
@@ -46,6 +48,26 @@ export function createPageActions(
       }
       await fileManager.renameFile(file, nextPath);
       return true;
+    },
+
+    async setSecret(object, secret) {
+      const nextPath = secretTogglePath(object.path, object.type, secret);
+      const file = vault.getFileByPath(object.path);
+      if (!nextPath || !file) return null;
+      if (vault.getAbstractFileByPath(nextPath)) {
+        new Notice(`"${nextPath}" already exists.`);
+        return null;
+      }
+      try {
+        const folder = nextPath.slice(0, nextPath.lastIndexOf("/"));
+        if (folder) await ensureVaultFolder(vault, folder);
+        await fileManager.renameFile(file, nextPath);
+        return nextPath;
+      } catch (error) {
+        console.error("Minutiae Atlas: could not move the note.", error);
+        new Notice(error instanceof Error ? error.message : "Could not move the note.");
+        return null;
+      }
     },
 
     async writeField(object, key, change) {

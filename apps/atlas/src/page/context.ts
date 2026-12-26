@@ -12,6 +12,8 @@ export interface PageActions {
   openLink(linktext: string, sourcePath: string, newLeaf: boolean): void;
   /** Resolves false when nothing was renamed. */
   renameTitle(object: AtlasObject, title: string): Promise<boolean>;
+  /** Moves the note into or out of its type's `secrets/` folder; resolves the new path, or null. */
+  setSecret(object: AtlasObject, secret: boolean): Promise<string | null>;
   /** Touches only `key` in the frontmatter. */
   writeField(object: AtlasObject, key: string, change: FieldChange): Promise<void>;
   /** Shows the index of `type` in the active Atlas tab, or in a tab of its own. */
@@ -58,6 +60,8 @@ export interface LayoutContext {
   cleanup: CleanupRegistry;
   /** For layouts with `collapseBody`: whether the note body is shown now. */
   body: { expanded: boolean; setExpanded(expanded: boolean): void };
+  /** Adds the button that moves the note into or out of its `secrets/` folder in place. */
+  renderSecretToggle(parent: HTMLElement): void;
   /** Adds the button that switches pages between the normal and the full width. */
   renderWidthToggle(parent: HTMLElement): void;
 }

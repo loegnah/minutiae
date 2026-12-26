@@ -1,4 +1,5 @@
 import { SHARED_FRONTMATTER_KEYS } from "@minutiae/shared/frontmatterKeys";
+import { isInSecretsFolder, secretTypeFolder } from "@minutiae/shared/objectFolders";
 import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
 import { Notice } from "obsidian";
 import type { App, TFile } from "obsidian";
@@ -23,15 +24,24 @@ function reportFailure(error: unknown): void {
 
 /** Asks for the title when the plan has none; null when the user cancels or the note fails. */
 export async function createFromPlan(app: App, plan: CreatePlan): Promise<CreatedObject | null> {
-  const title =
-    plan.title ??
-    (await promptTitle(app, {
-      heading: `New ${plan.type}`,
-      initial: plan.titleHint,
-    }));
-  if (!title) return null;
+  const prompted = plan.title
+    ? { title: plan.title, secret: plan.secret === true }
+    : await promptTitle(app, {
+        heading: `New ${plan.type}`,
+        initial: plan.titleHint,
+        secret: plan.secret,
+      });
+  if (!prompted) return null;
   try {
-    return await createObject(createObjectVault(app), plan.type, title, plan.prefill);
+    return await createObject(
+      createObjectVault(app),
+      plan.type,
+      prompted.title,
+      plan.prefill,
+      Date.now(),
+      undefined,
+      prompted.secret,
+    );
   } catch (error) {
     reportFailure(error);
     return null;
@@ -69,13 +79,16 @@ export async function setObjectType(app: App, objects: ObjectIndex, file: TFile)
   if (!type) return;
 
   try {
-    const plan = await planRetype(createObjectVault(app), type, current?.title ?? file.basename);
+    const vault = createObjectVault(app);
+    const secret = isInSecretsFolder(file.path);
+    const plan = await planRetype(vault, type, current?.title ?? file.basename, secret);
     if (!plan.ok) {
       new Notice(
         plan.reason === "exists" ? `"${plan.path}" already exists.` : "The note has no title.",
       );
       return;
     }
+    if (secret) await vault.ensureFolder(secretTypeFolder(type));
     await app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => {
       frontmatter[SHARED_FRONTMATTER_KEYS.object] = type;
       const created = frontmatter[SHARED_FRONTMATTER_KEYS.created];

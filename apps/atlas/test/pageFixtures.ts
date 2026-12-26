@@ -15,6 +15,7 @@ export interface ContextOptions {
 export function makeContext(object: AtlasObject, options: ContextOptions = {}) {
   const writes: [string, FieldChange][] = [];
   const renames: string[] = [];
+  const secretMoves: boolean[] = [];
   const opened: [string, boolean][] = [];
   const expansions: boolean[] = [];
   const tracker = { opens: 0 };
@@ -27,6 +28,10 @@ export function makeContext(object: AtlasObject, options: ContextOptions = {}) {
     renameTitle: async (_object, title) => {
       renames.push(title);
       return title !== "taken";
+    },
+    setSecret: async (target, secret) => {
+      secretMoves.push(secret);
+      return target.path;
     },
     writeField: async (_object, key, change) => {
       writes.push([key, change]);
@@ -66,7 +71,19 @@ export function makeContext(object: AtlasObject, options: ContextOptions = {}) {
         expansions.push(expanded);
       },
     },
+    renderSecretToggle: () => {},
     renderWidthToggle: () => {},
   };
-  return { ctx, writes, renames, opened, expansions, tracker, plans, pickerChoices, typeIndexes };
+  return {
+    ctx,
+    writes,
+    renames,
+    secretMoves,
+    opened,
+    expansions,
+    tracker,
+    plans,
+    pickerChoices,
+    typeIndexes,
+  };
 }

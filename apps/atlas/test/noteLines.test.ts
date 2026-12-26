@@ -107,6 +107,20 @@ describe("NoteLines", () => {
     expect(fake.pending).toHaveLength(2);
   });
 
+  it("keeps cached lines across a rename without reading again", async () => {
+    const fake = fakeSource();
+    fake.set("a.md", "1", "line 1\nline 2");
+    const lines = new NoteLines(fake.source);
+    lines.get("a.md");
+    fake.pending[0].resolve("line 1\nline 2");
+    await settle();
+
+    fake.set("secrets/a.md", "1", "line 1\nline 2");
+    lines.rename("a.md", "secrets/a.md");
+    expect(lines.get("secrets/a.md")).toEqual(["line 1", "line 2"]);
+    expect(fake.pending).toHaveLength(1);
+  });
+
   it("tries again after a failed read", async () => {
     let fail = true;
     const lines = new NoteLines({

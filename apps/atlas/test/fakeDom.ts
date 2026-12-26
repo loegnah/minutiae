@@ -51,8 +51,19 @@ export class FakeElement {
     for (const name of names) if (name) this.classes.add(name);
   }
 
+  toggleClass(name: string, force: boolean): void {
+    if (force) this.classes.add(name);
+    else this.classes.delete(name);
+  }
+
   hasClass(name: string): boolean {
     return this.classes.has(name);
+  }
+
+  querySelector(selector: string): FakeElement | null {
+    if (!selector.startsWith(".")) return null;
+    const cls = selector.slice(1);
+    return this.all().find((element) => element.hasClass(cls)) ?? null;
   }
 
   setAttr(name: string, value: string): void {

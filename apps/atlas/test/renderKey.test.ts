@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
+import { decisionLayout } from "../src/page/layouts/decision";
 import { initiativeLayout } from "../src/page/layouts/initiative";
 import { meetingLayout } from "../src/page/layouts/meeting";
 import { renderKey } from "../src/page/renderKey";
@@ -59,6 +60,27 @@ describe("renderKey", () => {
     expect(renderKey(retitled.object, retitled.graph, null)).not.toBe(
       renderKey(before.object, before.graph, null),
     );
+  });
+
+  it("stays identical when the object moves into or out of secrets/, including decision chains", () => {
+    const plain = note("decision", "DEC-1 Keep", { fields: { mnt_status: "accepted" } });
+    const secret = {
+      ...plain,
+      path: "minutiae/object/decision/secrets/DEC-1 Keep.md",
+    };
+    const plainSetup = objectOf([plain], "DEC-1 Keep");
+    const secretSetup = objectOf([secret], "DEC-1 Keep");
+    const plainKey = decisionLayout.prepare({
+      object: plainSetup.object,
+      graph: plainSetup.graph,
+      lines: null,
+    }).key;
+    const secretKey = decisionLayout.prepare({
+      object: secretSetup.object,
+      graph: secretSetup.graph,
+      lines: null,
+    }).key;
+    expect(secretKey).toBe(plainKey);
   });
 });
 

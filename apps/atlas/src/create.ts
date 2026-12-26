@@ -6,6 +6,7 @@ import {
   objectManifestPath,
   objectTypeFolder,
   parseObjectManifest,
+  secretTypeFolder,
   serializeObjectManifest,
 } from "@minutiae/shared/objectFolders";
 import { buildObjectFileName, nextObjectId, sanitizeFileName } from "@minutiae/shared/objectIds";
@@ -34,6 +35,7 @@ export interface CreatePlan {
   /** Suggested title when the user is asked. */
   titleHint?: string;
   prefill: Prefill;
+  secret?: boolean;
 }
 
 export interface CreatedObject {
@@ -130,8 +132,9 @@ function allocateId(vault: ObjectVault, type: ObjectType, prefix: string, taken:
   return nextObjectId(prefix, [...vault.basenamesUnder(objectTypeFolder(type)), ...taken]);
 }
 
-function pathOfObject(type: ObjectType, id: string, title: string): string {
-  return `${objectTypeFolder(type)}/${buildObjectFileName(id, title)}`;
+function pathOfObject(type: ObjectType, id: string, title: string, secret = false): string {
+  const folder = secret ? secretTypeFolder(type) : objectTypeFolder(type);
+  return `${folder}/${buildObjectFileName(id, title)}`;
 }
 
 export async function createObject(
@@ -141,16 +144,18 @@ export async function createObject(
   prefill: Prefill = {},
   now: number = Date.now(),
   body?: string,
+  secret = false,
 ): Promise<CreatedObject> {
   const cleanTitle = sanitizeFileName(title);
   if (!cleanTitle) throw new Error("Title is required.");
   const prefix = await prepareTypeFolder(vault, type);
+  if (secret) await vault.ensureFolder(secretTypeFolder(type));
 
   // The path is checked again after the id is chosen: a note can appear between the two.
   const taken: string[] = [];
   for (;;) {
     const id = allocateId(vault, type, prefix, taken);
-    const path = pathOfObject(type, id, cleanTitle);
+    const path = pathOfObject(type, id, cleanTitle, secret);
     if (vault.hasPath(path)) {
       taken.push(id);
       continue;
@@ -174,11 +179,12 @@ export async function planRetype(
   vault: ObjectVault,
   type: ObjectType,
   title: string,
+  secret = false,
 ): Promise<RetypePlan> {
   const cleanTitle = sanitizeFileName(title);
   if (!cleanTitle) return { ok: false, reason: "empty-title", path: "" };
   const prefix = await prepareTypeFolder(vault, type);
   const id = allocateId(vault, type, prefix, []);
-  const path = pathOfObject(type, id, cleanTitle);
+  const path = pathOfObject(type, id, cleanTitle, secret);
   return vault.hasPath(path) ? { ok: false, reason: "exists", path } : { ok: true, id, path };
 }
