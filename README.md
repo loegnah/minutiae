@@ -78,7 +78,7 @@ Minutiae Server를 켜면 Obsidian이 열려 있는 동안 AI 에이전트와 �
 
 ### MCP
 
-`설정 → Minutiae Server → Copy token`으로 토큰을 복사해 MCP 클라이언트에 등록한다.
+`설정 → Minutiae Server → Copy token`으로 토큰을 복사해 MCP 클라이언트에 등록한다. 클라이언트에 이미 있는 토큰을 계속 쓰려면 `Use an existing token`에 붙여 넣는다.
 
 ```json
 {

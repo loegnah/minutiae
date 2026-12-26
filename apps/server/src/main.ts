@@ -59,8 +59,12 @@ export default class MinutiaeServerPlugin extends Plugin {
     await this.restartServer();
   }
 
-  async regenerateToken(): Promise<void> {
-    this.settings.token = generateToken();
+  regenerateToken(): Promise<void> {
+    return this.changeToken(generateToken());
+  }
+
+  async changeToken(token: string): Promise<void> {
+    this.settings.token = token;
     await this.saveData(this.settings);
     await this.enqueueServerTask(async () => this.publishRecord());
   }

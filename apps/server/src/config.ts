@@ -16,6 +16,12 @@ export function generateToken(): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/** Also takes a whole `Bearer <token>` value, which is what an MCP client config holds. */
+export function parseToken(value: string): string | null {
+  const token = value.trim().replace(/^Bearer\s+/i, "");
+  return TOKEN_PATTERN.test(token) ? token : null;
+}
+
 /** Accepts only unprivileged ports so the server never needs elevated rights. */
 export function parsePort(value: string): number | null {
   const trimmed = value.trim();

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "bun:test";
 
-import { DEFAULT_PORT, generateToken, normalizeSettings, parsePort } from "../src/config";
+import {
+  DEFAULT_PORT,
+  generateToken,
+  normalizeSettings,
+  parsePort,
+  parseToken,
+} from "../src/config";
 
 const VALID_TOKEN = "a".repeat(64);
 
@@ -40,6 +46,20 @@ describe("parsePort", () => {
     expect(parsePort("1023")).toBeNull();
     expect(parsePort("65536")).toBeNull();
     expect(parsePort("44a")).toBeNull();
+  });
+});
+
+describe("parseToken", () => {
+  it("accepts a bare token or a copied Authorization value", () => {
+    expect(parseToken(` ${VALID_TOKEN}\n`)).toBe(VALID_TOKEN);
+    expect(parseToken(`Bearer ${VALID_TOKEN}`)).toBe(VALID_TOKEN);
+  });
+
+  it("rejects anything that is not our hex format", () => {
+    expect(parseToken("")).toBeNull();
+    expect(parseToken(VALID_TOKEN.slice(1))).toBeNull();
+    expect(parseToken(`${VALID_TOKEN}a`)).toBeNull();
+    expect(parseToken("g".repeat(64))).toBeNull();
   });
 });
 

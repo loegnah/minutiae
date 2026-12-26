@@ -1,6 +1,6 @@
 import { type App, Notice, PluginSettingTab, Setting } from "obsidian";
 
-import { DEFAULT_PORT, parsePort } from "./config";
+import { DEFAULT_PORT, parsePort, parseToken } from "./config";
 import type MinutiaeServerPlugin from "./main";
 
 export class ServerSettingTab extends PluginSettingTab {
@@ -56,6 +56,31 @@ export class ServerSettingTab extends PluginSettingTab {
             this.display();
           }),
       );
+
+    new Setting(containerEl)
+      .setName("Use an existing token")
+      .setDesc(
+        "Paste the token an MCP client already has to replace the one above. " +
+          "Clients with the replaced token stop working.",
+      )
+      .addText((text) => {
+        text.setPlaceholder("64-character token");
+        text.inputEl.type = "password";
+        text.inputEl.addEventListener("change", () => {
+          const value = text.getValue();
+          if (value.trim() === "") return;
+          const token = parseToken(value);
+          if (token === null) {
+            new Notice("Minutiae Server: a token is 64 characters of 0-9 and a-f.");
+            text.setValue("");
+            return;
+          }
+          void this.plugin.changeToken(token).then(() => {
+            new Notice("Minutiae Server: token saved.");
+            this.display();
+          });
+        });
+      });
   }
 
   private async copyToken(): Promise<void> {
