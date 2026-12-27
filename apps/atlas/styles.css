@@ -2499,3 +2499,312 @@ body.is-mobile .minutiae-atlas-sidebar-view .minutiae-atlas-icon-button {
     background: var(--mt-selected);
   }
 }
+
+/* Key object detail page */
+.minutiae-atlas-page .atlas-key-addbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 18px;
+}
+
+.minutiae-atlas-page .atlas-key-empty {
+  padding: 18px 16px;
+  margin-bottom: 18px;
+  border: 1px dashed var(--mt-border-subtle);
+  border-radius: var(--mt-radius-lg);
+  color: var(--mt-text-faint);
+  font-size: 13px;
+  text-align: center;
+}
+
+.minutiae-atlas-page .atlas-key-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.minutiae-atlas-page .atlas-key-card {
+  border: var(--mt-frame);
+  border-radius: var(--mt-radius-lg);
+  background: var(--mt-elevated);
+}
+
+.minutiae-atlas-page .atlas-key-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: var(--mt-hairline);
+}
+
+.minutiae-atlas-page input.atlas-key-label-input {
+  flex: 1;
+  min-width: 80px;
+  height: auto;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--mt-radius-sm);
+  background: transparent;
+  box-shadow: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mt-text-strong);
+}
+
+.minutiae-atlas-page input.atlas-key-label-input:focus {
+  background: var(--mt-well);
+  box-shadow: var(--mt-focus-inset);
+}
+
+.minutiae-atlas-page input.atlas-key-label-input::placeholder {
+  color: var(--mt-text-faint);
+  font-weight: 400;
+}
+
+.minutiae-atlas-page button.atlas-btn.atlas-key-ghost-btn {
+  border-color: transparent;
+  background: transparent;
+  color: var(--mt-text-faint);
+}
+
+.minutiae-atlas-page button.atlas-btn.atlas-key-ghost-btn:hover:not(:disabled) {
+  background: var(--mt-hover);
+  color: var(--mt-text-strong);
+}
+
+.minutiae-atlas-page button.atlas-btn.atlas-key-ghost-btn.is-danger:hover:not(:disabled) {
+  color: var(--mt-red);
+}
+
+.minutiae-atlas-page button.atlas-btn.atlas-key-copy-btn.is-copied {
+  border-color: color-mix(in srgb, var(--mt-green) 55%, transparent);
+  color: var(--mt-green);
+}
+
+.minutiae-atlas-page .atlas-key-account-body {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}
+
+.minutiae-atlas-page .atlas-key-field-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.minutiae-atlas-page .atlas-key-field-label {
+  font-size: 12px;
+  color: var(--mt-text-faint);
+}
+
+.minutiae-atlas-page .atlas-key-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.minutiae-atlas-page input.atlas-key-input {
+  width: 100%;
+  height: auto;
+  padding: 6px 9px;
+  border: var(--mt-frame);
+  border-radius: var(--mt-radius);
+  background: var(--mt-well);
+  box-shadow: none;
+  font-family: var(--font-monospace);
+  font-size: 12.5px;
+  color: var(--mt-text-strong);
+}
+
+.minutiae-atlas-page input.atlas-key-input:focus {
+  border-color: var(--mt-accent-line);
+  box-shadow: var(--mt-focus-inset);
+}
+
+.minutiae-atlas-page .atlas-key-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.minutiae-atlas-page .atlas-key-suggest {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+  border: var(--mt-frame);
+  border-radius: var(--mt-radius);
+  background: var(--mt-surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.minutiae-atlas-page .atlas-key-suggest-head {
+  padding: 4px 8px;
+  font-size: 11px;
+  color: var(--mt-text-faint);
+}
+
+.minutiae-atlas-page button.atlas-key-suggest-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--mt-radius-sm);
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.minutiae-atlas-page button.atlas-key-suggest-item:hover,
+.minutiae-atlas-page button.atlas-key-suggest-item.is-selected {
+  background: var(--mt-hover);
+}
+
+.minutiae-atlas-page .atlas-key-suggest-main {
+  font-family: var(--font-monospace);
+  font-size: 12.5px;
+  color: var(--mt-text-strong);
+}
+
+.minutiae-atlas-page .atlas-key-suggest-meta {
+  font-size: 11px;
+  color: var(--mt-text-faint);
+  white-space: nowrap;
+}
+
+.minutiae-atlas-page .atlas-key-oauth-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.minutiae-atlas-page .atlas-key-code-well {
+  padding: 10px 12px;
+  background: var(--mt-well);
+  border-bottom-left-radius: var(--mt-radius-lg);
+  border-bottom-right-radius: var(--mt-radius-lg);
+}
+
+.minutiae-atlas-page input.atlas-key-code-input,
+.minutiae-atlas-page textarea.atlas-key-env-input {
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  font-family: var(--font-monospace);
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--mt-text-strong);
+}
+
+.minutiae-atlas-page input.atlas-key-code-input:focus,
+.minutiae-atlas-page textarea.atlas-key-env-input:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.minutiae-atlas-page textarea.atlas-key-env-input {
+  resize: vertical;
+  min-height: 64px;
+}
+
+.minutiae-atlas-page .atlas-key-env-masked {
+  min-height: 44px;
+  font-family: var(--font-monospace);
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-all;
+  cursor: text;
+}
+
+.minutiae-atlas-page .atlas-key-env-line {
+  min-height: 1.6em;
+}
+
+.minutiae-atlas-page .atlas-key-env-key {
+  color: var(--mt-accent-ink);
+}
+
+.minutiae-atlas-page .atlas-key-env-eq {
+  color: var(--mt-text-faint);
+}
+
+.minutiae-atlas-page .atlas-key-env-val {
+  color: var(--mt-text-muted);
+}
+
+.minutiae-atlas-page .atlas-key-env-comment {
+  color: var(--mt-text-faint);
+  font-style: italic;
+}
+
+.minutiae-atlas-page .atlas-key-memo-view {
+  padding: 10px 12px;
+  border: var(--mt-hairline);
+  border-radius: var(--mt-radius-lg);
+  background: var(--mt-well);
+  cursor: text;
+}
+
+.minutiae-atlas-page .atlas-key-memo-view > :first-child {
+  margin-top: 0;
+}
+
+.minutiae-atlas-page .atlas-key-memo-view > :last-child {
+  margin-bottom: 0;
+}
+
+.minutiae-atlas-page .atlas-key-memo-placeholder {
+  padding: 12px;
+  border: 1px dashed var(--mt-border-subtle);
+  border-radius: var(--mt-radius-lg);
+  color: var(--mt-text-faint);
+  font-size: 13px;
+  cursor: text;
+}
+
+.minutiae-atlas-page .atlas-key-memo-placeholder:hover {
+  border-color: var(--mt-border-mid);
+  color: var(--mt-text-muted);
+}
+
+.minutiae-atlas-page textarea.atlas-key-memo-input {
+  width: 100%;
+  min-height: 88px;
+  padding: 10px 12px;
+  border: var(--mt-frame);
+  border-radius: var(--mt-radius-lg);
+  background: var(--mt-well);
+  box-shadow: none;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--mt-text);
+  resize: vertical;
+}
+
+.minutiae-atlas-page textarea.atlas-key-memo-input:focus {
+  border-color: var(--mt-accent-line);
+  box-shadow: var(--mt-focus-inset);
+}
+
+@media (max-width: 560px) {
+  .minutiae-atlas-page .atlas-key-field-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}

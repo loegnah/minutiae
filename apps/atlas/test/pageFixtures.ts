@@ -2,6 +2,7 @@ import type { CreatePlan } from "../src/create";
 import type { AtlasObject, ObjectRef } from "../src/objectIndex";
 import { type LayoutContext, type PageActions, createCleanupRegistry } from "../src/page/context";
 import type { FieldChange } from "../src/page/fieldEditors";
+import type { KeyAccountSuggestion } from "../src/page/keyDocument";
 import { type ObjectType, TYPE_SCHEMAS } from "../src/schema";
 
 export interface ContextOptions {
@@ -10,10 +11,20 @@ export interface ContextOptions {
   chosen?: (choices: readonly ObjectRef[]) => ObjectRef | null;
   /** True when the user cancels the title prompt. */
   cancelCreate?: boolean;
+  keyAccounts?: readonly KeyAccountSuggestion[];
+  resolveObject?: PageActions["resolveObject"];
+  onAttachPicker?: (
+    input: HTMLInputElement,
+    target: ObjectType | undefined,
+    onPick: (object: AtlasObject) => void,
+  ) => void;
 }
 
 export function makeContext(object: AtlasObject, options: ContextOptions = {}) {
   const writes: [string, FieldChange][] = [];
+  const bodyWrites: string[] = [];
+  const copied: string[] = [];
+  const renderedMarkdown: string[] = [];
   const renames: string[] = [];
   const secretMoves: boolean[] = [];
   const opened: [string, boolean][] = [];
@@ -36,13 +47,29 @@ export function makeContext(object: AtlasObject, options: ContextOptions = {}) {
     writeField: async (_object, key, change) => {
       writes.push([key, change]);
     },
+    writeBody: async (_object, body) => {
+      bodyWrites.push(body);
+    },
+    listKeyAccounts: async () => [...(options.keyAccounts ?? [])],
+    renderMarkdown: (target, markdown) => {
+      renderedMarkdown.push(markdown);
+      target.createDiv({ cls: "atlas-rendered-md", text: markdown });
+      return () => {};
+    },
+    copyText: async (text) => {
+      copied.push(text);
+      return true;
+    },
     openTypeIndex: (type, newTab) => typeIndexes.push([type, newTab]),
     openInTracker: () => {
       tracker.opens += 1;
     },
     linktextFor: (path) => path.replace(/^.*\//, "").replace(/\.md$/, ""),
-    resolveObject: () => null,
-    attachObjectPicker: () => () => {},
+    resolveObject: (linktext, sourcePath) => options.resolveObject?.(linktext, sourcePath) ?? null,
+    attachObjectPicker: (input, target, onPick) => {
+      options.onAttachPicker?.(input, target, onPick);
+      return () => {};
+    },
     createObject: async (plan) => {
       plans.push(plan);
       if (options.cancelCreate) return null;
@@ -77,6 +104,9 @@ export function makeContext(object: AtlasObject, options: ContextOptions = {}) {
   return {
     ctx,
     writes,
+    bodyWrites,
+    copied,
+    renderedMarkdown,
     renames,
     secretMoves,
     opened,

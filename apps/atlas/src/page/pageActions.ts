@@ -1,6 +1,7 @@
+import { extractNoteBody, replaceNoteBody } from "@minutiae/shared/noteBody";
 import { secretTogglePath } from "@minutiae/shared/objectFolders";
 import { TRACKER_PLUGIN_ID } from "@minutiae/shared/trackerApi";
-import { Notice, getLinkpath } from "obsidian";
+import { Component, Keymap, MarkdownRenderer, Notice, getLinkpath } from "obsidian";
 import type { App } from "obsidian";
 
 import { chooseObjectRef, createFromPlan } from "../objectCreator";
@@ -8,6 +9,7 @@ import type { ObjectIndex } from "../objectIndex";
 import { ensureVaultFolder } from "../obsidianVault";
 import type { PageActions } from "./context";
 import { titleRenamePath } from "./fieldEditors";
+import { collectAccountSuggestions, parseKeyBody } from "./keyDocument";
 import { ObjectPicker } from "./linkPicker";
 
 /** The tracker registers its commands as `<plugin id>:<command id>`; `open-tracker` focuses its board. */
@@ -25,18 +27,19 @@ export function createPageActions(
   openObject: PageActions["openObject"],
 ): PageActions {
   const { vault, workspace, metadataCache, fileManager } = app;
+  let bodyWriteChain: Promise<void> = Promise.resolve();
+  const openLink: PageActions["openLink"] = (linktext, sourcePath, newLeaf) => {
+    const target = metadataCache.getFirstLinkpathDest(getLinkpath(linktext), sourcePath);
+    const hasSubpath = getLinkpath(linktext) !== linktext;
+    if (target && !hasSubpath && objects.get(target.path)) {
+      openObject(target.path, newLeaf);
+      return;
+    }
+    void workspace.openLinkText(linktext, sourcePath, newLeaf);
+  };
   return {
     openObject,
-
-    openLink(linktext, sourcePath, newLeaf) {
-      const target = metadataCache.getFirstLinkpathDest(getLinkpath(linktext), sourcePath);
-      const hasSubpath = getLinkpath(linktext) !== linktext;
-      if (target && !hasSubpath && objects.get(target.path)) {
-        openObject(target.path, newLeaf);
-        return;
-      }
-      void workspace.openLinkText(linktext, sourcePath, newLeaf);
-    },
+    openLink,
 
     async renameTitle(object, title) {
       const nextPath = titleRenamePath(object, title);
@@ -77,6 +80,63 @@ export function createPageActions(
         if (change.kind === "clear") delete frontmatter[key];
         else frontmatter[key] = change.value;
       });
+    },
+
+    writeBody(object, body) {
+      const next = bodyWriteChain.then(async () => {
+        const file = vault.getFileByPath(object.path);
+        if (!file) return;
+        await vault.process(file, (content) => replaceNoteBody(content, body));
+      });
+      bodyWriteChain = next.catch(() => {});
+      return next;
+    },
+
+    async listKeyAccounts(excludePath) {
+      const keys = objects.list("key").filter((item) => item.path !== excludePath);
+      const sources = await Promise.all(
+        keys.map(async (item) => {
+          const file = vault.getFileByPath(item.path);
+          if (!file) return null;
+          try {
+            const text = await vault.cachedRead(file);
+            const doc = parseKeyBody(extractNoteBody(text));
+            return { path: item.path, id: item.id, title: item.title, accounts: doc.accounts };
+          } catch {
+            return null;
+          }
+        }),
+      );
+      return collectAccountSuggestions(
+        sources.filter((source): source is NonNullable<typeof source> => source !== null),
+        excludePath,
+      );
+    },
+
+    renderMarkdown(target, markdown, sourcePath) {
+      const component = new Component();
+      component.load();
+      target.addEventListener("click", (event) => {
+        const anchor = (event.target as HTMLElement | null)?.closest("a.internal-link");
+        const href = anchor?.getAttribute("data-href");
+        if (!href) return;
+        event.preventDefault();
+        event.stopPropagation();
+        openLink(href, sourcePath, Boolean(Keymap.isModEvent(event)));
+      });
+      void MarkdownRenderer.render(app, markdown, target, sourcePath, component).catch((error) => {
+        console.error("Minutiae Atlas: could not render markdown.", error);
+      });
+      return () => component.unload();
+    },
+
+    async copyText(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        return false;
+      }
     },
 
     openTypeIndex,

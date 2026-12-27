@@ -1,6 +1,7 @@
 /** Just enough of Obsidian's element helpers (createEl, addClass, ...) for the block builders. */
 export class FakeElement {
   readonly children: FakeElement[] = [];
+  parent: FakeElement | null = null;
   readonly classes = new Set<string>();
   readonly attrs = new Map<string, string>();
   readonly styles = new Map<string, string>();
@@ -12,8 +13,11 @@ export class FakeElement {
   checked = false;
   disabled = false;
   selected = false;
+  focused = false;
   placeholder = "";
   type = "";
+  rows = 0;
+  tabIndex = -1;
 
   constructor(readonly tag: string) {}
 
@@ -30,6 +34,7 @@ export class FakeElement {
     if (typeof options.type === "string") child.type = options.type;
     if (typeof options.placeholder === "string") child.placeholder = options.placeholder;
     if (typeof options.title === "string") child.attrs.set("title", options.title);
+    child.parent = this;
     this.children.push(child);
     return child;
   }
@@ -43,8 +48,26 @@ export class FakeElement {
   }
 
   empty(): void {
+    for (const child of this.children) child.parent = null;
     this.children.length = 0;
     this.ownText = "";
+  }
+
+  remove(): void {
+    if (!this.parent) return;
+    const index = this.parent.children.indexOf(this);
+    if (index >= 0) this.parent.children.splice(index, 1);
+    this.parent = null;
+  }
+
+  focus(): void {
+    this.focused = true;
+    this.dispatch("focus");
+  }
+
+  blur(): void {
+    this.focused = false;
+    this.dispatch("blur");
   }
 
   addClass(...names: string[]): void {
