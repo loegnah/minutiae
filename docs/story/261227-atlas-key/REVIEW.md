@@ -2,7 +2,7 @@
 
 - **Finished**: 2026-12-27
 - **Status**: Done
-- **Result**: Atlas에 `Key` 타입을 추가해 본문 코드블럭 저장, 원문 숨김, 동적 복수 추가(아이디·비밀번호·OAuth·API key·`.env`), 교차 계정 자동완성, 포커스 자동 마스킹 해제, `MarkdownRenderer` 서식 메모, MCP·CLI·Search 비밀 차단을 구현했다. `bun run lint`, `bun run typecheck`, `bun test`(861건), `bun run build`를 모두 통과했다.
+- **Result**: Atlas에 `Key` 타입을 추가해 본문 코드블럭 저장, 원문 숨김, 동적 복수 추가(아이디·비밀번호·OAuth·API key·`.env`), 교차 계정 자동완성, 포커스 자동 마스킹 해제, `MarkdownRenderer` 서식 메모, MCP·CLI·Search 비밀 차단을 구현했다. `bun run lint`, `bun run typecheck`, `bun test`(862건), `bun run build`를 모두 통과했다.
 
 ## What went differently than expected
 
@@ -13,7 +13,7 @@
 ## Insights
 
 - `MINUTIAE_OBJECT_TYPES`에 `api: boolean`을 두고 `ATLAS_ENTITY_TYPES`와 `api.ts`의 가시성 검사(`visible`, `linkedObject`, `incomingRefs`)를 모두 이 플래그에서 파생하면, `Secret`을 꺼도 비공개 타입의 존재와 링크가 MCP·CLI로 새지 않는다.
-- CommonMark에서 정보 문자열에 백틱이 든 줄(예: ```` ```env FOO=1``` ````)은 펜스 시작이 아니라 인라인 코드 스팬이다. 이를 펜스 스캔 루프 앞에서 먼저 걸러야 뒤따르는 정상 코드블럭이 삼켜지지 않는다.
+- CommonMark에서 정보 문자열에 백틱이 든 줄(예: ` ```env FOO=1``` `)은 펜스 시작이 아니라 인라인 코드 스팬이다. 이를 펜스 스캔 루프 앞에서 먼저 걸러야 뒤따르는 정상 코드블럭이 삼켜지지 않는다.
 - `PageMounter`가 파일 저장 뒤 전체 레이아웃을 다시 그리므로 `.env` 마스킹이나 비밀번호 고정 보기 같은 일시 UI 상태는 카드 클로저가 아니라 정규화 경로별 맵에 유지해야 편집 뒤에도 유지된다.
 
 ## Watch out next time

@@ -699,9 +699,10 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
       });
       textarea.rows = textareaRows(doc.memo, 3, 18);
       const finishEditing = () => {
+        if (!memoEditing) return;
+        memoEditing = false;
         doc.memo = textarea.value;
         commitDoc();
-        memoEditing = false;
         renderMemo(false);
       };
       textarea.addEventListener("input", () => {

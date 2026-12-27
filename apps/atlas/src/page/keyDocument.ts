@@ -301,7 +301,8 @@ export function applyGuardedBodyUpdate(
 ): { ok: true; content: string } | { ok: false } {
   if (
     expectedBase !== undefined &&
-    normalizeNoteBody(extractNoteBody(content)) !== normalizeNoteBody(expectedBase)
+    normalizeNoteBody(extractNoteBody(content).replace(/\r\n/g, "\n")) !==
+      normalizeNoteBody(expectedBase.replace(/\r\n/g, "\n"))
   ) {
     return { ok: false };
   }
