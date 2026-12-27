@@ -61,7 +61,7 @@ export interface DefaultViewModel {
 export interface TeamViewModel {
   view: "team";
   /** `path` is null for the initiatives without a team. */
-  teams: { path: string | null; title: string; recordCount: number; initiatives: ObjectItem[] }[];
+  teams: { path: string | null; title: string; initiatives: ObjectItem[] }[];
   recentRecords: ObjectItem[];
 }
 
@@ -141,14 +141,6 @@ function defaultView({ graph, favorites, recents }: SidebarSources): DefaultView
 }
 
 function teamView({ graph, favorites }: SidebarSources): TeamViewModel {
-  const records = listRecords(graph);
-  const recordCounts = new Map<string, number>();
-  for (const { initiative } of records) {
-    if (initiative) {
-      recordCounts.set(initiative.path, (recordCounts.get(initiative.path) ?? 0) + 1);
-    }
-  }
-
   const initiatives = graph.index
     .list("initiative")
     .map((initiative) => ({ initiative, team: teamOf(graph, initiative)?.path ?? null }));
@@ -161,18 +153,13 @@ function teamView({ graph, favorites }: SidebarSources): TeamViewModel {
     teams: groups.flatMap(({ path, title }) => {
       const members = initiatives.filter(({ team }) => team === path);
       if (path === null && members.length === 0) return [];
-      const countOf = (initiative: AtlasObject) => recordCounts.get(initiative.path) ?? 0;
       return {
         path,
         title,
-        recordCount: members.reduce((sum, { initiative }) => sum + countOf(initiative), 0),
-        initiatives: members.map(({ initiative }) => {
-          const count = countOf(initiative);
-          return toItem(initiative, favorites, count > 0 ? `기록 ${count}` : "기록 없음");
-        }),
+        initiatives: members.map(({ initiative }) => toItem(initiative, favorites, "")),
       };
     }),
-    recentRecords: records
+    recentRecords: listRecords(graph)
       .slice(0, SHOWN_RECENTS)
       .map(({ record, initiative }) => toItem(record, favorites, initiative?.title ?? "")),
   };

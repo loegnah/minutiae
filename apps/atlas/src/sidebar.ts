@@ -125,9 +125,8 @@ class SidebarPainter {
   }
 
   private teamView({ teams, recentRecords }: TeamViewModel): void {
-    for (const { path, title, recordCount, initiatives } of teams) {
+    for (const { path, title, initiatives } of teams) {
       const { root } = this.section(title, {
-        count: `기록 ${recordCount}`,
         onOpen: path === null ? undefined : (newTab) => this.deps.openObject(path, newTab),
       });
       if (initiatives.length === 0) this.empty(root, "Initiative 없음");

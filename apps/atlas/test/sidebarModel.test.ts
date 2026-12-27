@@ -87,12 +87,12 @@ describe("initiative view", () => {
 });
 
 describe("team view", () => {
-  it("counts records per team and keeps initiatives without a team", () => {
+  it("groups initiatives by team and keeps the ones without a team", () => {
     const { teams, recentRecords } = build({ view: "team", initiative: null }) as TeamViewModel;
-    expect(teams.map((team) => [team.title, team.recordCount, titles(team.initiatives)])).toEqual([
-      ["LG", 0, []],
-      ["Loegnah", 3, ["Trader"]],
-      ["팀 없음", 0, ["Solo"]],
+    expect(teams.map((team) => [team.title, titles(team.initiatives)])).toEqual([
+      ["LG", []],
+      ["Loegnah", ["Trader"]],
+      ["팀 없음", ["Solo"]],
     ]);
     expect(titles(recentRecords)).toEqual(["New", "Weekly", "Old", "Loose"]);
   });
