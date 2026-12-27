@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
+import { ATLAS_ENTITY_TYPES } from "../src/atlasApi";
 import {
   ALL_MINUTIAE_OBJECT_TYPES,
   ATLAS_OBJECT_TYPES,
@@ -11,18 +12,24 @@ import {
 import { TRACKER_ENTITY_TYPES } from "../src/trackerApi";
 
 describe("MINUTIAE_OBJECT_TYPES", () => {
-  it("lists the nine Atlas-supported types in UI order", () => {
+  it("lists the ten Atlas-supported types in UI order", () => {
     expect(ATLAS_OBJECT_TYPES).toEqual([
       "decision",
       "meeting",
       "note",
       "tool",
+      "key",
       "issue",
       "initiative",
       "project",
       "person",
       "team",
     ]);
+  });
+
+  it("excludes private non-API types like key from ATLAS_ENTITY_TYPES", () => {
+    expect(ATLAS_ENTITY_TYPES).toEqual(["decision", "meeting", "note", "tool", "person"]);
+    expect(ATLAS_ENTITY_TYPES).not.toContain("key");
   });
 
   it("derives the shared Atlas/Tracker types", () => {

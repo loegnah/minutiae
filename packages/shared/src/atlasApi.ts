@@ -2,7 +2,7 @@ import type { EntityFieldSpec } from "./entityApi";
 import {
   ATLAS_OBJECT_TYPES,
   type AtlasObjectType,
-  type TrackerObjectType,
+  MINUTIAE_OBJECT_TYPES,
   isTrackerObjectType,
 } from "./objectTypes";
 
@@ -16,11 +16,17 @@ export interface AtlasPlugin {
   openObject(path: string, newLeaf: boolean): void;
 }
 
-/** Types Atlas alone owns; the ones it shares with the tracker are written through `TrackerApi`. */
-export type AtlasEntityType = Exclude<AtlasObjectType, TrackerObjectType>;
+/** Types Atlas alone owns and exposes over the API; private types like `key` stay out. */
+export type AtlasEntityType = {
+  [K in AtlasObjectType]: (typeof MINUTIAE_OBJECT_TYPES)[K]["tracker"] extends false
+    ? (typeof MINUTIAE_OBJECT_TYPES)[K]["api"] extends true
+      ? K
+      : never
+    : never;
+}[AtlasObjectType];
 
 export const ATLAS_ENTITY_TYPES: readonly AtlasEntityType[] = ATLAS_OBJECT_TYPES.filter(
-  (type): type is AtlasEntityType => !isTrackerObjectType(type),
+  (type): type is AtlasEntityType => !isTrackerObjectType(type) && MINUTIAE_OBJECT_TYPES[type].api,
 );
 
 /** `type` is null when the link leads to no Atlas object; `id` is null when the name has none. */

@@ -7,6 +7,7 @@ const KOREAN_NAMES: Record<MinutiaeObjectType, string> = {
   meeting: "회의",
   note: "노트",
   tool: "도구",
+  key: "키",
   issue: "이슈",
   initiative: "이니셔티브",
   project: "프로젝트",

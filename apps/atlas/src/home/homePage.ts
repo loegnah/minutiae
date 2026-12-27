@@ -20,6 +20,7 @@ export const QUICK_CREATE_TYPES: readonly ObjectType[] = [
   "meeting",
   "note",
   "tool",
+  "key",
   "person",
 ];
 

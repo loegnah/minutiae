@@ -34,7 +34,7 @@ describe("AtlasScreens", () => {
     screens.show("home");
     expect(root.find("atlas-idtag").text).toBe("brain");
     expect(root.find("atlas-home-desc").text).toBe("객체 22개 · 오늘 수정 3개");
-    expect(root.findAll("atlas-tile")).toHaveLength(9);
+    expect(root.findAll("atlas-tile")).toHaveLength(10);
     expect(root.findAll("atlas-titlebar-home")).toHaveLength(0);
   });
 
@@ -107,7 +107,7 @@ describe("AtlasScreens", () => {
     expect(opened).toEqual([[expect.stringContaining("DEC-2 Plan"), false]]);
     input.dispatch("keydown", { key: "Escape" });
     expect(input.value).toBe("");
-    expect(root.findAll("atlas-tile")).toHaveLength(9);
+    expect(root.findAll("atlas-tile")).toHaveLength(10);
   });
 
   it("keeps the search box and clears the query when the screen changes", () => {

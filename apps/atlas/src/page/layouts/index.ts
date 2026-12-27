@@ -14,6 +14,7 @@ const LAYOUTS: Record<ObjectType, AtlasLayout> = {
   meeting: meetingLayout,
   note: noteLayout,
   tool: noteLayout,
+  key: noteLayout,
   issue: issueLayout,
   initiative: initiativeLayout,
   project: projectLayout,

@@ -23,18 +23,26 @@ function summarize(field: FieldSpec): string {
 }
 
 describe("type schemas", () => {
-  it("lists the nine types with their default id prefix", () => {
+  it("lists the ten types with their default id prefix", () => {
     expect(OBJECT_TYPES.map((type) => [type, TYPE_SCHEMAS[type].idPrefix])).toEqual([
       ["decision", "DEC"],
       ["meeting", "MTG"],
       ["note", "NOTE"],
       ["tool", "TOOL"],
+      ["key", "KEY"],
       ["issue", "ISS"],
       ["initiative", "INI"],
       ["project", "PRJ"],
       ["person", "PER"],
       ["team", "TEAM"],
     ]);
+  });
+
+  it("marks key as secret by default", () => {
+    expect(TYPE_SCHEMAS.key.defaultSecret).toBe(true);
+    for (const type of OBJECT_TYPES) {
+      if (type !== "key") expect(TYPE_SCHEMAS[type].defaultSecret).toBeUndefined();
+    }
   });
 
   it("keys each schema by its own type name", () => {
@@ -60,6 +68,7 @@ describe("type schemas", () => {
       ],
       note: ["mnt_initiative:link:initiative"],
       tool: ["mnt_kind:choice:service|library|framework"],
+      key: ["mnt_oauth:link:key:multiple"],
       issue: [
         "mnt_status:text:readOnly",
         "mnt_priority:text:readOnly",

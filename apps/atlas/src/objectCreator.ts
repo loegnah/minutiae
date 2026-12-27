@@ -15,7 +15,7 @@ import { chooseOne, promptTitle } from "./dialogs";
 import type { ObjectIndex, ObjectRef } from "./objectIndex";
 import { createObjectVault } from "./obsidianVault";
 import { renderObjectRow } from "./page/linkPicker";
-import { OBJECT_TYPES, type ObjectType } from "./schema";
+import { OBJECT_TYPES, type ObjectType, TYPE_SCHEMAS } from "./schema";
 
 function reportFailure(error: unknown): void {
   console.error("Minutiae Atlas: could not create the note.", error);
@@ -24,12 +24,13 @@ function reportFailure(error: unknown): void {
 
 /** Asks for the title when the plan has none; null when the user cancels or the note fails. */
 export async function createFromPlan(app: App, plan: CreatePlan): Promise<CreatedObject | null> {
+  const defaultSecret = plan.secret ?? TYPE_SCHEMAS[plan.type].defaultSecret === true;
   const prompted = plan.title
-    ? { title: plan.title, secret: plan.secret === true }
+    ? { title: plan.title, secret: defaultSecret }
     : await promptTitle(app, {
         heading: `New ${plan.type}`,
         initial: plan.titleHint,
-        secret: plan.secret,
+        secret: defaultSecret,
       });
   if (!prompted) return null;
   try {
@@ -80,7 +81,7 @@ export async function setObjectType(app: App, objects: ObjectIndex, file: TFile)
 
   try {
     const vault = createObjectVault(app);
-    const secret = isInSecretsFolder(file.path);
+    const secret = isInSecretsFolder(file.path) || TYPE_SCHEMAS[type].defaultSecret === true;
     const plan = await planRetype(vault, type, current?.title ?? file.basename, secret);
     if (!plan.ok) {
       new Notice(

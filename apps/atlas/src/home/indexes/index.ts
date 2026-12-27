@@ -3,6 +3,7 @@ import type { TypeIndex } from "../common";
 import { decisionIndex } from "./decision";
 import { initiativeIndex } from "./initiative";
 import { issueIndex } from "./issue";
+import { keyIndex } from "./key";
 import { meetingIndex } from "./meeting";
 import { noteIndex } from "./note";
 import { personIndex } from "./person";
@@ -15,6 +16,7 @@ const INDEXES: Record<ObjectType, TypeIndex> = {
   meeting: meetingIndex,
   note: noteIndex,
   tool: toolIndex,
+  key: keyIndex,
   issue: issueIndex,
   initiative: initiativeIndex,
   project: projectIndex,

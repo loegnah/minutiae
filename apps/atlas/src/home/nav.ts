@@ -24,7 +24,7 @@ export const RECORD_TYPES: readonly ObjectType[] = ["note", "meeting", "decision
 export const TYPE_GROUPS: readonly { label: string; types: readonly ObjectType[] }[] = [
   { label: "Records", types: RECORD_TYPES },
   { label: "Work", types: ["initiative", "project", "issue"] },
-  { label: "Directory", types: ["person", "team", "tool"] },
+  { label: "Directory", types: ["person", "team", "tool", "key"] },
 ];
 
 export const ATLAS_NAV: readonly AtlasNavGroup[] = TYPE_GROUPS.map(({ label, types }) => ({

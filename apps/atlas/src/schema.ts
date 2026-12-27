@@ -23,6 +23,8 @@ export interface TypeSchema {
   type: ObjectType;
   /** Written to object.json when the type folder has no idPrefix yet. */
   idPrefix: string;
+  /** Places new notes under `secrets/` unless the user opts out. */
+  defaultSecret?: boolean;
   /** Fields of this type on top of COMMON_FIELDS. */
   fields: readonly FieldSpec[];
   /** Text a new object of this type starts with. */
@@ -81,6 +83,13 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
     idPrefix: "TOOL",
     fields: [{ key: "mnt_kind", kind: "choice", choices: TOOL_KINDS }],
     defaultBody: bodyWithHeadings(["언제 썼나"]),
+  },
+  key: {
+    type: "key",
+    idPrefix: "KEY",
+    defaultSecret: true,
+    fields: [{ key: "mnt_oauth", kind: "link", target: "key", multiple: true }],
+    defaultBody: "",
   },
   issue: {
     type: "issue",

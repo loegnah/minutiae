@@ -333,6 +333,87 @@ describe("tool index", () => {
   });
 });
 
+describe("key index", () => {
+  const keyNotes = [
+    {
+      path: "minutiae/object/key/secrets/KEY-1 Google.md",
+      basename: "KEY-1 Google",
+      frontmatter: { mnt_object: "key", mnt_description: "Personal Google" },
+      frontmatterLinks: [],
+      links: [],
+      listItems: [],
+    },
+    {
+      path: "minutiae/object/key/KEY-2 Claude.md",
+      basename: "KEY-2 Claude",
+      frontmatter: { mnt_object: "key", mnt_oauth: ["[[KEY-1 Google]]"] },
+      frontmatterLinks: [{ key: "mnt_oauth.0", link: "KEY-1 Google" }],
+      links: [],
+      listItems: [],
+    },
+  ];
+  const keyEnv = homeEnv(keyNotes, {
+    "minutiae/object/key/secrets/KEY-1 Google.md": [
+      "---",
+      "mnt_object: key",
+      "---",
+      "",
+      "```key-account",
+      "username: me@gmail.com",
+      "password: secret",
+      "```",
+    ],
+    "minutiae/object/key/KEY-2 Claude.md": [
+      "---",
+      "mnt_object: key",
+      "---",
+      "",
+      "```key-api Prod",
+      "sk-ant-123",
+      "```",
+      "",
+      "```env Local",
+      "ANTHROPIC_API_KEY=sk-ant-123",
+      "```",
+    ],
+  });
+
+  it("shows secret badge, description, and credential summary counts sorted by title", () => {
+    const { root } = rendered(prepare("key", {}, keyEnv), keyEnv);
+    const cards = root.findAll("atlas-card");
+    expect(cards.map((element) => element.find("atlas-card-title").text)).toEqual([
+      "Claude",
+      "Google",
+    ]);
+    expect(cards[0].findAll("atlas-card-aside")).toHaveLength(0);
+    expect(cards[0].find("atlas-meta-line").text).toBe("OAuth 1API 1.env 1");
+    expect(cards[1].find("atlas-card-aside").text).toBe("🔒 Secret");
+    expect(cards[1].find("atlas-card-sub").text).toBe("Personal Google");
+    expect(cards[1].find("atlas-meta-line").text).toBe("계정 1");
+  });
+
+  it("filters by visibility and credential kinds", () => {
+    expect(prepare("key", { chips: new Set(["vis:secret"]) }, keyEnv).firstPath).toContain(
+      "KEY-1 Google",
+    );
+    expect(prepare("key", { chips: new Set(["vis:public"]) }, keyEnv).firstPath).toContain(
+      "KEY-2 Claude",
+    );
+    expect(prepare("key", { chips: new Set(["kind:account"]) }, keyEnv).firstPath).toContain(
+      "KEY-1 Google",
+    );
+    expect(prepare("key", { chips: new Set(["kind:oauth"]) }, keyEnv).firstPath).toContain(
+      "KEY-2 Claude",
+    );
+    expect(prepare("key", { chips: new Set(["kind:api"]) }, keyEnv).firstPath).toContain(
+      "KEY-2 Claude",
+    );
+    expect(prepare("key", { chips: new Set(["kind:env"]) }, keyEnv).firstPath).toContain(
+      "KEY-2 Claude",
+    );
+  });
+});
+
 describe("empty indexes", () => {
   it("says so when nothing matches", () => {
     const text = (type: ObjectType) =>
@@ -346,5 +427,6 @@ describe("empty indexes", () => {
     expect(text("person")).toBe("일치하는 person 없음");
     expect(text("team")).toBe("일치하는 team 없음");
     expect(text("tool")).toBe("일치하는 tool 없음");
+    expect(text("key")).toBe("일치하는 key 없음");
   });
 });

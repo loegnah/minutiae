@@ -65,6 +65,7 @@ describe("homeModel", () => {
       ["person", 3],
       ["team", 1],
       ["tool", 2],
+      ["key", 0],
     ]);
   });
 
@@ -130,11 +131,13 @@ describe("home page", () => {
     const { ctx, screens } = homeContext(env);
     renderHome(ctx, homeModel(env, ""), root);
     const tiles = root.findAll("atlas-tile");
-    expect(tiles).toHaveLength(9);
+    expect(tiles).toHaveLength(10);
     expect(tiles[0].find("atlas-tile-name").text).toBe("Notes");
     expect(tiles[0].find("atlas-tile-count").text).toBe("2");
     click(tiles[8]);
     expect(screens).toEqual(["tool"]);
+    click(tiles[9]);
+    expect(screens).toEqual(["tool", "key"]);
   });
 
   it("fills the panels and opens an object from a row", () => {
@@ -174,6 +177,7 @@ describe("home page", () => {
       "+ ◷ Meeting",
       "+ ▤ Note",
       "+ ⬡ Tool",
+      "+ ⚿ Key",
       "+ ◉ Person",
     ]);
     expect(QUICK_CREATE_TYPES).toHaveLength(buttons.length);

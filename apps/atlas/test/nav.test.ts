@@ -10,7 +10,7 @@ describe("ATLAS_NAV", () => {
     expect(ATLAS_NAV.map((group) => [group.label, group.items.map((item) => item.label)])).toEqual([
       ["Records", ["Notes", "Meetings", "Decisions"]],
       ["Work", ["Initiatives", "Projects", "Issues"]],
-      ["Directory", ["People", "Teams", "Tools"]],
+      ["Directory", ["People", "Teams", "Tools", "Keys"]],
     ]);
   });
 

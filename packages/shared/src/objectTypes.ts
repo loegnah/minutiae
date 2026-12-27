@@ -1,19 +1,22 @@
 export interface MinutiaeObjectTypeSupport {
   readonly atlas: boolean;
   readonly tracker: boolean;
+  /** Whether AI/MCP/CLI entity APIs may expose non-secret notes of this type. */
+  readonly api: boolean;
 }
 
 /** Single registry of which plugins treat each `minutiae/object/<type>/` folder as an object. */
 export const MINUTIAE_OBJECT_TYPES = {
-  decision: { atlas: true, tracker: false },
-  meeting: { atlas: true, tracker: false },
-  note: { atlas: true, tracker: false },
-  tool: { atlas: true, tracker: false },
-  issue: { atlas: true, tracker: true },
-  initiative: { atlas: true, tracker: true },
-  project: { atlas: true, tracker: true },
-  person: { atlas: true, tracker: false },
-  team: { atlas: true, tracker: true },
+  decision: { atlas: true, tracker: false, api: true },
+  meeting: { atlas: true, tracker: false, api: true },
+  note: { atlas: true, tracker: false, api: true },
+  tool: { atlas: true, tracker: false, api: true },
+  key: { atlas: true, tracker: false, api: false },
+  issue: { atlas: true, tracker: true, api: true },
+  initiative: { atlas: true, tracker: true, api: true },
+  project: { atlas: true, tracker: true, api: true },
+  person: { atlas: true, tracker: false, api: true },
+  team: { atlas: true, tracker: true, api: true },
 } as const satisfies Record<string, MinutiaeObjectTypeSupport>;
 
 export type MinutiaeObjectType = keyof typeof MINUTIAE_OBJECT_TYPES;

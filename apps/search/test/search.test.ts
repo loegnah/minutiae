@@ -163,6 +163,8 @@ describe("type filter", () => {
   it("knows types by English and unfinished Korean names", () => {
     expect(matchesTypeName("issue", "IS")).toBe(true);
     expect(matchesTypeName("project", "플")).toBe(true);
+    expect(matchesTypeName("key", "ke")).toBe(true);
+    expect(matchesTypeName("key", "키")).toBe(true);
     expect(matchesTypeName("project", "이슈")).toBe(false);
   });
 });
