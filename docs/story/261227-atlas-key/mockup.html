@@ -1,0 +1,1520 @@
+<!doctype html>
+<html lang="ko" class="theme-dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Atlas Key 타입 UI 목업</title>
+    <style>
+      :root {
+        --mt-accent: #7c5cff;
+        --mt-accent-ink: #5a3ce0;
+        --mt-accent-line: #7c5cff;
+        --mt-accent-soft: rgba(124, 92, 255, 0.12);
+        --mt-on-accent: #ffffff;
+        --mt-bg: #d3d5da;
+        --mt-surface: #f7f7f9;
+        --mt-elevated: #ecedf0;
+        --mt-well: #ffffff;
+        --mt-code-bg: #f0f1f4;
+        --mt-fill: rgba(20, 22, 28, 0.05);
+        --mt-hover: rgba(20, 22, 28, 0.08);
+        --mt-selected: rgba(20, 22, 28, 0.12);
+        --mt-border-mid: #8d919b;
+        --mt-border-subtle: #b0b3bb;
+        --mt-frame: 1px solid var(--mt-border-subtle);
+        --mt-hairline: 1px solid rgba(176, 179, 187, 0.55);
+        --mt-text: #2b2d34;
+        --mt-text-strong: #14151a;
+        --mt-text-muted: #41444d;
+        --mt-text-faint: #585c67;
+        --mt-red: #b3122a;
+        --mt-green: #05603f;
+        --mt-amber: #8f4a00;
+        --mt-rose: #e11d48;
+        --mt-radius-sm: 4px;
+        --mt-radius: 6px;
+        --mt-radius-lg: 8px;
+        --mt-radius-card: 10px;
+        --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        --font-sans:
+          -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Segoe UI",
+          sans-serif;
+      }
+
+      html.theme-dark {
+        --mt-accent: #8b74ff;
+        --mt-accent-ink: #cfc5ff;
+        --mt-accent-line: #9a86ff;
+        --mt-accent-soft: rgba(139, 116, 255, 0.15);
+        --mt-on-accent: #101113;
+        --mt-bg: #131416;
+        --mt-surface: #1c1d21;
+        --mt-elevated: #232428;
+        --mt-well: #101113;
+        --mt-code-bg: #141519;
+        --mt-fill: rgba(255, 255, 255, 0.05);
+        --mt-hover: rgba(255, 255, 255, 0.08);
+        --mt-selected: rgba(255, 255, 255, 0.12);
+        --mt-border-mid: #50535c;
+        --mt-border-subtle: #35373e;
+        --mt-frame: 1px solid var(--mt-border-subtle);
+        --mt-hairline: 1px solid rgba(63, 65, 72, 0.7);
+        --mt-text: #d6d8de;
+        --mt-text-strong: #f3f4f6;
+        --mt-text-muted: #c6c9d1;
+        --mt-text-faint: #8f949f;
+        --mt-red: #ff9b93;
+        --mt-green: #5ad6a4;
+        --mt-amber: #f7c352;
+        --mt-rose: #fb7185;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+      }
+      body {
+        background: var(--mt-bg);
+        color: var(--mt-text);
+        font: 13.5px/1.55 var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+        display: flex;
+        flex-direction: column;
+      }
+      button,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+
+      /* Top control bar */
+      .topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 16px;
+        background: var(--mt-elevated);
+        border-bottom: var(--mt-frame);
+      }
+      .topbar-title {
+        font: 600 12px/1 var(--font-mono);
+        letter-spacing: 0.06em;
+        color: var(--mt-text-strong);
+        text-transform: uppercase;
+        margin-right: 6px;
+      }
+      .seg {
+        display: inline-flex;
+        border: var(--mt-frame);
+        border-radius: var(--mt-radius);
+        overflow: hidden;
+        background: var(--mt-well);
+      }
+      .seg button {
+        border: 0;
+        background: transparent;
+        padding: 5px 10px;
+        font-size: 12px;
+        color: var(--mt-text-muted);
+        cursor: pointer;
+      }
+      .seg button + button {
+        border-left: var(--mt-frame);
+      }
+      .seg button.is-active {
+        background: var(--mt-accent-soft);
+        color: var(--mt-accent-ink);
+        font-weight: 600;
+      }
+      .topbar-spacer {
+        flex: 1;
+      }
+      .pill-btn {
+        border: var(--mt-frame);
+        background: var(--mt-well);
+        border-radius: var(--mt-radius);
+        padding: 5px 10px;
+        font-size: 12px;
+        cursor: pointer;
+        color: var(--mt-text-muted);
+      }
+      .pill-btn:hover {
+        background: var(--mt-hover);
+        color: var(--mt-text-strong);
+      }
+      .pill-btn.is-active {
+        border-color: var(--mt-accent-line);
+        color: var(--mt-accent-ink);
+        background: var(--mt-accent-soft);
+      }
+
+      /* Main workspace */
+      .workspace {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 420px;
+      }
+      .workspace.hide-preview {
+        grid-template-columns: 1fr;
+      }
+      .workspace.hide-preview .preview-pane {
+        display: none;
+      }
+
+      .page-pane {
+        overflow: auto;
+        padding: 28px 36px 80px;
+        background: var(--mt-surface);
+      }
+      .page-sizer {
+        max-width: 780px;
+        margin: 0 auto;
+      }
+
+      /* Atlas page header */
+      .atlas-titlebar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12.5px;
+        color: var(--mt-text-faint);
+        margin-bottom: 10px;
+      }
+      .atlas-type-glyph {
+        color: var(--mt-rose);
+        font-size: 14px;
+      }
+      .atlas-type-name {
+        color: var(--mt-text-muted);
+        font-weight: 500;
+      }
+      .atlas-idtag {
+        font: 500 11.5px/1 var(--font-mono);
+        padding: 3px 6px;
+        border-radius: var(--mt-radius-sm);
+        background: var(--mt-fill);
+        color: var(--mt-text-faint);
+      }
+      .atlas-secret-toggle {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        border: var(--mt-frame);
+        border-radius: var(--mt-radius);
+        background: transparent;
+        padding: 3px 9px;
+        font-size: 12px;
+        color: var(--mt-text-faint);
+        cursor: pointer;
+      }
+      .atlas-secret-toggle.is-secret {
+        border-color: color-mix(in srgb, var(--mt-amber) 50%, transparent);
+        background: color-mix(in srgb, var(--mt-amber) 14%, transparent);
+        color: var(--mt-amber);
+      }
+
+      .atlas-title-input {
+        width: 100%;
+        border: 0;
+        background: transparent;
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--mt-text-strong);
+        padding: 2px 0;
+        outline: none;
+      }
+      .atlas-desc-input {
+        width: 100%;
+        border: 0;
+        background: transparent;
+        font-size: 14px;
+        color: var(--mt-text-muted);
+        padding: 2px 0 12px;
+        outline: none;
+      }
+      .atlas-desc-input::placeholder {
+        color: var(--mt-text-faint);
+      }
+
+      /* Header fields dl */
+      .atlas-fields {
+        display: grid;
+        grid-template-columns: 110px 1fr;
+        gap: 6px 12px;
+        margin: 0;
+        padding: 12px 0;
+        border-top: var(--mt-hairline);
+        border-bottom: var(--mt-hairline);
+        align-items: center;
+      }
+      .atlas-fields dt {
+        font-size: 12.5px;
+        color: var(--mt-text-faint);
+        text-transform: capitalize;
+      }
+      .atlas-fields dd {
+        margin: 0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+
+      /* Chips */
+      .atlas-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 8px;
+        border-radius: var(--mt-radius);
+        background: var(--mt-fill);
+        border: var(--mt-hairline);
+        font-size: 12.5px;
+        color: var(--mt-text-strong);
+      }
+      .atlas-chip-glyph {
+        font-size: 12px;
+        opacity: 0.85;
+      }
+      .atlas-chip-id {
+        font: 500 11px/1 var(--font-mono);
+        color: var(--mt-text-faint);
+      }
+      .atlas-chip-remove {
+        margin-left: 2px;
+        cursor: pointer;
+        color: var(--mt-text-faint);
+        padding: 0 2px;
+        border-radius: 3px;
+      }
+      .atlas-chip-remove:hover {
+        color: var(--mt-red);
+        background: var(--mt-hover);
+      }
+
+      /* Add toolbar */
+      .key-addbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-top: 14px;
+        margin-bottom: 18px;
+      }
+      .atlas-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 11px;
+        border-radius: var(--mt-radius);
+        border: var(--mt-frame);
+        background: var(--mt-fill);
+        color: var(--mt-text-strong);
+        font-size: 12.5px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .atlas-btn:hover {
+        background: var(--mt-hover);
+        border-color: var(--mt-border-mid);
+      }
+      .atlas-btn.is-small {
+        padding: 3px 8px;
+        font-size: 11.5px;
+      }
+      .atlas-btn.is-ghost {
+        border-color: transparent;
+        background: transparent;
+        color: var(--mt-text-faint);
+      }
+      .atlas-btn.is-ghost:hover {
+        background: var(--mt-hover);
+        color: var(--mt-text-strong);
+      }
+      .atlas-btn.is-danger:hover {
+        color: var(--mt-red);
+      }
+      .atlas-btn.is-copied {
+        border-color: color-mix(in srgb, var(--mt-green) 55%, transparent);
+        color: var(--mt-green);
+      }
+
+      /* Empty onboarding hint */
+      .key-empty-hint {
+        padding: 20px 16px;
+        border: 1px dashed var(--mt-border-subtle);
+        border-radius: var(--mt-radius-lg);
+        color: var(--mt-text-faint);
+        font-size: 13px;
+        text-align: center;
+        margin-bottom: 18px;
+      }
+
+      /* Panel */
+      .atlas-panel {
+        margin-bottom: 20px;
+      }
+      .atlas-panel-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding-bottom: 7px;
+        margin-bottom: 10px;
+        border-bottom: var(--mt-hairline);
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.03em;
+        color: var(--mt-text-faint);
+        text-transform: uppercase;
+      }
+      .atlas-panel-count {
+        font: 500 11px/1 var(--font-mono);
+        padding: 2px 6px;
+        border-radius: 99px;
+        background: var(--mt-fill);
+        color: var(--mt-text-faint);
+      }
+      .atlas-panel-head .spacer {
+        flex: 1;
+      }
+
+      /* Cards for accounts, api keys, envs */
+      .key-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .key-card {
+        border: var(--mt-frame);
+        border-radius: var(--mt-radius-lg);
+        background: var(--mt-elevated);
+        overflow: visible;
+      }
+      .key-card-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 10px;
+        border-bottom: var(--mt-hairline);
+      }
+      .key-label-input {
+        flex: 1;
+        min-width: 80px;
+        border: 0;
+        background: transparent;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--mt-text-strong);
+        outline: none;
+        padding: 2px 4px;
+        border-radius: var(--mt-radius-sm);
+      }
+      .key-label-input:focus {
+        background: var(--mt-well);
+      }
+      .key-label-input::placeholder {
+        color: var(--mt-text-faint);
+        font-weight: 400;
+      }
+
+      /* Account rows */
+      .key-account-body {
+        padding: 10px;
+        display: grid;
+        gap: 8px;
+      }
+      .key-field-row {
+        display: grid;
+        grid-template-columns: 64px 1fr auto;
+        align-items: center;
+        gap: 8px;
+        position: relative;
+      }
+      .key-field-label {
+        font-size: 12px;
+        color: var(--mt-text-faint);
+      }
+      .key-input-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+      }
+      .key-input {
+        width: 100%;
+        border: var(--mt-frame);
+        border-radius: var(--mt-radius);
+        background: var(--mt-well);
+        padding: 6px 9px;
+        font-family: var(--font-mono);
+        font-size: 12.5px;
+        color: var(--mt-text-strong);
+        outline: none;
+      }
+      .key-input:focus {
+        border-color: var(--mt-accent-line);
+      }
+      .key-row-actions {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      /* Autocomplete dropdown */
+      .suggest-pop {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: calc(100% + 4px);
+        z-index: 30;
+        border: var(--mt-frame);
+        border-radius: var(--mt-radius);
+        background: var(--mt-elevated);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+        padding: 4px;
+      }
+      .suggest-head {
+        font-size: 10.5px;
+        color: var(--mt-text-faint);
+        padding: 4px 8px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .suggest-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        width: 100%;
+        border: 0;
+        background: transparent;
+        text-align: left;
+        padding: 6px 8px;
+        border-radius: var(--mt-radius-sm);
+        cursor: pointer;
+        font-size: 12.5px;
+      }
+      .suggest-item:hover {
+        background: var(--mt-hover);
+      }
+      .suggest-item-main {
+        font-family: var(--font-mono);
+        color: var(--mt-text-strong);
+      }
+      .suggest-item-meta {
+        font-size: 11px;
+        color: var(--mt-text-faint);
+      }
+
+      /* OAuth picker row */
+      .oauth-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        position: relative;
+      }
+      .oauth-picker-wrap {
+        position: relative;
+        min-width: 180px;
+      }
+      .oauth-input {
+        width: 100%;
+        border: var(--mt-frame);
+        border-radius: var(--mt-radius);
+        background: var(--mt-well);
+        padding: 4px 8px;
+        font-size: 12.5px;
+        outline: none;
+      }
+      .oauth-input:focus {
+        border-color: var(--mt-accent-line);
+      }
+
+      /* Codeblock well for API key & .env */
+      .key-code-well {
+        background: var(--mt-code-bg);
+        padding: 10px 12px;
+        border-bottom-left-radius: var(--mt-radius-lg);
+        border-bottom-right-radius: var(--mt-radius-lg);
+      }
+      .key-apikey-input {
+        width: 100%;
+        border: 0;
+        background: transparent;
+        font-family: var(--font-mono);
+        font-size: 12.5px;
+        color: var(--mt-text-strong);
+        outline: none;
+      }
+      .key-env-area {
+        width: 100%;
+        min-height: 76px;
+        border: 0;
+        background: transparent;
+        font-family: var(--font-mono);
+        font-size: 12.5px;
+        line-height: 1.6;
+        color: var(--mt-text-strong);
+        resize: vertical;
+        outline: none;
+      }
+      .key-env-masked {
+        font-family: var(--font-mono);
+        font-size: 12.5px;
+        line-height: 1.6;
+        white-space: pre-wrap;
+        word-break: break-all;
+        cursor: text;
+        min-height: 44px;
+      }
+      .env-k {
+        color: var(--mt-accent-ink);
+      }
+      .env-eq {
+        color: var(--mt-text-faint);
+      }
+      .env-v {
+        color: var(--mt-text-muted);
+      }
+      .env-c {
+        color: var(--mt-text-faint);
+        font-style: italic;
+      }
+
+      /* Memo / body area */
+      .atlas-memo-toggle {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: var(--mt-radius);
+        border: var(--mt-hairline);
+        background: var(--mt-fill);
+        color: var(--mt-text-muted);
+        font-size: 12.5px;
+        cursor: pointer;
+        margin-bottom: 14px;
+      }
+      .atlas-memo-toggle:hover {
+        background: var(--mt-hover);
+        color: var(--mt-text-strong);
+      }
+      .memo-editor-box {
+        border: var(--mt-hairline);
+        border-radius: var(--mt-radius-lg);
+        background: var(--mt-well);
+        padding: 12px 14px;
+        margin-bottom: 20px;
+      }
+      .memo-editor-caption {
+        font-size: 11px;
+        color: var(--mt-text-faint);
+        margin-bottom: 6px;
+        font-family: var(--font-mono);
+      }
+      .memo-textarea {
+        width: 100%;
+        min-height: 90px;
+        border: 0;
+        background: transparent;
+        color: var(--mt-text);
+        font-size: 13.5px;
+        line-height: 1.6;
+        resize: vertical;
+        outline: none;
+      }
+
+      /* Right preview pane */
+      .preview-pane {
+        border-left: var(--mt-frame);
+        background: var(--mt-well);
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+      .preview-head {
+        padding: 10px 14px;
+        border-bottom: var(--mt-frame);
+        background: var(--mt-elevated);
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .preview-head strong {
+        font-size: 12px;
+        color: var(--mt-text-strong);
+      }
+      .preview-path {
+        font: 11px/1.3 var(--font-mono);
+        color: var(--mt-text-faint);
+        word-break: break-all;
+      }
+      .preview-code {
+        flex: 1;
+        margin: 0;
+        padding: 14px;
+        overflow: auto;
+        font: 12px/1.6 var(--font-mono);
+        color: var(--mt-text);
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .focus-tip {
+        font-size: 11px;
+        color: var(--mt-text-faint);
+        margin-left: auto;
+      }
+
+      @media (max-width: 980px) {
+        .workspace {
+          grid-template-columns: 1fr;
+        }
+        .preview-pane {
+          border-left: 0;
+          border-top: var(--mt-frame);
+          max-height: 320px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <span class="topbar-title">Atlas Key UI Mockup</span>
+      <div class="seg" id="presetSeg">
+        <button data-preset="empty">빈 상태 (방금 생성)</button>
+        <button data-preset="filled" class="is-active">채워진 예시 (Claude)</button>
+      </div>
+      <div class="seg" id="storageSeg">
+        <button data-storage="body" class="is-active">
+          안 1: 본문 코드블럭 (원문 숨김 + 전용 메모)
+        </button>
+        <button data-storage="frontmatter">안 2: Frontmatter (본문 바로 노출)</button>
+      </div>
+      <span class="topbar-spacer"></span>
+      <button class="pill-btn is-active" id="togglePreviewBtn">저장되는 .md 보기</button>
+      <button class="pill-btn" id="toggleThemeBtn">라이트 모드</button>
+    </header>
+
+    <div class="workspace" id="workspace">
+      <main class="page-pane">
+        <div class="page-sizer" id="pageRoot"></div>
+      </main>
+      <aside class="preview-pane">
+        <div class="preview-head">
+          <strong>실제 저장되는 마크다운 파일</strong>
+          <span class="preview-path" id="previewPath"
+            >minutiae/object/key/secrets/KEY-4 Claude.md</span
+          >
+        </div>
+        <pre class="preview-code" id="previewCode"></pre>
+      </aside>
+    </div>
+
+    <script>
+      const EXISTING_ACCOUNTS = [
+        {
+          source: "KEY-1 Google",
+          username: "loegnah@gmail.com",
+          password: "google-app-password-9912",
+        },
+        { source: "KEY-2 GitHub", username: "loegnah", password: "gh-personal-pass-4820" },
+        {
+          source: "KEY-3 GitLab (사내)",
+          username: "hg.lee@lge.com",
+          password: "ad-common-pw-2026!",
+        },
+      ];
+
+      const KEY_OBJECTS = [
+        { id: "KEY-1", title: "Google (개인)" },
+        { id: "KEY-2", title: "GitHub" },
+        { id: "KEY-3", title: "GitLab (사내)" },
+        { id: "KEY-5", title: "Apple ID" },
+      ];
+
+      const PRESETS = {
+        empty: () => ({
+          title: "Claude",
+          description: "",
+          secret: true,
+          related: [],
+          oauth: [],
+          oauthOpen: false,
+          accounts: [],
+          apiKeys: [],
+          envs: [],
+          memo: "",
+        }),
+        filled: () => ({
+          title: "Claude",
+          description: "Anthropic Claude 웹 · API · Claude Code 인증 정보",
+          secret: true,
+          related: [{ glyph: "⬡", id: "TOOL-1", title: "Claude" }],
+          oauth: [{ id: "KEY-1", title: "Google (개인)" }],
+          oauthOpen: true,
+          accounts: [
+            {
+              id: uid(),
+              label: "회사 콘솔",
+              username: "hg.lee@lge.com",
+              password: "ad-common-pw-2026!",
+              pinnedReveal: false,
+            },
+          ],
+          apiKeys: [
+            {
+              id: uid(),
+              label: "Production API",
+              value: "sk-ant-api03-9f8e7d6c5b4a3210fedcba9876543210",
+              pinnedReveal: false,
+            },
+            {
+              id: uid(),
+              label: "Dev / Local",
+              value: "sk-ant-api03-dev11223344556677889900aabbccdd",
+              pinnedReveal: false,
+            },
+          ],
+          envs: [
+            {
+              id: uid(),
+              label: "Local .env",
+              value:
+                "# Claude Code & SDK\nANTHROPIC_API_KEY=sk-ant-api03-dev11223344556677889900\nCLAUDE_MODEL=claude-sonnet-4-6\nANTHROPIC_BASE_URL=https://api.anthropic.com",
+              masked: false,
+            },
+          ],
+          memo: "월 한도 $100 설정됨. 결제 카드는 법인카드(끝자리 4812).",
+        }),
+      };
+
+      let seq = 1;
+      function uid() {
+        return "id-" + seq++;
+      }
+
+      let state = PRESETS.filled();
+      let storageMode = "body"; // "body" | "frontmatter"
+      let bodyExpanded = false;
+      let copiedKey = null;
+
+      function maskSecret(str) {
+        if (!str) return "";
+        if (str.length <= 8) return "•".repeat(Math.max(6, str.length));
+        return str.slice(0, 6) + "•".repeat(12);
+      }
+
+      function renderEnvMaskedHtml(text) {
+        return text
+          .split("\n")
+          .map((line) => {
+            if (!line.trim()) return "\n";
+            if (line.trim().startsWith("#")) return `<span class="env-c">${esc(line)}</span>`;
+            const eq = line.indexOf("=");
+            if (eq === -1) return esc(line);
+            const k = line.slice(0, eq);
+            const v = line.slice(eq + 1);
+            return `<span class="env-k">${esc(k)}</span><span class="env-eq">=</span><span class="env-v">${v ? "••••••••••••" : ""}</span>`;
+          })
+          .join("\n");
+      }
+
+      function esc(s) {
+        return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      }
+
+      function copyText(text, key) {
+        if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+        copiedKey = key;
+        render();
+        setTimeout(() => {
+          if (copiedKey === key) {
+            copiedKey = null;
+            render();
+          }
+        }, 1200);
+      }
+
+      function serializeMarkdown() {
+        const fm = ["---", "mnt_object: key", "mnt_created: 2026-12-27T15:30:00"];
+        if (state.description.trim())
+          fm.push(`mnt_description: ${JSON.stringify(state.description.trim())}`);
+        if (state.related.length) {
+          fm.push("mnt_related:");
+          state.related.forEach((r) => fm.push(`  - "[[${r.id} ${r.title}]]"`));
+        }
+        if (state.oauth.length) {
+          fm.push("mnt_oauth:");
+          state.oauth.forEach((o) => fm.push(`  - "[[${o.id} ${o.title}]]"`));
+        }
+
+        if (storageMode === "frontmatter") {
+          if (state.accounts.length) {
+            fm.push("mnt_accounts:");
+            state.accounts.forEach((a) => {
+              fm.push(`  - label: ${JSON.stringify(a.label)}`);
+              fm.push(`    username: ${JSON.stringify(a.username)}`);
+              fm.push(`    password: ${JSON.stringify(a.password)}`);
+            });
+          }
+          if (state.apiKeys.length) {
+            fm.push("mnt_api_keys:");
+            state.apiKeys.forEach((k) => {
+              fm.push(`  - label: ${JSON.stringify(k.label)}`);
+              fm.push(`    value: ${JSON.stringify(k.value)}`);
+            });
+          }
+          if (state.envs.length) {
+            fm.push("mnt_envs:");
+            state.envs.forEach((e) => {
+              fm.push(`  - label: ${JSON.stringify(e.label)}`);
+              fm.push("    value: |-");
+              (e.value || "").split("\n").forEach((line) => fm.push(`      ${line}`));
+            });
+          }
+          fm.push("---");
+          return state.memo.trim()
+            ? fm.join("\n") + "\n\n" + state.memo.trim() + "\n"
+            : fm.join("\n") + "\n";
+        }
+
+        // storageMode === "body"
+        fm.push("---");
+        const blocks = [];
+        state.accounts.forEach((a) => {
+          const lines = [];
+          if (a.label) lines.push(`label: ${a.label}`);
+          lines.push(`username: ${a.username}`);
+          lines.push(`password: ${a.password}`);
+          blocks.push("```key-account\n" + lines.join("\n") + "\n```");
+        });
+        state.apiKeys.forEach((k) => {
+          const info = k.label ? ` ${k.label}` : "";
+          blocks.push("```key-api" + info + "\n" + k.value + "\n```");
+        });
+        state.envs.forEach((e) => {
+          const info = e.label ? ` ${e.label}` : "";
+          blocks.push("```env" + info + "\n" + e.value + "\n```");
+        });
+        if (state.memo.trim()) blocks.push(state.memo.trim());
+        return blocks.length
+          ? fm.join("\n") + "\n\n" + blocks.join("\n\n") + "\n"
+          : fm.join("\n") + "\n";
+      }
+
+      function updatePreview() {
+        const folder = state.secret ? "minutiae/object/key/secrets" : "minutiae/object/key";
+        document.getElementById("previewPath").textContent =
+          `${folder}/KEY-4 ${state.title || "Untitled"}.md`;
+        document.getElementById("previewCode").textContent = serializeMarkdown();
+      }
+
+      function render() {
+        const root = document.getElementById("pageRoot");
+        root.innerHTML = "";
+
+        // 1. Titlebar
+        const titlebar = el("div", "atlas-titlebar");
+        titlebar.append(
+          el("span", "atlas-type-glyph", "⚿"),
+          el("span", "atlas-type-name", "Key"),
+          el("span", "atlas-idtag", "KEY-4"),
+        );
+        const secretBtn = el("button", "atlas-secret-toggle" + (state.secret ? " is-secret" : ""));
+        secretBtn.innerHTML = state.secret ? "🔒 Secret" : "🔓 Public";
+        secretBtn.title = state.secret
+          ? "minutiae/object/key/secrets/ 에 저장 (AI·MCP 차단)"
+          : "일반 폴더 저장";
+        secretBtn.onclick = () => {
+          state.secret = !state.secret;
+          render();
+        };
+        titlebar.append(secretBtn);
+        root.append(titlebar);
+
+        // 2. Title & Description
+        const titleInput = el("input", "atlas-title-input");
+        titleInput.value = state.title;
+        titleInput.placeholder = "Title";
+        titleInput.oninput = () => {
+          state.title = titleInput.value;
+          updatePreview();
+        };
+        root.append(titleInput);
+
+        const descInput = el("input", "atlas-desc-input");
+        descInput.value = state.description;
+        descInput.placeholder = "Description";
+        descInput.oninput = () => {
+          state.description = descInput.value;
+          updatePreview();
+        };
+        root.append(descInput);
+
+        // 3. Header fields (related)
+        const dl = el("dl", "atlas-fields");
+        dl.append(el("dt", "", "related"));
+        const dd = el("dd");
+        state.related.forEach((r, idx) => {
+          const c = el("span", "atlas-chip");
+          c.append(
+            el("span", "atlas-chip-glyph", r.glyph),
+            el("span", "", r.title),
+            el("span", "atlas-chip-id", r.id),
+          );
+          const rm = el("span", "atlas-chip-remove", "×");
+          rm.onclick = () => {
+            state.related.splice(idx, 1);
+            render();
+          };
+          c.append(rm);
+          dd.append(c);
+        });
+        const relHint = el("span", "", state.related.length ? "" : "—");
+        relHint.style.color = "var(--mt-text-faint)";
+        if (!state.related.length) dd.append(relHint);
+        dl.append(dd);
+        root.append(dl);
+
+        // 4. Add action bar
+        const addbar = el("div", "key-addbar");
+        const addAccBtn = el("button", "atlas-btn", "+ 아이디 / 비번");
+        addAccBtn.onclick = () => {
+          state.accounts.push({
+            id: uid(),
+            label: "",
+            username: "",
+            password: "",
+            pinnedReveal: false,
+          });
+          render();
+        };
+        const addOAuthBtn = el("button", "atlas-btn", "+ OAuth");
+        addOAuthBtn.onclick = () => {
+          state.oauthOpen = true;
+          render();
+          const input = root.querySelector(".oauth-input");
+          if (input) input.focus();
+        };
+        const addApiBtn = el("button", "atlas-btn", "+ API Key");
+        addApiBtn.onclick = () => {
+          state.apiKeys.push({ id: uid(), label: "", value: "", pinnedReveal: false });
+          render();
+        };
+        const addEnvBtn = el("button", "atlas-btn", "+ .env");
+        addEnvBtn.onclick = () => {
+          state.envs.push({ id: uid(), label: "", value: "", masked: false });
+          render();
+        };
+        addbar.append(addAccBtn, addOAuthBtn, addApiBtn, addEnvBtn);
+        root.append(addbar);
+
+        const hasAny =
+          state.accounts.length > 0 ||
+          state.oauthOpen ||
+          state.oauth.length > 0 ||
+          state.apiKeys.length > 0 ||
+          state.envs.length > 0;
+
+        if (!hasAny) {
+          root.append(
+            el(
+              "div",
+              "key-empty-hint",
+              "아직 등록된 항목이 없다. 위 버튼으로 아이디/비번, OAuth, API Key, .env를 필요한 만큼 추가할 수 있다.",
+            ),
+          );
+        }
+
+        // 5. Accounts panel
+        if (state.accounts.length > 0) {
+          const { panel, body } = makePanel(
+            "아이디 / 비밀번호",
+            state.accounts.length,
+            "포커스하면 마스킹 자동 해제",
+          );
+          const stack = el("div", "key-stack");
+          state.accounts.forEach((acc, idx) => {
+            const card = el("div", "key-card");
+            const head = el("div", "key-card-head");
+            const lbl = el("input", "key-label-input");
+            lbl.value = acc.label;
+            lbl.placeholder = "구분 라벨 (예: 개인, 회사 콘솔)";
+            lbl.oninput = () => {
+              acc.label = lbl.value;
+              updatePreview();
+            };
+
+            const del = el("button", "atlas-btn is-small is-ghost is-danger", "삭제");
+            del.onclick = () => {
+              state.accounts.splice(idx, 1);
+              render();
+            };
+            head.append(lbl, del);
+            card.append(head);
+
+            const abody = el("div", "key-account-body");
+
+            // Username row + existing account suggest
+            const uRow = el("div", "key-field-row");
+            uRow.append(el("span", "key-field-label", "아이디"));
+            const uWrap = el("div", "key-input-wrap");
+            const uInput = el("input", "key-input");
+            uInput.value = acc.username;
+            uInput.placeholder = "직접 입력 또는 다른 Key 계정 선택";
+            let pop = null;
+            const closePop = () => {
+              if (pop) {
+                pop.remove();
+                pop = null;
+              }
+            };
+            const openPop = () => {
+              closePop();
+              const q = uInput.value.trim().toLowerCase();
+              const matches = EXISTING_ACCOUNTS.filter(
+                (item) =>
+                  !q ||
+                  item.username.toLowerCase().includes(q) ||
+                  item.source.toLowerCase().includes(q),
+              );
+              if (!matches.length) return;
+              pop = el("div", "suggest-pop");
+              pop.append(
+                el(
+                  "div",
+                  "suggest-head",
+                  "다른 Key에서 사용한 계정 (선택 시 아이디·비번 자동 채움)",
+                ),
+              );
+              matches.forEach((item) => {
+                const btn = el("button", "suggest-item");
+                btn.type = "button";
+                btn.append(
+                  el("span", "suggest-item-main", item.username),
+                  el("span", "suggest-item-meta", item.source),
+                );
+                btn.onmousedown = (e) => {
+                  e.preventDefault();
+                  acc.username = item.username;
+                  acc.password = item.password;
+                  closePop();
+                  render();
+                };
+                pop.append(btn);
+              });
+              uWrap.append(pop);
+            };
+            uInput.onfocus = openPop;
+            uInput.oninput = () => {
+              acc.username = uInput.value;
+              updatePreview();
+              openPop();
+            };
+            uInput.onblur = () => setTimeout(closePop, 120);
+            uWrap.append(uInput);
+
+            const uActs = el("div", "key-row-actions");
+            const uCopyKey = `u-${acc.id}`;
+            const uCopy = el(
+              "button",
+              "atlas-btn is-small" + (copiedKey === uCopyKey ? " is-copied" : ""),
+              copiedKey === uCopyKey ? "복사됨" : "복사",
+            );
+            uCopy.onclick = () => copyText(acc.username, uCopyKey);
+            uActs.append(uCopy);
+            uRow.append(uWrap, uActs);
+            abody.append(uRow);
+
+            // Password row (auto-unmask on focus!)
+            const pRow = el("div", "key-field-row");
+            pRow.append(el("span", "key-field-label", "비밀번호"));
+            const pWrap = el("div", "key-input-wrap");
+            const pInput = el("input", "key-input");
+            pInput.type = acc.pinnedReveal ? "text" : "password";
+            pInput.value = acc.password;
+            pInput.placeholder = "비밀번호 입력";
+            pInput.onfocus = () => {
+              pInput.type = "text";
+            };
+            pInput.onblur = () => {
+              if (!acc.pinnedReveal) pInput.type = "password";
+            };
+            pInput.oninput = () => {
+              acc.password = pInput.value;
+              updatePreview();
+            };
+            pWrap.append(pInput);
+
+            const pActs = el("div", "key-row-actions");
+            const revealBtn = el(
+              "button",
+              "atlas-btn is-small is-ghost",
+              acc.pinnedReveal ? "가리기" : "보기",
+            );
+            revealBtn.onclick = () => {
+              acc.pinnedReveal = !acc.pinnedReveal;
+              render();
+            };
+            const pCopyKey = `p-${acc.id}`;
+            const pCopy = el(
+              "button",
+              "atlas-btn is-small" + (copiedKey === pCopyKey ? " is-copied" : ""),
+              copiedKey === pCopyKey ? "복사됨" : "복사",
+            );
+            pCopy.onclick = () => copyText(acc.password, pCopyKey);
+            pActs.append(revealBtn, pCopy);
+            pRow.append(pWrap, pActs);
+            abody.append(pRow);
+
+            card.append(abody);
+            stack.append(card);
+          });
+          body.append(stack);
+          root.append(panel);
+        }
+
+        // 6. OAuth panel
+        if (state.oauthOpen || state.oauth.length > 0) {
+          const { panel, body } = makePanel(
+            "OAuth 연결",
+            state.oauth.length,
+            "Key 객체와 wikilink로 연결",
+          );
+          const row = el("div", "oauth-row");
+          state.oauth.forEach((item, idx) => {
+            const c = el("span", "atlas-chip");
+            c.append(
+              el("span", "atlas-chip-glyph", "⚿"),
+              el("span", "", item.title),
+              el("span", "atlas-chip-id", item.id),
+            );
+            const rm = el("span", "atlas-chip-remove", "×");
+            rm.onclick = () => {
+              state.oauth.splice(idx, 1);
+              if (state.oauth.length === 0) state.oauthOpen = false;
+              render();
+            };
+            c.append(rm);
+            row.append(c);
+          });
+
+          const pickerWrap = el("div", "oauth-picker-wrap");
+          const oInput = el("input", "oauth-input");
+          oInput.placeholder = "Key 연결 (Google, GitHub...)";
+          let oPop = null;
+          const closeOPop = () => {
+            if (oPop) {
+              oPop.remove();
+              oPop = null;
+            }
+          };
+          const openOPop = () => {
+            closeOPop();
+            const q = oInput.value.trim().toLowerCase();
+            const avail = KEY_OBJECTS.filter(
+              (k) =>
+                !state.oauth.some((s) => s.id === k.id) &&
+                (!q || k.title.toLowerCase().includes(q) || k.id.toLowerCase().includes(q)),
+            );
+            if (!avail.length) return;
+            oPop = el("div", "suggest-pop");
+            avail.forEach((k) => {
+              const btn = el("button", "suggest-item");
+              btn.type = "button";
+              btn.append(el("span", "", `⚿ ${k.title}`), el("span", "suggest-item-meta", k.id));
+              btn.onmousedown = (e) => {
+                e.preventDefault();
+                state.oauth.push(k);
+                oInput.value = "";
+                closeOPop();
+                render();
+              };
+              oPop.append(btn);
+            });
+            pickerWrap.append(oPop);
+          };
+          oInput.onfocus = openOPop;
+          oInput.oninput = openOPop;
+          oInput.onblur = () => setTimeout(closeOPop, 120);
+          pickerWrap.append(oInput);
+          row.append(pickerWrap);
+          body.append(row);
+          root.append(panel);
+        }
+
+        // 7. API Keys panel (codeblock style + auto-unmask on focus)
+        if (state.apiKeys.length > 0) {
+          const { panel, body } = makePanel(
+            "API Keys",
+            state.apiKeys.length,
+            "코드블럭 · 포커스하면 마스킹 자동 해제",
+          );
+          const stack = el("div", "key-stack");
+          state.apiKeys.forEach((item, idx) => {
+            const card = el("div", "key-card");
+            const head = el("div", "key-card-head");
+            const lbl = el("input", "key-label-input");
+            lbl.value = item.label;
+            lbl.placeholder = "키 이름 (예: Production, CI)";
+            lbl.oninput = () => {
+              item.label = lbl.value;
+              updatePreview();
+            };
+
+            const revealBtn = el(
+              "button",
+              "atlas-btn is-small is-ghost",
+              item.pinnedReveal ? "가리기" : "보기",
+            );
+            revealBtn.onclick = () => {
+              item.pinnedReveal = !item.pinnedReveal;
+              render();
+            };
+
+            const cKey = `api-${item.id}`;
+            const copyBtn = el(
+              "button",
+              "atlas-btn is-small" + (copiedKey === cKey ? " is-copied" : ""),
+              copiedKey === cKey ? "복사됨 ✓" : "복사",
+            );
+            copyBtn.onclick = () => copyText(item.value, cKey);
+
+            const del = el("button", "atlas-btn is-small is-ghost is-danger", "삭제");
+            del.onclick = () => {
+              state.apiKeys.splice(idx, 1);
+              render();
+            };
+
+            head.append(lbl, revealBtn, copyBtn, del);
+            card.append(head);
+
+            const well = el("div", "key-code-well");
+            const inp = el("input", "key-apikey-input");
+            inp.placeholder = "sk-...";
+            const showPlain = () => {
+              inp.value = item.value;
+            };
+            const showMasked = () => {
+              inp.value = item.pinnedReveal ? item.value : maskSecret(item.value);
+            };
+            showMasked();
+            inp.onfocus = showPlain;
+            inp.onblur = showMasked;
+            inp.oninput = () => {
+              item.value = inp.value;
+              updatePreview();
+            };
+            well.append(inp);
+            card.append(well);
+            stack.append(card);
+          });
+          body.append(stack);
+          root.append(panel);
+        }
+
+        // 8. .env panel (codeblock style + value mask toggle + auto-unmask on focus)
+        if (state.envs.length > 0) {
+          const { panel, body } = makePanel(".env", state.envs.length, "코드블럭 · 통째로 복사");
+          const stack = el("div", "key-stack");
+          state.envs.forEach((item, idx) => {
+            const card = el("div", "key-card");
+            const head = el("div", "key-card-head");
+            const lbl = el("input", "key-label-input");
+            lbl.value = item.label;
+            lbl.placeholder = "환경 이름 (예: Local, Staging, Prod)";
+            lbl.oninput = () => {
+              item.label = lbl.value;
+              updatePreview();
+            };
+
+            const maskBtn = el(
+              "button",
+              "atlas-btn is-small is-ghost",
+              item.masked ? "값 보기" : "값 가리기",
+            );
+            maskBtn.onclick = () => {
+              item.masked = !item.masked;
+              render();
+            };
+
+            const cKey = `env-${item.id}`;
+            const copyBtn = el(
+              "button",
+              "atlas-btn is-small" + (copiedKey === cKey ? " is-copied" : ""),
+              copiedKey === cKey ? "복사됨 ✓" : "복사",
+            );
+            copyBtn.onclick = () => copyText(item.value, cKey);
+
+            const del = el("button", "atlas-btn is-small is-ghost is-danger", "삭제");
+            del.onclick = () => {
+              state.envs.splice(idx, 1);
+              render();
+            };
+
+            head.append(lbl, maskBtn, copyBtn, del);
+            card.append(head);
+
+            const well = el("div", "key-code-well");
+            if (item.masked) {
+              const maskedDiv = el("div", "key-env-masked");
+              maskedDiv.tabIndex = 0;
+              maskedDiv.innerHTML = item.value
+                ? renderEnvMaskedHtml(item.value)
+                : '<span class="env-c">KEY=VALUE</span>';
+              // Focus automatically switches to editable unmasked textarea
+              maskedDiv.onfocus = () => {
+                well.innerHTML = "";
+                const ta = makeEnvTextarea(item, () => render());
+                well.append(ta);
+                ta.focus();
+              };
+              well.append(maskedDiv);
+            } else {
+              well.append(makeEnvTextarea(item));
+            }
+            card.append(well);
+            stack.append(card);
+          });
+          body.append(stack);
+          root.append(panel);
+        }
+
+        // 9. Memo / Body area (differs by storageMode!)
+        if (storageMode === "body") {
+          const { panel: memoPanel, body: memoBody } = makePanel(
+            "메모",
+            undefined,
+            "본문 원문은 숨기고 자유 메모만 따로 표시",
+          );
+          const box = el("div", "memo-editor-box");
+          box.style.marginBottom = "0";
+          const ta = el("textarea", "memo-textarea");
+          ta.value = state.memo;
+          ta.placeholder = "자유 메모 (결제 정보, 갱신일, 주의사항 등)...";
+          ta.oninput = () => {
+            state.memo = ta.value;
+            updatePreview();
+          };
+          box.append(ta);
+          memoBody.append(box);
+          root.append(memoPanel);
+        } else {
+          const box = el("div", "memo-editor-box");
+          box.append(
+            el(
+              "div",
+              "memo-editor-caption",
+              "Obsidian 본문 에디터 (안 2에서는 바로 자유 메모만 표시됨)",
+            ),
+          );
+          const ta = el("textarea", "memo-textarea");
+          ta.value = state.memo;
+          ta.placeholder = "자유 메모 작성...";
+          ta.oninput = () => {
+            state.memo = ta.value;
+            updatePreview();
+          };
+          box.append(ta);
+          root.append(box);
+        }
+
+        // 10. Backlinks panel
+        const { panel: connPanel, body: connBody } = makePanel(
+          "연결",
+          state.oauth.length + state.related.length,
+        );
+        const connRow = el("div", "oauth-row");
+        [...state.related, ...state.oauth.map((o) => ({ glyph: "⚿", ...o }))].forEach((ref) => {
+          const c = el("span", "atlas-chip");
+          c.append(
+            el("span", "atlas-chip-glyph", ref.glyph),
+            el("span", "", ref.title),
+            el("span", "atlas-chip-id", ref.id),
+          );
+          connRow.append(c);
+        });
+        if (!connRow.children.length) connRow.append(el("span", "atlas-chip", "연결된 객체 없음"));
+        connBody.append(connRow);
+        root.append(connPanel);
+
+        updatePreview();
+      }
+
+      function makeEnvTextarea(item, onBlurRestore) {
+        const ta = el("textarea", "key-env-area");
+        ta.value = item.value;
+        ta.placeholder = "KEY=value\nANOTHER_KEY=value";
+        ta.oninput = () => {
+          item.value = ta.value;
+          updatePreview();
+        };
+        if (onBlurRestore) ta.onblur = onBlurRestore;
+        return ta;
+      }
+
+      function makePanel(title, count, tip) {
+        const panel = el("section", "atlas-panel");
+        const head = el("div", "atlas-panel-head");
+        head.append(el("span", "", title));
+        if (count !== undefined) head.append(el("span", "atlas-panel-count", String(count)));
+        if (tip) head.append(el("span", "focus-tip", tip));
+        const body = el("div", "atlas-panel-body");
+        panel.append(head, body);
+        return { panel, body };
+      }
+
+      function el(tag, cls = "", text = "") {
+        const node = document.createElement(tag);
+        if (cls) node.className = cls;
+        if (text) node.textContent = text;
+        return node;
+      }
+
+      // Wire top controls
+      document.querySelectorAll("#presetSeg button").forEach((btn) => {
+        btn.onclick = () => {
+          document
+            .querySelectorAll("#presetSeg button")
+            .forEach((b) => b.classList.remove("is-active"));
+          btn.classList.add("is-active");
+          state = PRESETS[btn.dataset.preset]();
+          render();
+        };
+      });
+
+      document.querySelectorAll("#storageSeg button").forEach((btn) => {
+        btn.onclick = () => {
+          document
+            .querySelectorAll("#storageSeg button")
+            .forEach((b) => b.classList.remove("is-active"));
+          btn.classList.add("is-active");
+          storageMode = btn.dataset.storage;
+          render();
+        };
+      });
+
+      document.getElementById("togglePreviewBtn").onclick = (e) => {
+        const ws = document.getElementById("workspace");
+        ws.classList.toggle("hide-preview");
+        e.target.classList.toggle("is-active", !ws.classList.contains("hide-preview"));
+      };
+
+      document.getElementById("toggleThemeBtn").onclick = (e) => {
+        const dark = document.documentElement.classList.toggle("theme-dark");
+        e.target.textContent = dark ? "라이트 모드" : "다크 모드";
+      };
+
+      render();
+    </script>
+  </body>
+</html>

@@ -12,6 +12,7 @@ Read this file first when looking for project docs. A doc not listed here does n
 
 | Story                                               | Goal                                                                         | Status      | Started    | Updated    |
 | :-------------------------------------------------- | :--------------------------------------------------------------------------- | :---------- | :--------- | :--------- |
+| [`261227-atlas-key`](./story/261227-atlas-key/)     | Atlas에 API key·아이디·비밀번호·OAuth·`.env`를 관리하는 `Key` 타입 추가      | Done        | 2026-12-27 | 2026-12-27 |
 | [`261221-tracker-ids`](./story/261221-tracker-ids/) | 트래커 ID·제목을 파일 이름 하나로 모으고 관계를 wikilink로 저장              | Done        | 2026-12-21 | 2026-12-21 |
 | [`261221-atlas`](./story/261221-atlas/)             | Capacities·Anytype식 객체 기반 노트 플러그인 `minutiae-atlas` 추가           | In Progress | 2026-12-21 | 2026-12-21 |
 | [`261218-tracker-ux`](./story/261218-tracker-ux/)   | PRJ-12 트래커 UX/UI 개선 todo 이슈 5건 반영                                  | Done        | 2026-12-18 | 2026-12-18 |
