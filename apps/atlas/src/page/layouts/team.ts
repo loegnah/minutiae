@@ -36,7 +36,6 @@ export function teamModel({ object, graph }: ModelEnv): TeamModel {
 }
 
 function above(ctx: LayoutContext, model: TeamModel, container: HTMLElement): void {
-  const { openObject } = ctx.actions;
   objectHeader(container, ctx, { hiddenKeys: [CREATED_KEY] });
 
   const people = panel(container, {
@@ -56,7 +55,8 @@ function above(ctx: LayoutContext, model: TeamModel, container: HTMLElement): vo
     personCard(peopleGrid, {
       name: ref.title,
       role,
-      onOpen: (newLeaf) => openObject(ref.path, newLeaf),
+      onOpen: (newLeaf) => ctx.actions.openObject(ref.path, newLeaf),
+      onContextMenu: (event) => ctx.actions.showObjectMenu(ref.path, event),
     });
   }
 
@@ -64,11 +64,11 @@ function above(ctx: LayoutContext, model: TeamModel, container: HTMLElement): vo
   const initiatives = panel(related, { title: "담당 initiative", count: model.initiatives.length });
   objectList(
     initiatives.body,
-    model.initiatives.map((ref) => objectListItem(ref, openObject)),
+    model.initiatives.map((ref) => objectListItem(ref, ctx.actions)),
     "담당 initiative 없음",
   );
   const meetings = panel(related, { title: "최근 meeting", count: model.meetingCount });
-  objectList(meetings.body, datedItems(model.meetings, openObject), "meeting 없음");
+  objectList(meetings.body, datedItems(model.meetings, ctx.actions), "meeting 없음");
   memoBar(container, ctx);
 }
 

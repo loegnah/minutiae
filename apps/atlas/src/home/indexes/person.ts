@@ -1,6 +1,6 @@
 import { personOverview, stringField } from "../../objectGraph";
 import { type ObjectRef, refOf } from "../../objectIndex";
-import { avatar, makeOpenable, objectList } from "../../page/blocks";
+import { avatar, bindContextMenu, makeOpenable, objectList } from "../../page/blocks";
 import { dateOnly, monthDay } from "../../page/format";
 import { DATE_KEY } from "../../page/layouts/common";
 import {
@@ -97,6 +97,7 @@ export const personIndex = defineIndex<PersonIndexModel>({
           text: `마지막 미팅 ${person.lastMeeting ?? "—"}`,
         });
         makeOpenable(element, (newLeaf) => actions.openObject(person.ref.path, newLeaf));
+        bindContextMenu(element, (event) => actions.showObjectMenu(person.ref.path, event));
       }
     }
   },

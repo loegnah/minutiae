@@ -1,11 +1,14 @@
 import { extractNoteBody } from "@minutiae/shared/noteBody";
 import { secretTogglePath } from "@minutiae/shared/objectFolders";
 import { TRACKER_PLUGIN_ID } from "@minutiae/shared/trackerApi";
-import { Notice, getLinkpath } from "obsidian";
+import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
+import { Menu, Notice, Platform, getLinkpath } from "obsidian";
 import type { App } from "obsidian";
 
+import { promptRename } from "../dialogs";
 import { chooseObjectRef, createFromPlan } from "../objectCreator";
 import type { ObjectIndex } from "../objectIndex";
+import { buildObjectMenuItems } from "../objectMenu";
 import { ensureVaultFolder } from "../obsidianVault";
 import type { PageActions } from "./context";
 import { titleRenamePath } from "./fieldEditors";
@@ -24,11 +27,17 @@ interface AppWithCommands {
   commands: { executeCommandById(id: string): boolean };
 }
 
+export interface FavoriteActions {
+  has(path: string): boolean;
+  toggle(path: string): void;
+}
+
 export function createPageActions(
   app: App,
   objects: ObjectIndex,
   openTypeIndex: PageActions["openTypeIndex"],
   openObject: PageActions["openObject"],
+  favorites: FavoriteActions,
 ): PageActions {
   const { vault, workspace, metadataCache, fileManager } = app;
   let bodyWriteChain: Promise<void> = Promise.resolve();
@@ -41,8 +50,53 @@ export function createPageActions(
     }
     void workspace.openLinkText(linktext, sourcePath, newLeaf);
   };
-  return {
+  const actions: PageActions = {
     openObject,
+    showObjectMenu(path, event) {
+      const object = objects.get(path);
+      if (!object) return;
+      const items = buildObjectMenuItems(object, {
+        isPhone: Platform.isPhone,
+        isFavorite: (targetPath) => favorites.has(targetPath),
+        openObject,
+        openInTracker: () => actions.openInTracker(),
+        renameObject: (target) => {
+          void promptRename(app, `Rename ${TYPE_LOOKS[target.type].label}`, target.title)
+            .then(async (nextTitle) => {
+              if (!nextTitle) return;
+              await actions.renameTitle(objects.get(target.path) ?? target, nextTitle);
+            })
+            .catch((error) => {
+              console.error("Minutiae Atlas: could not rename the note.", error);
+              new Notice(error instanceof Error ? error.message : "Could not rename the note.");
+            });
+        },
+        toggleFavorite: (targetPath) => favorites.toggle(targetPath),
+        toggleSecret: (target, secret) => {
+          const latest = objects.get(target.path) ?? target;
+          void actions.setSecret(latest, secret).then((movedTo) => {
+            if (!movedTo) return;
+            new Notice(
+              secret
+                ? `Moved "${latest.title}" to Secret.`
+                : `Removed "${latest.title}" from Secret.`,
+            );
+          });
+        },
+        deleteObject: (target) => {
+          void actions.deleteObject(target.path);
+        },
+      });
+      const menu = new Menu();
+      for (const spec of items) {
+        if (spec.separatorBefore) menu.addSeparator();
+        menu.addItem((item) => {
+          item.setTitle(spec.title).setIcon(spec.icon).onClick(spec.onClick);
+          if (spec.warning) item.setWarning(true);
+        });
+      }
+      menu.showAtMouseEvent(event);
+    },
     openLink,
 
     async renameTitle(object, title) {
@@ -55,6 +109,21 @@ export function createPageActions(
       }
       await fileManager.renameFile(file, nextPath);
       return true;
+    },
+
+    async deleteObject(path) {
+      const file = vault.getFileByPath(path);
+      if (!file) return false;
+      const label = objects.get(path)?.title ?? file.basename;
+      try {
+        await fileManager.trashFile(file);
+        new Notice(`Deleted "${label}".`);
+        return true;
+      } catch (error) {
+        console.error("Minutiae Atlas: could not delete the note.", error);
+        new Notice(error instanceof Error ? error.message : "Could not delete the note.");
+        return false;
+      }
     },
 
     async setSecret(object, secret) {
@@ -183,4 +252,5 @@ export function createPageActions(
       return () => picker.close();
     },
   };
+  return actions;
 }

@@ -4,7 +4,7 @@ import { stringField } from "../../objectGraph";
 import { type AtlasObject, type ObjectRef, refOf } from "../../objectIndex";
 import {
   type ListItem,
-  type OpenObject,
+  type ObjectActions,
   type TimelineItem,
   actionButton,
   collapsedMemo,
@@ -54,25 +54,28 @@ export function toDated(object: AtlasObject): DatedRef {
   return { ref: refOf(object), date: dateOnly(object.frontmatter[DATE_KEY]) };
 }
 
-export function rowItems(rows: readonly RefRow[], openObject: OpenObject): ListItem[] {
-  return rows.map(({ ref, badge, via }) => objectListItem(ref, openObject, { badge, via }));
+export function rowItems(rows: readonly RefRow[], actions: ObjectActions): ListItem[] {
+  return rows.map(({ ref, badge, via }) => objectListItem(ref, actions, { badge, via }));
 }
 
 /** Dated rows show the month and day at the end. */
-export function datedItems(rows: readonly DatedRef[], openObject: OpenObject): ListItem[] {
+export function datedItems(rows: readonly DatedRef[], actions: ObjectActions): ListItem[] {
   return rows.map(({ ref, date }) =>
-    objectListItem(ref, openObject, { via: monthDay(date) ?? undefined }),
+    objectListItem(ref, actions, { via: monthDay(date) ?? undefined }),
   );
 }
 
 /** The first row is the latest point. */
-export function timelineItems(rows: readonly DatedRef[], openObject: OpenObject): TimelineItem[] {
+export function timelineItems(rows: readonly DatedRef[], actions: ObjectActions): TimelineItem[] {
   return rows.map(({ ref, date }, at) => ({
     date: date ?? undefined,
     title: ref.title,
     id: ref.id,
     now: at === 0,
-    onOpen: (newLeaf) => openObject(ref.path, newLeaf),
+    onOpen: (newLeaf) => actions.openObject(ref.path, newLeaf),
+    onContextMenu: actions.showObjectMenu
+      ? (event) => actions.showObjectMenu?.(ref.path, event)
+      : undefined,
   }));
 }
 

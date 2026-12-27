@@ -31,7 +31,6 @@ export function personModel({ object, graph }: ModelEnv): PersonModel {
 }
 
 function above(ctx: LayoutContext, model: PersonModel, container: HTMLElement): void {
-  const { openObject } = ctx.actions;
   objectHeader(container, ctx, {
     hiddenKeys: [CREATED_KEY],
     before: (element) => avatar(element, ctx.object.title, true),
@@ -45,10 +44,10 @@ function above(ctx: LayoutContext, model: PersonModel, container: HTMLElement): 
 
   const columns = layoutGrid(container, "side");
   const meetings = panel(columns, { title: "함께한 미팅", count: model.meetings.length });
-  timeline(meetings.body, timelineItems(model.meetings, openObject));
+  timeline(meetings.body, timelineItems(model.meetings, ctx.actions));
 
   const decisions = panel(columns, { title: "관련 decision", count: model.decisions.length });
-  objectList(decisions.body, rowItems(model.decisions, openObject), "decision 없음");
+  objectList(decisions.body, rowItems(model.decisions, ctx.actions), "decision 없음");
   memoBar(container, ctx);
 }
 

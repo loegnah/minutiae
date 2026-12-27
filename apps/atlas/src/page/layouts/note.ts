@@ -22,7 +22,7 @@ function below(ctx: LayoutContext, model: NoteModel, container: HTMLElement): vo
   const { body } = panel(container, { title: "연결", count: model.connected.length });
   body.addClass("atlas-row");
   if (model.connected.length === 0) chip(body, { label: "연결된 객체 없음" });
-  for (const ref of model.connected) objectChip(body, ref, ctx.actions.openObject);
+  for (const ref of model.connected) objectChip(body, ref, ctx.actions);
 }
 
 export const noteLayout = defineLayout<NoteModel>({ model: noteModel, above, below });

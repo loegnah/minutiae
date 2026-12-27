@@ -62,6 +62,7 @@ export const initiativeIndex = defineIndex<InitiativeIndexModel>({
         status: item.status,
         swatch: item.color,
         onOpen: (newLeaf) => actions.openObject(item.ref.path, newLeaf),
+        onContextMenu: (event) => actions.showObjectMenu(item.ref.path, event),
       });
       metaLine(body, [
         `▣ ${item.activeProjects} projects`,

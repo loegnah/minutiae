@@ -19,6 +19,10 @@ function click(element: FakeElement): void {
   element.dispatch("click", { metaKey: false, ctrlKey: false });
 }
 
+function rightClick(element: FakeElement): void {
+  element.dispatch("contextmenu", { preventDefault() {}, stopPropagation() {} });
+}
+
 function rendered(prepared: PreparedIndex, source = env) {
   const root = fakeRoot();
   const fake = homeContext(source);
@@ -411,6 +415,86 @@ describe("key index", () => {
     expect(prepare("key", { chips: new Set(["kind:env"]) }, keyEnv).firstPath).toContain(
       "KEY-2 Claude",
     );
+  });
+});
+
+describe("index context menus", () => {
+  it("opens the object context menu on right-click across every type index", () => {
+    const noteView = rendered(prepare("note"));
+    rightClick(
+      noteView.root
+        .find("atlas-list")
+        .all()
+        .find((el) => el.tag === "li")!,
+    );
+    expect(noteView.contextMenus).toEqual([expect.stringContaining("NOTE-1 Alpha")]);
+
+    const decisionView = rendered(prepare("decision"));
+    const decisionRows = decisionView.root
+      .find("atlas-table")
+      .all()
+      .filter((el) => el.tag === "tr");
+    rightClick(decisionRows[1]);
+    rightClick(decisionRows[1].find("atlas-chip"));
+    rightClick(decisionRows[2].find("atlas-via-cell"));
+    expect(decisionView.contextMenus).toEqual([
+      expect.stringContaining("DEC-2 Plan"),
+      expect.stringContaining("INI-1 Core"),
+      expect.stringContaining("DEC-1 Old way"),
+    ]);
+
+    const meetingView = rendered(prepare("meeting"));
+    rightClick(meetingView.root.findAll("atlas-day")[0]);
+    expect(meetingView.contextMenus).toEqual([expect.stringContaining("MTG-2 Second")]);
+
+    const toolView = rendered(prepare("tool"));
+    rightClick(toolView.root.findAll("atlas-card")[0]);
+    expect(toolView.contextMenus).toEqual([expect.stringContaining("TOOL-2 Raindrop")]);
+
+    const personView = rendered(prepare("person"));
+    rightClick(personView.root.findAll("atlas-pcard")[0]);
+    expect(personView.contextMenus).toEqual([expect.stringContaining("PER-1 Kim")]);
+
+    const teamView = rendered(prepare("team"));
+    rightClick(teamView.root.findAll("atlas-card")[0]);
+    expect(teamView.contextMenus).toEqual([expect.stringContaining("TEAM-1 Acme")]);
+
+    const initiativeView = rendered(prepare("initiative"));
+    rightClick(initiativeView.root.findAll("atlas-card")[0]);
+    expect(initiativeView.contextMenus).toEqual([expect.stringContaining("INI-1 Core")]);
+
+    const projectView = rendered(prepare("project"));
+    rightClick(projectView.root.findAll("atlas-card")[0]);
+    expect(projectView.contextMenus).toEqual([expect.stringContaining("PRJ-1 P1")]);
+
+    const issueView = rendered(prepare("issue"));
+    const issueRow = issueView.root
+      .find("atlas-table")
+      .all()
+      .filter((el) => el.tag === "tr")[1];
+    rightClick(issueRow);
+    rightClick(issueRow.findAll("atlas-chip")[0]);
+    rightClick(issueRow.findAll("atlas-chip")[1]);
+    expect(issueView.contextMenus).toEqual([
+      expect.stringContaining("ISS-1 I1"),
+      expect.stringContaining("PRJ-1 P1"),
+      expect.stringContaining("DEC-2 Plan"),
+    ]);
+
+    const keyNotes = [
+      {
+        path: "minutiae/object/key/secrets/KEY-1 Google.md",
+        basename: "KEY-1 Google",
+        frontmatter: { mnt_object: "key" },
+        frontmatterLinks: [],
+        links: [],
+        listItems: [],
+      },
+    ];
+    const keySource = homeEnv(keyNotes, {});
+    const keyView = rendered(prepare("key", {}, keySource), keySource);
+    rightClick(keyView.root.findAll("atlas-card")[0]);
+    expect(keyView.contextMenus).toEqual(["minutiae/object/key/secrets/KEY-1 Google.md"]);
   });
 });
 

@@ -52,7 +52,7 @@ function below(ctx: LayoutContext, model: IssueModel, container: HTMLElement): v
   const { body } = panel(container, { title: "연결된 문서", count: model.documents.length });
   objectList(
     body,
-    model.documents.map((ref) => objectListItem(ref, ctx.actions.openObject)),
+    model.documents.map((ref) => objectListItem(ref, ctx.actions)),
     "연결된 문서 없음",
   );
 }

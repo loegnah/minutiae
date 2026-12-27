@@ -1,6 +1,6 @@
 import { meetingAttendees } from "../../objectGraph";
 import { type ObjectRef, refOf } from "../../objectIndex";
-import { avatarGroup, miniTrack, objectList, panel } from "../../page/blocks";
+import { avatarGroup, bindContextMenu, miniTrack, objectList, panel } from "../../page/blocks";
 import { clockLabel, dateOnly, parseDate } from "../../page/format";
 import { DATE_KEY } from "../../page/layouts/common";
 import { chipIdOf, compareIdsDescending, defineIndex, linkedObject, parentChips } from "../common";
@@ -107,6 +107,7 @@ export const meetingIndex = defineIndex<MeetingIndexModel>({
       groupHead(agenda, month.label, month.rows.length);
       for (const row of month.rows) {
         const day = agenda.createDiv({ cls: row.upcoming ? "atlas-day is-upcoming" : "atlas-day" });
+        bindContextMenu(day, (event) => actions.showObjectMenu(row.ref.path, event));
         const date = day.createDiv({ cls: "atlas-day-date" });
         date.createSpan({ text: row.date ?? "—" });
         if (row.when) date.createEl("small", { text: row.when });

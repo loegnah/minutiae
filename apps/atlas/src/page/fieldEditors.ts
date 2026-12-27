@@ -215,6 +215,7 @@ function renderLinkChips(parent: HTMLElement, row: FieldRow, env: FieldEditorEnv
         target
           ? env.actions.openObject(target.path, newLeaf)
           : env.actions.openLink(link.linktext, env.object.path, newLeaf),
+      onContextMenu: target ? (event) => env.actions.showObjectMenu(target.path, event) : undefined,
     });
     if (row.readOnly) return;
     const remove = element.createSpan({ cls: "atlas-chip-remove", text: "×" });

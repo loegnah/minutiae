@@ -94,6 +94,7 @@ export const keyIndex = defineIndex<KeyIndexModel>({
         glyph: TYPE_LOOKS.key.glyph,
         aside: item.secret ? "🔒 Secret" : undefined,
         onOpen: (newLeaf) => actions.openObject(item.ref.path, newLeaf),
+        onContextMenu: (event) => actions.showObjectMenu(item.ref.path, event),
       });
       if (item.description) body.createDiv({ cls: "atlas-card-sub", text: item.description });
       const parts = summaryParts(item);

@@ -444,6 +444,9 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
           target
             ? ctx.actions.openObject(target.path, newLeaf)
             : ctx.actions.openLink(link.linktext, ctx.object.path, newLeaf),
+        onContextMenu: target
+          ? (event) => ctx.actions.showObjectMenu(target.path, event)
+          : undefined,
       });
       const remove = element.createSpan({ cls: "atlas-chip-remove", text: "×" });
       remove.setAttr("role", "button");
@@ -742,7 +745,7 @@ function below(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
   const { body } = panel(container, { title: "연결", count: model.connected.length });
   body.addClass("atlas-row");
   if (model.connected.length === 0) chip(body, { label: "연결된 객체 없음" });
-  for (const ref of model.connected) objectChip(body, ref, ctx.actions.openObject);
+  for (const ref of model.connected) objectChip(body, ref, ctx.actions);
 }
 
 export const keyLayout = defineLayout<KeyModel>({

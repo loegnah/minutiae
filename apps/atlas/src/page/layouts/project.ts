@@ -70,7 +70,6 @@ export function projectModel({ object, graph }: ModelEnv): ProjectModel {
 }
 
 function above(ctx: LayoutContext, model: ProjectModel, container: HTMLElement): void {
-  const { openObject } = ctx.actions;
   objectHeader(container, ctx, {
     hiddenKeys: [CREATED_KEY, STATUS_KEY, "mnt_color"],
     before: (element) => {
@@ -90,13 +89,13 @@ function above(ctx: LayoutContext, model: ProjectModel, container: HTMLElement):
     count: model.issueCount,
     actions: (header) => header.createSpan({ cls: "atlas-lock", text: "read-only" }),
   });
-  kanban(issues.body, model.columns, openObject);
+  kanban(issues.body, model.columns, ctx.actions);
 
   const related = layoutGrid(container, "two");
   const decisions = panel(related, { title: "decision", count: model.decisions.length });
-  objectList(decisions.body, rowItems(model.decisions, openObject), "decision 없음");
+  objectList(decisions.body, rowItems(model.decisions, ctx.actions), "decision 없음");
   const meetings = panel(related, { title: "meeting", count: model.meetings.length });
-  objectList(meetings.body, datedItems(model.meetings, openObject), "meeting 없음");
+  objectList(meetings.body, datedItems(model.meetings, ctx.actions), "meeting 없음");
   memoBar(container, ctx);
 }
 

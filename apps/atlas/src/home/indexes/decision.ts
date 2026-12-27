@@ -87,6 +87,7 @@ export const decisionIndex = defineIndex<DecisionIndexModel>({
       ["ID", "제목", "상태", "날짜", "initiative", "대체"],
       model.rows.map((row) => ({
         dim: row.superseded,
+        onContextMenu: (event) => actions.showObjectMenu(row.ref.path, event),
         cells: [
           linkCell(row.ref.id ?? "", open(row.ref), "atlas-idc"),
           linkCell(row.ref.title, open(row.ref), "atlas-tt"),
@@ -96,7 +97,7 @@ export const decisionIndex = defineIndex<DecisionIndexModel>({
           },
           textCell(row.date ?? "—", "atlas-figure-cell"),
           (cell) => {
-            if (row.initiative) objectChip(cell, row.initiative, actions.openObject);
+            if (row.initiative) objectChip(cell, row.initiative, actions);
             else emptyCell(cell);
           },
           (cell) => replacementLinks(cell, row, actions),
@@ -123,6 +124,7 @@ function replacementLinks(
         link.text,
         (newLeaf) => actions.openObject(link.ref.path, newLeaf),
         "atlas-via-cell",
+        (event) => actions.showObjectMenu(link.ref.path, event),
       )(cell);
   }
 }

@@ -3,6 +3,7 @@ import { setIcon } from "obsidian";
 import { ATLAS_NAV } from "./home/nav";
 import { type AtlasScreen, HOME_SCREEN } from "./home/types";
 import { objectKeyOf } from "./objectKeys";
+import { type ContextMenuHandler, bindContextMenu } from "./page/blocks";
 import type { ObjectType } from "./schema";
 import {
   type DefaultViewModel,
@@ -26,6 +27,7 @@ export interface AtlasSidebarDeps extends SidebarSources {
   current(): SidebarCurrent;
   openScreen(screen: AtlasScreen, newTab: boolean): void;
   openObject(path: string, newTab: boolean): void;
+  showObjectMenu(path: string, event: MouseEvent): void;
   addFavorite(): void;
   /** `initiativePath` is null for a record without an initiative. */
   createRecord(type: ObjectType, initiativePath: string | null): void;
@@ -50,6 +52,7 @@ interface ButtonOptions {
   /** Names the button in its pane, so that it keeps the focus through a redraw. */
   key: string;
   onOpen: (newTab: boolean) => void;
+  onContextMenu?: ContextMenuHandler;
   text?: string;
   /** For a button that only shows an icon. */
   label?: string;
@@ -66,6 +69,7 @@ function createButton(parent: HTMLElement, className: string, options: ButtonOpt
   button.addEventListener("auxclick", (evt) => {
     if (evt.button === 1) options.onOpen(true);
   });
+  bindContextMenu(button, options.onContextMenu);
   return button;
 }
 
@@ -128,6 +132,7 @@ class SidebarPainter {
     for (const { path, title, initiatives } of teams) {
       const { root } = this.section(title, {
         onOpen: path === null ? undefined : (newTab) => this.deps.openObject(path, newTab),
+        onContextMenu: path === null ? undefined : (event) => this.deps.showObjectMenu(path, event),
       });
       if (initiatives.length === 0) this.empty(root, "Initiative 없음");
       else {
@@ -144,11 +149,12 @@ class SidebarPainter {
 
   private initiativeView({ choices, selectedKey, selected, sections }: InitiativeViewModel): void {
     const chips = createEl(this.pane, "div", "minutiae-atlas-chips");
-    for (const { key, title, color } of choices) {
+    for (const { key, path, title, color } of choices) {
       const chip = createButton(chips, "minutiae-atlas-chip", {
         key: `chip:${key}`,
         text: title,
         onOpen: () => this.setState({ initiative: key }),
+        onContextMenu: path === null ? undefined : (event) => this.deps.showObjectMenu(path, event),
       });
       if (color) chip.style.setProperty("--atlas-type-color", color);
       chip.setAttribute("aria-pressed", String(key === selectedKey));
@@ -158,6 +164,7 @@ class SidebarPainter {
       this.section(selected.title, {
         count: selected.team,
         onOpen: (newTab) => this.deps.openObject(selected.path, newTab),
+        onContextMenu: (event) => this.deps.showObjectMenu(selected.path, event),
       }).root.classList.add("is-title");
     }
     for (const { type, label, items } of sections) {
@@ -196,7 +203,15 @@ class SidebarPainter {
 
   private section(
     label: string,
-    { count, onOpen }: { count?: string; onOpen?: (newTab: boolean) => void } = {},
+    {
+      count,
+      onOpen,
+      onContextMenu,
+    }: {
+      count?: string;
+      onOpen?: (newTab: boolean) => void;
+      onContextMenu?: ContextMenuHandler;
+    } = {},
   ): { root: HTMLElement; head: HTMLElement } {
     const root = createEl(this.pane, "div", "minutiae-atlas-nav-section");
     const head = createEl(root, "div", "minutiae-atlas-nav-heading");
@@ -205,6 +220,7 @@ class SidebarPainter {
         key: `heading:${label}`,
         text: label,
         onOpen,
+        onContextMenu,
       });
     } else createEl(head, "span", "minutiae-atlas-nav-heading-label", label);
     if (count) createEl(head, "span", "minutiae-atlas-nav-heading-count", count);
@@ -226,6 +242,7 @@ class SidebarPainter {
         isActive: item.path === this.current.path,
         onOpen: (newTab) => this.openItem(item, newTab),
       });
+      bindContextMenu(row, (event) => this.deps.showObjectMenu(item.path, event));
       this.star(row, group, item);
     }
   }
@@ -260,6 +277,7 @@ class SidebarPainter {
     const grid = createEl(parent, "div", "minutiae-atlas-tiles");
     for (const item of items) {
       const cell = createEl(grid, "div", "minutiae-atlas-nav-row");
+      bindContextMenu(cell, (event) => this.deps.showObjectMenu(item.path, event));
       const button = createButton(cell, "minutiae-atlas-tile", {
         key: `${group}:${item.path}`,
         onOpen: (newTab) => open(item, newTab),

@@ -153,7 +153,7 @@ function renderResults(ctx: HomeContext, model: HomeModel, container: HTMLElemen
   objectList(
     body,
     (model.results ?? []).map(({ ref, typeLabel }) =>
-      objectListItem(ref, ctx.actions.openObject, { via: typeLabel }),
+      objectListItem(ref, ctx.actions, { via: typeLabel }),
     ),
     "일치하는 객체 없음",
   );
@@ -164,7 +164,7 @@ export function renderHome(ctx: HomeContext, model: HomeModel, container: HTMLEl
     renderResults(ctx, model, container);
     return;
   }
-  const { openObject } = ctx.actions;
+  const { actions } = ctx;
   for (const group of model.groups) {
     groupHead(container, group.label);
     const grid = layoutGrid(container, "three");
@@ -184,7 +184,7 @@ export function renderHome(ctx: HomeContext, model: HomeModel, container: HTMLEl
   const recent = panel(columns, { title: "최근 수정", count: model.recent.length });
   objectList(
     recent.body,
-    model.recent.map(({ ref, ago }) => objectListItem(ref, openObject, { via: ago })),
+    model.recent.map(({ ref, ago }) => objectListItem(ref, actions, { via: ago })),
     "수정한 객체 없음",
   );
 
@@ -193,18 +193,19 @@ export function renderHome(ctx: HomeContext, model: HomeModel, container: HTMLEl
   objectList(
     proposed.body,
     model.proposed.map((ref) => ({
-      ...objectListItem(ref, openObject),
+      ...objectListItem(ref, actions),
       badge: "proposed",
     })),
     "검토 대기 없음",
   );
-  const actions = panel(side, { title: "열린 액션 아이템", count: model.openActionCount });
+  const openActions = panel(side, { title: "열린 액션 아이템", count: model.openActionCount });
   objectList(
-    actions.body,
+    openActions.body,
     model.openActions.map(({ text, meeting }) => ({
       title: `☐ ${text}`,
       via: meeting.id ?? meeting.title,
-      onOpen: (newLeaf: boolean) => openObject(meeting.path, newLeaf),
+      onOpen: (newLeaf: boolean) => actions.openObject(meeting.path, newLeaf),
+      onContextMenu: (event: MouseEvent) => actions.showObjectMenu(meeting.path, event),
     })),
     "열린 액션 아이템 없음",
   );

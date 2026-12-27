@@ -42,6 +42,7 @@ export const toolIndex = defineIndex<ToolIndexModel>({
         glyph: "⬡",
         aside: item.kind ?? undefined,
         onOpen: (newLeaf) => actions.openObject(item.ref.path, newLeaf),
+        onContextMenu: (event) => actions.showObjectMenu(item.ref.path, event),
       });
       if (item.description) body.createDiv({ cls: "atlas-card-sub", text: item.description });
     }

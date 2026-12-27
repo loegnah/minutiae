@@ -70,7 +70,7 @@ export const projectIndex = defineIndex<ProjectIndexModel>({
       const label = group.initiative ? `◆ ${group.initiative.title}` : "initiative 없음";
       groupHead(body, label, group.rows.length);
       const grid = layoutGrid(body, "three");
-      for (const row of group.rows) projectCard(grid, row, actions.openObject);
+      for (const row of group.rows) projectCard(grid, row, actions);
     }
   },
 });

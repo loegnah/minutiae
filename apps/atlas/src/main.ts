@@ -138,6 +138,13 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
       this.objects,
       (type, newTab) => void this.openScreen(type, newTab),
       (path, newLeaf) => this.openObject(path, newLeaf),
+      {
+        has: (path) => this.favorites.has(path),
+        toggle: (path) => {
+          this.favorites.toggle(path);
+          this.sidebar.refresh();
+        },
+      },
     );
     const pages = new PageMounter(
       this.app,
@@ -217,6 +224,7 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
           this.openObject(path, newTab);
           if (Platform.isPhone) workspace.leftSplit.collapse();
         },
+        showObjectMenu: (path, event) => actions.showObjectMenu(path, event),
         addFavorite: () => void this.addFavorite(actions),
         createRecord: (type, initiativePath) => {
           const plan = initiativePath

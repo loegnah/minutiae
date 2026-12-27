@@ -7,7 +7,7 @@ import {
   meetingProjects,
 } from "../../objectGraph";
 import { type AtlasObject, type ObjectRef, refOf } from "../../objectIndex";
-import { actionButton, avatarGroup, objectList, panel } from "../blocks";
+import { actionButton, avatarGroup, bindContextMenu, objectList, panel } from "../blocks";
 import { type LayoutContext, type ModelEnv, defineLayout } from "../context";
 import { dateOnly, formatDuration, formatWhen, monthDay, plainTaskText } from "../format";
 import { objectHeader } from "../header";
@@ -78,13 +78,14 @@ function neighborButton(
       : link
         ? `${name} →`
         : "다음 미팅 없음 →";
-  actionButton(parent, {
+  const button = actionButton(parent, {
     label,
     disabled: link === null,
     onClick: () => {
       if (link) ctx.actions.openObject(link.ref.path, false);
     },
   });
+  if (link) bindContextMenu(button, (event) => ctx.actions.showObjectMenu(link.ref.path, event));
 }
 
 /** Asks for a project when the meeting's initiative has any, then makes the issue. */
@@ -147,7 +148,7 @@ function below(ctx: LayoutContext, model: MeetingModel, container: HTMLElement):
     title: "이 미팅에서 나온 것",
     count: model.outputs.length,
   });
-  objectList(outputsPanel.body, rowItems(model.outputs, ctx.actions.openObject), "아직 없음");
+  objectList(outputsPanel.body, rowItems(model.outputs, ctx.actions), "아직 없음");
 }
 
 export const meetingLayout = defineLayout<MeetingModel>({

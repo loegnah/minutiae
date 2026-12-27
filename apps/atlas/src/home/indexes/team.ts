@@ -44,6 +44,7 @@ export const teamIndex = defineIndex<TeamIndexModel>({
         id: item.ref.id,
         glyph: "▦",
         onOpen: (newLeaf) => actions.openObject(item.ref.path, newLeaf),
+        onContextMenu: (event) => actions.showObjectMenu(item.ref.path, event),
       });
       if (item.description) body.createDiv({ cls: "atlas-card-sub", text: item.description });
       if (item.people.length > 0) avatarGroup(body, item.people);

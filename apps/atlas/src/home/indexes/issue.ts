@@ -100,12 +100,13 @@ export const issueIndex = defineIndex<IssueIndexModel>({
       body,
       ["ID", "제목", "상태", "project", "연결"],
       model.rows.map((row) => ({
+        onContextMenu: (event) => actions.showObjectMenu(row.ref.path, event),
         cells: [
           linkCell(row.ref.id ?? "", open(row.ref), "atlas-idc"),
           linkCell(row.ref.title, open(row.ref), "atlas-tt"),
           (cell) => statusBadge(cell, row.status),
           (cell) => {
-            if (row.project) objectChip(cell, row.project, actions.openObject);
+            if (row.project) objectChip(cell, row.project, actions);
             else emptyCell(cell);
           },
           (cell) => {
@@ -115,6 +116,7 @@ export const issueIndex = defineIndex<IssueIndexModel>({
                 label: link.id ?? link.title,
                 glyph: TYPE_LOOKS[link.type].glyph,
                 onOpen: open(link),
+                onContextMenu: (event) => actions.showObjectMenu(link.path, event),
               });
             }
           },

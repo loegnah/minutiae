@@ -88,10 +88,16 @@ describe("block data", () => {
 });
 
 describe("block builders", () => {
-  it("opens the object when its chip is clicked", () => {
+  it("opens the object when its chip is clicked and opens its menu on right-click", () => {
     const root = fakeRoot();
     const opened: [string, boolean][] = [];
-    objectChip(root, decision, (path, newLeaf) => opened.push([path, newLeaf]));
+    const menus: string[] = [];
+    let prevented = false;
+    let stopped = false;
+    objectChip(root, decision, {
+      openObject: (path, newLeaf) => opened.push([path, newLeaf]),
+      showObjectMenu: (path) => menus.push(path),
+    });
     const element = root.find("atlas-chip");
     expect(element.text).toBe("◈Keep idsDEC-3");
     expect(element.attrs.get("role")).toBe("link");
@@ -104,11 +110,21 @@ describe("block builders", () => {
       preventDefault() {},
     });
     element.dispatch("keydown", { key: "a", preventDefault() {} });
+    element.dispatch("contextmenu", {
+      preventDefault() {
+        prevented = true;
+      },
+      stopPropagation() {
+        stopped = true;
+      },
+    });
     expect(opened).toEqual([
       [decision.path, false],
       [decision.path, true],
       [decision.path, false],
     ]);
+    expect(menus).toEqual([decision.path]);
+    expect([prevented, stopped]).toEqual([true, true]);
   });
 
   it("makes a plain chip that does not act as a link", () => {
@@ -269,6 +285,7 @@ describe("composite blocks", () => {
   it("builds kanban columns with counts, empty text, cards that open and a more line", () => {
     const root = fakeRoot();
     const opened: string[] = [];
+    const menus: string[] = [];
     kanban(
       root,
       [
@@ -280,7 +297,7 @@ describe("composite blocks", () => {
           hidden: 1,
         },
       ],
-      (path) => opened.push(path),
+      { openObject: (path) => opened.push(path), showObjectMenu: (path) => menus.push(path) },
     );
     const [todo, done] = root.findAll("atlas-kcol");
     expect(todo.find("atlas-kcol-head").text).toBe("Todo0");
@@ -288,12 +305,17 @@ describe("composite blocks", () => {
     expect(done.find("atlas-kcol-head").text).toBe("Done3");
     expect(done.find("atlas-kmore").text).toBe("+1 more");
     click(done.findAll("atlas-kcard")[1]);
+    done
+      .findAll("atlas-kcard")[0]
+      .dispatch("contextmenu", { preventDefault() {}, stopPropagation() {} });
     expect(opened).toEqual([issueRef("ISS-2", "Two").path]);
+    expect(menus).toEqual([issueRef("ISS-1", "One").path]);
   });
 
   it("builds a chain with arrows, a marked current node and a dashed tail", () => {
     const root = fakeRoot();
     const opened: string[] = [];
+    const menus: string[] = [];
     chain(
       root,
       [
@@ -301,7 +323,7 @@ describe("composite blocks", () => {
         { ref: issueRef("ISS-2", "Now"), status: null, current: true },
       ],
       "아직 대체되지 않음",
-      (path) => opened.push(path),
+      { openObject: (path) => opened.push(path), showObjectMenu: (path) => menus.push(path) },
     );
     expect(root.findAll("atlas-chain-arrow")).toHaveLength(2);
     expect(root.findAll("atlas-node").map((node) => node.hasClass("is-current"))).toEqual([
@@ -312,12 +334,18 @@ describe("composite blocks", () => {
     expect(root.find("is-tail").text).toBe("아직 대체되지 않음");
     click(root.findAll("atlas-node")[0]);
     click(root.findAll("atlas-node")[1]);
+    root
+      .findAll("atlas-node")[0]
+      .dispatch("contextmenu", { preventDefault() {}, stopPropagation() {} });
     expect(opened).toEqual([issueRef("ISS-1", "Old").path]);
+    expect(menus).toEqual([issueRef("ISS-1", "Old").path]);
   });
 
   it("builds a chain without a tail", () => {
     const root = fakeRoot();
-    chain(root, [{ ref: issueRef("ISS-1", "Only"), status: null, current: true }], null, () => {});
+    chain(root, [{ ref: issueRef("ISS-1", "Only"), status: null, current: true }], null, {
+      openObject: () => {},
+    });
     expect(root.findAll("is-tail")).toHaveLength(0);
     expect(root.findAll("atlas-chain-arrow")).toHaveLength(0);
   });

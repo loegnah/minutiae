@@ -10,9 +10,13 @@ import { renderKey } from "./renderKey";
 export interface PageActions {
   /** `newLeaf` is true for a modifier click. */
   openObject(path: string, newLeaf: boolean): void;
+  /** Opens the object's action menu at the mouse event. */
+  showObjectMenu(path: string, event: MouseEvent): void;
   openLink(linktext: string, sourcePath: string, newLeaf: boolean): void;
   /** Resolves false when nothing was renamed. */
   renameTitle(object: AtlasObject, title: string): Promise<boolean>;
+  /** Moves the object's note to trash; resolves false when nothing was deleted. */
+  deleteObject(path: string): Promise<boolean>;
   /** Moves the note into or out of its type's `secrets/` folder; resolves the new path, or null. */
   setSecret(object: AtlasObject, secret: boolean): Promise<string | null>;
   /** Touches only `key` in the frontmatter. */

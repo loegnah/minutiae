@@ -15,6 +15,10 @@ function click(element: FakeElement): void {
   element.dispatch("click", { metaKey: false, ctrlKey: false });
 }
 
+function rightClick(element: FakeElement): void {
+  element.dispatch("contextmenu", { preventDefault() {}, stopPropagation() {} });
+}
+
 describe("time labels", () => {
   const minute = 60 * 1000;
   const hour = 60 * minute;
@@ -165,6 +169,27 @@ describe("home page", () => {
     const none = fakeRoot();
     renderHome(ctx, homeModel(env, "zzz"), none);
     expect(none.find("atlas-empty").text).toBe("일치하는 객체 없음");
+  });
+
+  it("opens the object context menu from home panels and search results", () => {
+    const root = fakeRoot();
+    const { ctx, contextMenus } = homeContext(env);
+    renderHome(ctx, homeModel(env, ""), root);
+    const lists = root.findAll("atlas-list");
+    rightClick(lists[0].findAll("is-link")[0]);
+    rightClick(lists[1].findAll("is-link")[0]);
+    rightClick(lists[2].findAll("is-link")[0]);
+    expect(contextMenus).toEqual([
+      expect.stringContaining("DEC-2 Plan"),
+      expect.stringContaining("DEC-2 Plan"),
+      expect.stringContaining("MTG-1 First"),
+    ]);
+
+    const searchRoot = fakeRoot();
+    const search = homeContext(env);
+    renderHome(search.ctx, homeModel(env, "plan"), searchRoot);
+    rightClick(searchRoot.find("atlas-list").findAll("is-link")[0]);
+    expect(search.contextMenus).toEqual([expect.stringContaining("DEC-2 Plan")]);
   });
 
   it("makes the quick create buttons start a new object of their type", async () => {

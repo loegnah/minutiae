@@ -6,6 +6,10 @@ export interface TitleDialogOptions {
   /** What the input holds when the dialog opens. */
   initial?: string;
   secret?: boolean;
+  /** Defaults to true for object creation; set false for rename. */
+  showSecret?: boolean;
+  placeholder?: string;
+  submitLabel?: string;
 }
 
 export interface TitleDialogResult {
@@ -33,18 +37,21 @@ class TitleModal extends Modal {
     const input = field.createEl("input", {
       type: "text",
       cls: "minutiae-atlas-input",
-      placeholder: "Title of the new note",
+      placeholder: this.options.placeholder ?? "Title of the new note",
       value: this.options.initial ?? "",
     });
 
-    const secretRow = contentEl.createEl("label", { cls: "minutiae-atlas-secret-row" });
-    const secretCheckbox = secretRow.createEl("input", { type: "checkbox" });
-    secretCheckbox.checked = this.options.secret === true;
-    secretRow.createSpan({ cls: "minutiae-atlas-secret-label", text: "Secret" });
-    secretRow.createSpan({
-      cls: "minutiae-atlas-secret-hint",
-      text: "Excluded from AI / MCP",
-    });
+    let secretCheckbox: HTMLInputElement | null = null;
+    if (this.options.showSecret !== false) {
+      const secretRow = contentEl.createEl("label", { cls: "minutiae-atlas-secret-row" });
+      secretCheckbox = secretRow.createEl("input", { type: "checkbox" });
+      secretCheckbox.checked = this.options.secret === true;
+      secretRow.createSpan({ cls: "minutiae-atlas-secret-label", text: "Secret" });
+      secretRow.createSpan({
+        cls: "minutiae-atlas-secret-hint",
+        text: "Excluded from AI / MCP",
+      });
+    }
 
     const submit = () => {
       const title = input.value.trim();
@@ -53,7 +60,7 @@ class TitleModal extends Modal {
         input.focus();
         return;
       }
-      this.settle({ title, secret: secretCheckbox.checked });
+      this.settle({ title, secret: secretCheckbox?.checked === true });
       this.close();
     };
     input.addEventListener("keydown", (event) => {
@@ -65,7 +72,7 @@ class TitleModal extends Modal {
     const actions = contentEl.createDiv({ cls: "minutiae-atlas-modal-actions" });
     actions.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
     actions
-      .createEl("button", { text: "Create", cls: "mod-cta" })
+      .createEl("button", { text: this.options.submitLabel ?? "Create", cls: "mod-cta" })
       .addEventListener("click", submit);
     input.focus();
     input.select();
@@ -83,6 +90,22 @@ export function promptTitle(
   options: TitleDialogOptions,
 ): Promise<TitleDialogResult | null> {
   return new Promise((resolve) => new TitleModal(app, options, resolve).open());
+}
+
+/** The trimmed new title, or null when the dialog was cancelled. */
+export async function promptRename(
+  app: App,
+  heading: string,
+  initial: string,
+): Promise<string | null> {
+  const result = await promptTitle(app, {
+    heading,
+    initial,
+    showSecret: false,
+    placeholder: "Title",
+    submitLabel: "Rename",
+  });
+  return result?.title ?? null;
 }
 
 export interface ChoiceOptions<T> {

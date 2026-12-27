@@ -1,5 +1,5 @@
 import { type ObjectRef, refOf } from "../../objectIndex";
-import { objectList, panel } from "../../page/blocks";
+import { objectList, objectListItem, panel } from "../../page/blocks";
 import { chipIdOf, compareIdsDescending, defineIndex, linkedObject, parentChips } from "../common";
 import { dayCaption, isWithinDays } from "../time";
 
@@ -51,13 +51,7 @@ export const noteIndex = defineIndex<NoteIndexModel>({
     const { body } = panel(container, { title: "노트", count: model.rows.length });
     objectList(
       body,
-      model.rows.map((row) => ({
-        glyph: "▤",
-        id: row.ref.id,
-        title: row.ref.title,
-        via: row.modified,
-        onOpen: (newLeaf) => actions.openObject(row.ref.path, newLeaf),
-      })),
+      model.rows.map((row) => objectListItem(row.ref, actions, { via: row.modified })),
       "일치하는 note 없음",
     );
   },

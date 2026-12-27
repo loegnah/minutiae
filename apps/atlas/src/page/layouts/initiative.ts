@@ -3,6 +3,7 @@ import { initiativeOverview } from "../../objectGraph";
 import { type ObjectRef, refOf } from "../../objectIndex";
 import {
   avatar,
+  bindContextMenu,
   layoutGrid,
   makeOpenable,
   objectList,
@@ -81,7 +82,6 @@ export function initiativeModel({ object, graph }: ModelEnv): InitiativeModel {
 }
 
 function renderProjects(ctx: LayoutContext, model: InitiativeModel, container: HTMLElement): void {
-  const { openObject } = ctx.actions;
   const { body } = panel(container, {
     title: "진행 중 project",
     count: model.projects.length,
@@ -100,7 +100,7 @@ function renderProjects(ctx: LayoutContext, model: InitiativeModel, container: H
     return;
   }
   const grid = layoutGrid(body, "three");
-  for (const project of model.projects) projectCard(grid, project, openObject);
+  for (const project of model.projects) projectCard(grid, project, ctx.actions);
 }
 
 function renderPeople(ctx: LayoutContext, model: InitiativeModel, container: HTMLElement): void {
@@ -115,11 +115,11 @@ function renderPeople(ctx: LayoutContext, model: InitiativeModel, container: HTM
     row.createSpan({ cls: "atlas-person-name", text: ref.title });
     row.createSpan({ cls: "atlas-person-count", text: `미팅 ${meetings}` });
     makeOpenable(row, (newLeaf) => ctx.actions.openObject(ref.path, newLeaf));
+    bindContextMenu(row, (event) => ctx.actions.showObjectMenu(ref.path, event));
   }
 }
 
 function above(ctx: LayoutContext, model: InitiativeModel, container: HTMLElement): void {
-  const { openObject } = ctx.actions;
   objectHeader(container, ctx, {
     hiddenKeys: [CREATED_KEY, STATUS_KEY, "mnt_color", "mnt_team"],
     after: (element) =>
@@ -133,11 +133,11 @@ function above(ctx: LayoutContext, model: InitiativeModel, container: HTMLElemen
   renderProjects(ctx, model, container);
 
   const decisions = panel(container, { title: "최근 decision", count: model.decisionCount });
-  objectList(decisions.body, rowItems(model.decisions, openObject), "decision 없음");
+  objectList(decisions.body, rowItems(model.decisions, ctx.actions), "decision 없음");
 
   const bottom = layoutGrid(container, "two");
   const meetings = panel(bottom, { title: "최근 meeting", count: model.meetingCount });
-  timeline(meetings.body, timelineItems(model.meetings, openObject));
+  timeline(meetings.body, timelineItems(model.meetings, ctx.actions));
   renderPeople(ctx, model, bottom);
   memoBar(container, ctx);
 }

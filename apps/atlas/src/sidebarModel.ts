@@ -67,7 +67,7 @@ export interface TeamViewModel {
 
 export interface InitiativeViewModel {
   view: "initiative";
-  choices: { key: string; title: string; color: string | null }[];
+  choices: { key: string; path: string | null; title: string; color: string | null }[];
   selectedKey: string;
   /** Null while the records without an initiative are shown. */
   selected: { path: string; title: string; team: string; projectCount: number } | null;
@@ -171,13 +171,14 @@ function initiativeView(
 ): InitiativeViewModel {
   const records = listRecords(graph);
   const initiatives = graph.index.list("initiative");
-  const choices = initiatives.map((initiative) => ({
+  const choices: InitiativeViewModel["choices"] = initiatives.map((initiative) => ({
     key: objectKeyOf(initiative.path),
+    path: initiative.path,
     title: initiative.title,
     color: toItem(initiative, favorites, "").color,
   }));
   if (choices.length === 0 || records.some(({ initiative }) => !initiative)) {
-    choices.push({ key: UNLINKED, title: "연결 없음", color: null });
+    choices.push({ key: UNLINKED, path: null, title: "연결 없음", color: null });
   }
 
   const selectedKey = (choices.find(({ key }) => key === wantedKey) ?? choices[0]).key;

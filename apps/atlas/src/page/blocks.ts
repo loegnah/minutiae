@@ -56,7 +56,27 @@ export function opensInNewLeaf(event: Pick<MouseEvent, "metaKey" | "ctrlKey">): 
 }
 
 export type OpenHandler = (newLeaf: boolean) => void;
+export type ContextMenuHandler = (event: MouseEvent) => void;
 export type OpenObject = (path: string, newLeaf: boolean) => void;
+export type ShowObjectMenu = (path: string, event: MouseEvent) => void;
+
+export interface ObjectActions {
+  openObject: OpenObject;
+  showObjectMenu?: ShowObjectMenu;
+}
+
+export function bindContextMenu(element: HTMLElement, onContextMenu?: ContextMenuHandler): void {
+  if (!onContextMenu) return;
+  element.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onContextMenu(event);
+  });
+}
+
+function menuFor(path: string, showObjectMenu?: ShowObjectMenu): ContextMenuHandler | undefined {
+  return showObjectMenu ? (event) => showObjectMenu(path, event) : undefined;
+}
 
 /** Makes the element act as a link: click, Enter and Space open it. */
 export function makeOpenable(element: HTMLElement, onOpen: OpenHandler): void {
@@ -76,6 +96,7 @@ export interface ChipOptions {
   id?: string | null;
   glyph?: string;
   onOpen?: OpenHandler;
+  onContextMenu?: ContextMenuHandler;
 }
 
 export function chip(parent: HTMLElement, options: ChipOptions): HTMLElement {
@@ -84,6 +105,7 @@ export function chip(parent: HTMLElement, options: ChipOptions): HTMLElement {
   element.createSpan({ cls: "atlas-chip-label", text: options.label });
   if (options.id) element.createSpan({ cls: "atlas-chip-id", text: options.id });
   if (options.onOpen) makeOpenable(element, options.onOpen);
+  bindContextMenu(element, options.onContextMenu);
   return element;
 }
 
@@ -91,13 +113,14 @@ export function chip(parent: HTMLElement, options: ChipOptions): HTMLElement {
 export function objectChip(
   parent: HTMLElement,
   object: ObjectRef,
-  openObject: OpenObject,
+  actions: ObjectActions,
 ): HTMLElement {
   return chip(parent, {
     label: object.title,
     id: object.id,
     glyph: TYPE_LOOKS[object.type].glyph,
-    onOpen: (newLeaf) => openObject(object.path, newLeaf),
+    onOpen: (newLeaf) => actions.openObject(object.path, newLeaf),
+    onContextMenu: menuFor(object.path, actions.showObjectMenu),
   });
 }
 
@@ -181,12 +204,18 @@ export function actionButton(
 
 export function banner(
   parent: HTMLElement,
-  options: { text: string; icon?: string; onOpen?: OpenHandler },
+  options: {
+    text: string;
+    icon?: string;
+    onOpen?: OpenHandler;
+    onContextMenu?: ContextMenuHandler;
+  },
 ): HTMLElement {
   const element = parent.createDiv({ cls: "atlas-banner" });
   element.createSpan({ cls: "atlas-banner-icon", text: options.icon ?? "!" });
   element.createSpan({ cls: "atlas-banner-text", text: options.text });
   if (options.onOpen) makeOpenable(element, options.onOpen);
+  bindContextMenu(element, options.onContextMenu);
   return element;
 }
 
@@ -221,13 +250,14 @@ export interface ListItem {
   badge?: string;
   done?: boolean;
   onOpen?: OpenHandler;
+  onContextMenu?: ContextMenuHandler;
   /** A button at the end of the row. */
   action?: { label: string; onClick: () => void };
 }
 
 export function objectListItem(
   object: ObjectRef,
-  openObject: OpenObject,
+  actions: ObjectActions,
   extra: Pick<ListItem, "via" | "badge"> = {},
 ): ListItem {
   return {
@@ -235,7 +265,8 @@ export function objectListItem(
     id: object.id,
     title: object.title,
     ...extra,
-    onOpen: (newLeaf) => openObject(object.path, newLeaf),
+    onOpen: (newLeaf) => actions.openObject(object.path, newLeaf),
+    onContextMenu: menuFor(object.path, actions.showObjectMenu),
   };
 }
 
@@ -254,6 +285,7 @@ export function objectList(
     if (item.via) row.createSpan({ cls: "atlas-list-via", text: item.via });
     if (item.badge) statusBadge(row, item.badge);
     if (item.onOpen) makeOpenable(row, item.onOpen);
+    bindContextMenu(row, item.onContextMenu);
     if (item.action) {
       const { label, onClick } = item.action;
       actionButton(row, { label, small: true, onClick });
@@ -281,6 +313,7 @@ export function card(
     /** A color shown before the title. */
     swatch?: string | null;
     onOpen?: OpenHandler;
+    onContextMenu?: ContextMenuHandler;
   },
 ): Card {
   const element = parent.createDiv({ cls: "atlas-card" });
@@ -294,6 +327,7 @@ export function card(
     title.createSpan({ cls: "atlas-swatch" }).style.setProperty("--atlas-swatch", options.swatch);
   title.createSpan({ text: options.title });
   if (options.onOpen) makeOpenable(element, options.onOpen);
+  bindContextMenu(element, options.onContextMenu);
   return { card: element, body: element.createDiv({ cls: "atlas-card-body" }) };
 }
 
@@ -301,7 +335,7 @@ export function card(
 export function projectCard(
   parent: HTMLElement,
   project: { ref: ObjectRef; status: string; done: number; total: number },
-  openObject: OpenObject,
+  actions: ObjectActions,
 ): HTMLElement {
   const { ref, status, done, total } = project;
   const { card: element, body } = card(parent, {
@@ -309,7 +343,8 @@ export function projectCard(
     id: ref.id,
     glyph: TYPE_LOOKS.project.glyph,
     status,
-    onOpen: (newLeaf) => openObject(ref.path, newLeaf),
+    onOpen: (newLeaf) => actions.openObject(ref.path, newLeaf),
+    onContextMenu: menuFor(ref.path, actions.showObjectMenu),
   });
   progressTrack(body, progressPercent(done, total));
   body.createDiv({ cls: "atlas-card-caption", text: `${done}/${total} issues` });
@@ -323,6 +358,7 @@ export interface TimelineItem {
   /** Marks the latest point. */
   now?: boolean;
   onOpen?: OpenHandler;
+  onContextMenu?: ContextMenuHandler;
 }
 
 export function timeline(parent: HTMLElement, items: readonly TimelineItem[]): HTMLElement {
@@ -335,6 +371,7 @@ export function timeline(parent: HTMLElement, items: readonly TimelineItem[]): H
     line.createSpan({ text: item.title });
     if (item.id) line.createSpan({ cls: "atlas-timeline-id", text: item.id });
     if (item.onOpen) makeOpenable(line, item.onOpen);
+    bindContextMenu(row, item.onContextMenu);
   }
   return list;
 }
@@ -392,7 +429,12 @@ export function avatarGroup(parent: HTMLElement, names: readonly string[]): HTML
 /** A person as a card: initial, name and role. */
 export function personCard(
   parent: HTMLElement,
-  options: { name: string; role?: string | null; onOpen?: OpenHandler },
+  options: {
+    name: string;
+    role?: string | null;
+    onOpen?: OpenHandler;
+    onContextMenu?: ContextMenuHandler;
+  },
 ): HTMLElement {
   const element = parent.createDiv({ cls: "atlas-card is-person" });
   avatar(element, options.name);
@@ -400,6 +442,7 @@ export function personCard(
   text.createDiv({ cls: "atlas-card-title", text: options.name });
   if (options.role) text.createDiv({ cls: "atlas-card-sub", text: options.role });
   if (options.onOpen) makeOpenable(element, options.onOpen);
+  bindContextMenu(element, options.onContextMenu);
   return element;
 }
 
@@ -416,7 +459,7 @@ export interface KanbanColumn {
 export function kanban(
   parent: HTMLElement,
   columns: readonly KanbanColumn[],
-  openObject: OpenObject,
+  actions: ObjectActions,
 ): HTMLElement {
   const board = parent.createDiv({ cls: "atlas-kanban" });
   for (const column of columns) {
@@ -429,7 +472,8 @@ export function kanban(
       const item = element.createDiv({ cls: "atlas-kcard" });
       item.createSpan({ cls: "atlas-kcard-id", text: ref.id ?? "" });
       item.createSpan({ text: ref.title });
-      makeOpenable(item, (newLeaf) => openObject(ref.path, newLeaf));
+      makeOpenable(item, (newLeaf) => actions.openObject(ref.path, newLeaf));
+      bindContextMenu(item, menuFor(ref.path, actions.showObjectMenu));
     }
     if (column.hidden > 0) {
       element.createDiv({ cls: "atlas-kmore", text: `+${column.hidden} more` });
@@ -449,7 +493,7 @@ export function chain(
   parent: HTMLElement,
   nodes: readonly ChainNode[],
   tail: string | null,
-  openObject: OpenObject,
+  actions: ObjectActions,
 ): HTMLElement {
   const element = parent.createDiv({ cls: "atlas-chain" });
   nodes.forEach((node, at) => {
@@ -459,7 +503,8 @@ export function chain(
     const line = box.createDiv({ cls: "atlas-node-line" });
     line.createSpan({ text: node.ref.title });
     if (node.ref.id) line.createSpan({ cls: "atlas-node-id", text: node.ref.id });
-    if (!node.current) makeOpenable(box, (newLeaf) => openObject(node.ref.path, newLeaf));
+    if (!node.current) makeOpenable(box, (newLeaf) => actions.openObject(node.ref.path, newLeaf));
+    bindContextMenu(box, menuFor(node.ref.path, actions.showObjectMenu));
   });
   if (tail !== null) {
     if (nodes.length > 0) element.createDiv({ cls: "atlas-chain-arrow", text: "↓" });

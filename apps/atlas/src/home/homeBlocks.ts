@@ -1,4 +1,10 @@
-import { type OpenHandler, actionButton, makeOpenable } from "../page/blocks";
+import {
+  type ContextMenuHandler,
+  type OpenHandler,
+  actionButton,
+  bindContextMenu,
+  makeOpenable,
+} from "../page/blocks";
 
 /** Fills one cell of a table row. */
 export type Cell = (cell: HTMLElement) => void;
@@ -13,9 +19,16 @@ export function textCell(text: string, cls?: string): Cell {
 export const emptyCell: Cell = textCell("—", "atlas-faint");
 
 /** Text that opens something when clicked. */
-export function linkCell(text: string, onOpen: OpenHandler, cls?: string): Cell {
+export function linkCell(
+  text: string,
+  onOpen: OpenHandler,
+  cls?: string,
+  onContextMenu?: ContextMenuHandler,
+): Cell {
   return (cell) => {
-    makeOpenable(cell.createSpan({ cls, text }), onOpen);
+    const element = cell.createSpan({ cls, text });
+    makeOpenable(element, onOpen);
+    bindContextMenu(element, onContextMenu);
   };
 }
 
@@ -23,6 +36,7 @@ export interface TableRow {
   cells: readonly Cell[];
   /** Draws the row dimmed, as a decision that something replaced. */
   dim?: boolean;
+  onContextMenu?: ContextMenuHandler;
 }
 
 export function dataTable(
@@ -36,6 +50,7 @@ export function dataTable(
   const body = table.createEl("tbody");
   for (const row of rows) {
     const element = body.createEl("tr", { cls: row.dim ? "is-dim" : undefined });
+    bindContextMenu(element, row.onContextMenu);
     for (const cell of row.cells) cell(element.createEl("td"));
   }
   return table;

@@ -33,6 +33,8 @@ export function makeContext(object: AtlasObject, options: ContextOptions = {}) {
   const renames: string[] = [];
   const secretMoves: boolean[] = [];
   const opened: [string, boolean][] = [];
+  const contextMenus: string[] = [];
+  const deleted: string[] = [];
   const expansions: boolean[] = [];
   const tracker = { opens: 0 };
   const typeIndexes: [ObjectType, boolean][] = [];
@@ -40,10 +42,15 @@ export function makeContext(object: AtlasObject, options: ContextOptions = {}) {
   const pickerChoices: (readonly ObjectRef[])[] = [];
   const actions: PageActions = {
     openObject: (path, newLeaf) => opened.push([path, newLeaf]),
+    showObjectMenu: (path) => contextMenus.push(path),
     openLink: () => {},
     renameTitle: async (_object, title) => {
       renames.push(title);
       return title !== "taken";
+    },
+    deleteObject: async (path) => {
+      deleted.push(path);
+      return true;
     },
     setSecret: async (target, secret) => {
       secretMoves.push(secret);
@@ -112,6 +119,8 @@ export function makeContext(object: AtlasObject, options: ContextOptions = {}) {
     renames,
     secretMoves,
     opened,
+    contextMenus,
+    deleted,
     expansions,
     tracker,
     plans,

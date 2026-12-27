@@ -60,6 +60,7 @@ function above(ctx: LayoutContext, model: DecisionModel, container: HTMLElement)
         banner(element, {
           text: `${newer.id ?? newer.title}로 대체됨`,
           onOpen: (newLeaf) => ctx.actions.openObject(newer.path, newLeaf),
+          onContextMenu: (event) => ctx.actions.showObjectMenu(newer.path, event),
         });
       }
       if (model.status) statusBadge(element, model.status);
@@ -69,9 +70,8 @@ function above(ctx: LayoutContext, model: DecisionModel, container: HTMLElement)
 }
 
 function below(ctx: LayoutContext, model: DecisionModel, container: HTMLElement): void {
-  const { openObject } = ctx.actions;
   const chainPanel = panel(container, { title: "대체 사슬", count: model.chain.length });
-  chain(chainPanel.body, model.chain, model.inForce ? "아직 대체되지 않음" : null, openObject);
+  chain(chainPanel.body, model.chain, model.inForce ? "아직 대체되지 않음" : null, ctx.actions);
   if (model.inForce) {
     taskButton(chainPanel.body.createDiv({ cls: "atlas-panel-foot" }), {
       label: "+ 대체 결정 만들기",
@@ -90,7 +90,7 @@ function below(ctx: LayoutContext, model: DecisionModel, container: HTMLElement)
   }
 
   const impactPanel = panel(container, { title: "영향받는 곳", count: model.impact.length });
-  objectList(impactPanel.body, rowItems(model.impact, openObject), "영향받는 곳 없음");
+  objectList(impactPanel.body, rowItems(model.impact, ctx.actions), "영향받는 곳 없음");
 }
 
 export const decisionLayout = defineLayout<DecisionModel>({ model: decisionModel, above, below });
