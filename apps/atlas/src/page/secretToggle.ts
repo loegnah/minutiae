@@ -16,12 +16,13 @@ export function createSecretToggle(
   secret: boolean,
   onToggle: () => void,
   renderIcon: IconRenderer,
+  apiExposed = true,
 ): HTMLElement {
   const button = parent.createEl("button", { cls: "clickable-icon atlas-secret-toggle" });
   button.type = "button";
   button.createSpan({ cls: "atlas-secret-icon" });
   button.createSpan({ cls: "atlas-secret-label", text: "Secret" });
-  syncSecretToggle(button, secret, renderIcon);
+  syncSecretToggle(button, secret, renderIcon, apiExposed);
   button.addEventListener("click", onToggle);
   return button;
 }
@@ -31,13 +32,18 @@ export function syncSecretToggle(
   button: HTMLElement,
   secret: boolean,
   renderIcon: IconRenderer,
+  apiExposed = true,
 ): void {
   button.toggleClass("is-secret", secret);
   button.setAttr("aria-pressed", secret ? "true" : "false");
-  button.setAttr(
-    "aria-label",
-    secret ? "Secret 해제 (AI·MCP에 다시 노출)" : "Secret 설정 (AI·MCP에서 숨김)",
-  );
+  const label = apiExposed
+    ? secret
+      ? "Secret 해제 (AI·MCP에 다시 노출)"
+      : "Secret 설정 (AI·MCP에서 숨김)"
+    : secret
+      ? "Secret 해제 (secrets/ 폴더 해제 · MCP는 항상 차단)"
+      : "Secret 설정 (secrets/ 폴더로 이동)";
+  button.setAttr("aria-label", label);
   const icon = button.querySelector<HTMLElement>(".atlas-secret-icon");
   if (icon) renderIcon(icon, secret ? "lock" : "lock-open");
 }

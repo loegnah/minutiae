@@ -111,6 +111,61 @@ describe("parseKeyBody and serializeKeyBody", () => {
       memo: "Note",
     });
   });
+
+  test("preserves unrecognized hand-edited lines and fence labels in key-account blocks", () => {
+    const body = [
+      "```key-account Corp",
+      "username: me@corp.com",
+      "password: pw",
+      "otp: 123456",
+      "url: https://corp.example",
+      "```",
+    ].join("\n");
+
+    const parsed = parseKeyBody(body);
+    expect(parsed.accounts).toEqual([
+      {
+        label: "Corp",
+        username: "me@corp.com",
+        password: "pw",
+        extraLines: ["otp: 123456", "url: https://corp.example"],
+      },
+    ]);
+    expect(parseKeyBody(serializeKeyBody(parsed))).toEqual(parsed);
+  });
+
+  test("follows CommonMark rules for inline spans, indented closing fences, unclosed fences, and backtick labels", () => {
+    const body = [
+      "```env FOO=1```",
+      "",
+      "```env Indented",
+      "A=1",
+      "   ```",
+      "",
+      "```env Unclosed",
+      "still memo text",
+    ].join("\n");
+
+    const parsed = parseKeyBody(body);
+    expect(parsed.envs).toEqual([{ label: "Indented", value: "A=1" }]);
+    expect(parsed.memo).toContain("```env FOO=1```");
+    expect(parsed.memo).toContain("```env Unclosed\nstill memo text");
+
+    const withBadLabel: KeyDocument = {
+      accounts: [{ label: "a", username: "u", password: "p\u2028q" }],
+      apiKeys: [{ label: "prod`key", value: "val" }],
+      envs: [],
+      memo: "",
+    };
+    const serialized = serializeKeyBody(withBadLabel);
+    expect(serialized).toContain("```key-api prodkey");
+    expect(parseKeyBody(serialized)).toEqual({
+      accounts: [{ label: "a", username: "u", password: "p q" }],
+      apiKeys: [{ label: "prodkey", value: "val" }],
+      envs: [],
+      memo: "",
+    });
+  });
 });
 
 describe("maskApiKey and parseEnvMaskLines", () => {

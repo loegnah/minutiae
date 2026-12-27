@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import { SearchEngine, type SearchNote } from "../src/engine";
+import { searchableBodyOf } from "../src/noteStore";
 import { parsePicks, pickBoosts, pickFrequency, recordPick, renamePicks } from "../src/picks";
 import { matchesTypeName, typeQueryOf, withTypeTrigger, withoutTypeQuery } from "../src/typeFilter";
 
@@ -166,5 +167,11 @@ describe("type filter", () => {
     expect(matchesTypeName("key", "ke")).toBe(true);
     expect(matchesTypeName("key", "키")).toBe(true);
     expect(matchesTypeName("project", "이슈")).toBe(false);
+  });
+
+  it("excludes Key bodies from searchable text while keeping description searchable", () => {
+    expect(searchableBodyOf("key", "Claude auth", "password: super-secret")).toBe("Claude auth\n");
+    expect(searchableBodyOf("key", undefined, "sk-ant-secret")).toBe("");
+    expect(searchableBodyOf("note", "Desc", "body text")).toBe("Desc\nbody text");
   });
 });

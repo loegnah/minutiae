@@ -1,4 +1,5 @@
 import { extractNoteBody } from "@minutiae/shared/noteBody";
+import { canonicalObjectPath } from "@minutiae/shared/objectFolders";
 import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
 
 import { connectedObjects } from "../../objectGraph";
@@ -32,17 +33,57 @@ import { CREATED_KEY } from "./common";
 const OAUTH_KEY = "mnt_oauth";
 const COPY_FEEDBACK_MS = 1200;
 
+interface KeyViewState {
+  maskedEnvs: Set<number>;
+  revealedAccounts: Set<number>;
+  revealedApiKeys: Set<number>;
+}
+
+const keyViewStates = new Map<string, KeyViewState>();
+
+function viewStateFor(path: string): KeyViewState {
+  const key = canonicalObjectPath(path, "key");
+  let state = keyViewStates.get(key);
+  if (!state) {
+    state = {
+      maskedEnvs: new Set(),
+      revealedAccounts: new Set(),
+      revealedApiKeys: new Set(),
+    };
+    keyViewStates.set(key, state);
+  }
+  return state;
+}
+
+function shiftRemovedIndex(indices: Set<number>, removed: number): void {
+  const next = new Set<number>();
+  for (const index of indices) {
+    if (index < removed) next.add(index);
+    else if (index > removed) next.add(index - 1);
+  }
+  indices.clear();
+  for (const index of next) indices.add(index);
+}
+
+/** Resets in-memory mask/reveal view state; intended for test isolation. */
+export function clearKeyViewStates(): void {
+  keyViewStates.clear();
+}
+
 export interface KeyModel {
   loaded: boolean;
+  rawBody: string;
   document: KeyDocument;
   connected: ObjectRef[];
 }
 
 export function keyModel({ object, graph, lines }: ModelEnv): KeyModel {
   const loaded = lines !== null;
-  const document = loaded ? parseKeyBody(extractNoteBody(lines.join("\n"))) : emptyKeyDocument();
+  const rawBody = loaded ? extractNoteBody(lines.join("\n")) : "";
+  const document = loaded ? parseKeyBody(rawBody) : emptyKeyDocument();
   return {
     loaded,
+    rawBody,
     document,
     connected: connectedObjects(graph, object.path).map(refOf),
   };
@@ -50,7 +91,10 @@ export function keyModel({ object, graph, lines }: ModelEnv): KeyModel {
 
 function cloneDocument(doc: KeyDocument): KeyDocument {
   return {
-    accounts: doc.accounts.map((item) => ({ ...item })),
+    accounts: doc.accounts.map((item) => ({
+      ...item,
+      ...(item.extraLines ? { extraLines: [...item.extraLines] } : {}),
+    })),
     apiKeys: doc.apiKeys.map((item) => ({ ...item })),
     envs: doc.envs.map((item) => ({ ...item })),
     memo: doc.memo,
@@ -62,7 +106,6 @@ type FocusTarget =
   | { kind: "oauth" }
   | { kind: "apiKey"; index: number }
   | { kind: "env"; index: number }
-  | { kind: "memo" }
   | null;
 
 function createCopyButton(
@@ -72,25 +115,30 @@ function createCopyButton(
   getText: () => string,
 ): HTMLButtonElement {
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let disposed = false;
   const clearTimer = () => {
     if (timer !== null) {
       clearTimeout(timer);
       timer = null;
     }
   };
-  cleanup.add(clearTimer);
+  cleanup.add(() => {
+    disposed = true;
+    clearTimer();
+  });
 
   const button = actionButton(parent, {
     label: "복사",
     small: true,
     onClick: () => {
       void ctx.actions.copyText(getText()).then((ok) => {
-        if (!ok) return;
+        if (!ok || disposed) return;
         clearTimer();
         button.setText("복사됨");
         button.addClass("is-copied");
         timer = setTimeout(() => {
           timer = null;
+          if (disposed) return;
           button.setText("복사");
           button.toggleClass("is-copied", false);
         }, COPY_FEEDBACK_MS);
@@ -101,22 +149,29 @@ function createCopyButton(
   return button;
 }
 
-function envTextareaRows(value: string): number {
-  const lines = value ? value.split("\n").length : 3;
-  return Math.max(3, Math.min(18, lines + 1));
+function textareaRows(value: string, minRows: number, maxRows: number): number {
+  const lines = value ? value.split("\n").length : minRows;
+  return Math.max(minRows, Math.min(maxRows, lines));
 }
 
 function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): void {
   objectHeader(container, ctx, { hiddenKeys: [CREATED_KEY, OAUTH_KEY] });
 
+  const viewState = viewStateFor(ctx.object.path);
   const doc = cloneDocument(model.document);
-  let lastSerialized = serializeKeyBody(doc);
+  let lastWritten = model.rawBody;
+  let queuedTarget = serializeKeyBody(doc);
+  let writeInFlight: Promise<void> = Promise.resolve();
   let oauthRaw: unknown = ctx.object.frontmatter[OAUTH_KEY];
   let oauthOpen = toValueList(oauthRaw).length > 0;
   let memoEditing = false;
 
-  const sectionsCleanup = createCleanupRegistry();
-  ctx.cleanup.add(() => sectionsCleanup.run());
+  const credentialsCleanup = createCleanupRegistry();
+  const memoCleanup = createCleanupRegistry();
+  ctx.cleanup.add(() => {
+    credentialsCleanup.run();
+    memoCleanup.run();
+  });
 
   let suggestionsPromise: Promise<KeyAccountSuggestion[]> | null = null;
   const loadSuggestions = (): Promise<KeyAccountSuggestion[]> => {
@@ -127,9 +182,16 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
   const commitDoc = (): void => {
     if (!model.loaded) return;
     const next = serializeKeyBody(doc);
-    if (next === lastSerialized) return;
-    lastSerialized = next;
-    void ctx.actions.writeBody(ctx.object, next);
+    if (next === queuedTarget) return;
+    queuedTarget = next;
+    writeInFlight = writeInFlight.then(async () => {
+      const ok = await ctx.actions.writeBody(ctx.object, next, lastWritten);
+      if (ok) {
+        lastWritten = next;
+      } else if (queuedTarget === next) {
+        queuedTarget = lastWritten;
+      }
+    });
   };
 
   const addBar = container.createDiv({ cls: "atlas-key-addbar" });
@@ -139,7 +201,7 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
     onClick: () => {
       doc.accounts.push({ label: "", username: "", password: "" });
       commitDoc();
-      renderSections({ kind: "account", index: doc.accounts.length - 1 });
+      renderCredentials({ kind: "account", index: doc.accounts.length - 1 });
     },
   });
   actionButton(addBar, {
@@ -147,7 +209,7 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
     disabled: !model.loaded,
     onClick: () => {
       oauthOpen = true;
-      renderSections({ kind: "oauth" });
+      renderCredentials({ kind: "oauth" });
     },
   });
   actionButton(addBar, {
@@ -156,7 +218,7 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
     onClick: () => {
       doc.apiKeys.push({ label: "", value: "" });
       commitDoc();
-      renderSections({ kind: "apiKey", index: doc.apiKeys.length - 1 });
+      renderCredentials({ kind: "apiKey", index: doc.apiKeys.length - 1 });
     },
   });
   actionButton(addBar, {
@@ -165,11 +227,12 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
     onClick: () => {
       doc.envs.push({ label: "", value: "" });
       commitDoc();
-      renderSections({ kind: "env", index: doc.envs.length - 1 });
+      renderCredentials({ kind: "env", index: doc.envs.length - 1 });
     },
   });
 
-  const sectionsHost = container.createDiv({ cls: "atlas-key-sections" });
+  const credentialsHost = container.createDiv({ cls: "atlas-key-sections" });
+  const memoHost = container.createDiv({ cls: "atlas-key-memo-host" });
 
   function renderAccountCard(
     parent: HTMLElement,
@@ -196,8 +259,9 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
       small: true,
       onClick: () => {
         doc.accounts.splice(index, 1);
+        shiftRemovedIndex(viewState.revealedAccounts, index);
         commitDoc();
-        renderSections(null);
+        renderCredentials(null);
       },
     });
     deleteBtn.addClass("atlas-key-ghost-btn", "is-danger");
@@ -217,10 +281,10 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
     const passRow = body.createDiv({ cls: "atlas-key-field-row" });
     passRow.createSpan({ cls: "atlas-key-field-label", text: "비밀번호" });
     const passWrap = passRow.createDiv({ cls: "atlas-key-input-wrap" });
-    let pinnedReveal = false;
+    let pinnedReveal = viewState.revealedAccounts.has(index);
     const passInput = passWrap.createEl("input", {
       cls: "atlas-key-input atlas-key-password-input",
-      type: "password",
+      type: pinnedReveal ? "text" : "password",
       value: account.password,
       placeholder: "비밀번호 입력",
     });
@@ -239,15 +303,13 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
       currentMatches = [];
       activeSuggestion = -1;
     };
-    sectionsCleanup.add(closeSuggest);
+    credentialsCleanup.add(closeSuggest);
 
     const applySuggestion = (picked: KeyAccountSuggestion): void => {
       account.username = picked.username;
       userInput.value = picked.username;
-      if (picked.password) {
-        account.password = picked.password;
-        passInput.value = picked.password;
-      }
+      account.password = picked.password;
+      passInput.value = picked.password;
       closeSuggest();
       commitDoc();
     };
@@ -258,7 +320,7 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
         suggestPop = null;
       }
       currentMatches = matches;
-      activeSuggestion = matches.length > 0 ? 0 : -1;
+      activeSuggestion = -1;
       if (matches.length === 0) return;
 
       const pop = userWrap.createDiv({ cls: "atlas-key-suggest" });
@@ -266,12 +328,9 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
         cls: "atlas-key-suggest-head",
         text: "다른 Key 계정 (선택 시 아이디·비번 채움)",
       });
-      matches.forEach((item, matchIndex) => {
+      matches.forEach((item) => {
         const option = pop.createEl("button", {
-          cls:
-            matchIndex === activeSuggestion
-              ? "atlas-key-suggest-item is-selected"
-              : "atlas-key-suggest-item",
+          cls: "atlas-key-suggest-item",
           type: "button",
         });
         option.createSpan({ cls: "atlas-key-suggest-main", text: item.username });
@@ -307,14 +366,14 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
       openSuggest();
     });
     userInput.addEventListener("keydown", (event) => {
-      if (!suggestPop || currentMatches.length === 0) return;
+      if (event.isComposing || !suggestPop || currentMatches.length === 0) return;
       if (event.key === "ArrowDown") {
         event.preventDefault();
         activeSuggestion = (activeSuggestion + 1) % currentMatches.length;
         syncSelectedClass();
       } else if (event.key === "ArrowUp") {
         event.preventDefault();
-        activeSuggestion = (activeSuggestion - 1 + currentMatches.length) % currentMatches.length;
+        activeSuggestion = activeSuggestion <= 0 ? currentMatches.length - 1 : activeSuggestion - 1;
         syncSelectedClass();
       } else if (event.key === "Enter" && activeSuggestion >= 0) {
         event.preventDefault();
@@ -331,7 +390,7 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
     userInput.addEventListener("change", commitDoc);
 
     const userActions = userRow.createDiv({ cls: "atlas-key-row-actions" });
-    createCopyButton(userActions, ctx, sectionsCleanup, () => account.username);
+    createCopyButton(userActions, ctx, credentialsCleanup, () => account.username);
 
     passInput.addEventListener("focus", () => {
       passInput.type = "text";
@@ -347,16 +406,18 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
 
     const passActions = passRow.createDiv({ cls: "atlas-key-row-actions" });
     const revealBtn = actionButton(passActions, {
-      label: "보기",
+      label: pinnedReveal ? "가리기" : "보기",
       small: true,
       onClick: () => {
         pinnedReveal = !pinnedReveal;
+        if (pinnedReveal) viewState.revealedAccounts.add(index);
+        else viewState.revealedAccounts.delete(index);
         passInput.type = pinnedReveal ? "text" : "password";
         revealBtn.setText(pinnedReveal ? "가리기" : "보기");
       },
     });
     revealBtn.addClass("atlas-key-ghost-btn", "atlas-key-reveal-btn");
-    createCopyButton(passActions, ctx, sectionsCleanup, () => account.password);
+    createCopyButton(passActions, ctx, credentialsCleanup, () => account.password);
 
     if (autoFocus) userInput.focus();
   }
@@ -365,7 +426,7 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
     const oauthList = toValueList(oauthRaw);
     if (!oauthOpen && oauthList.length === 0) return;
 
-    const { body } = panel(sectionsHost, { title: "OAuth 연결", count: oauthList.length });
+    const { body } = panel(credentialsHost, { title: "OAuth 연결", count: oauthList.length });
     const row = body.createDiv({ cls: "atlas-key-oauth-row" });
 
     oauthList.forEach((item, index) => {
@@ -393,7 +454,7 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
         oauthRaw = change.kind === "set" ? change.value : undefined;
         if (toValueList(oauthRaw).length === 0) oauthOpen = false;
         void ctx.actions.writeField(ctx.object, OAUTH_KEY, change);
-        renderSections(null);
+        renderCredentials(null);
       });
     });
 
@@ -408,9 +469,9 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
       if (change.kind !== "set") return;
       oauthRaw = change.value;
       void ctx.actions.writeField(ctx.object, OAUTH_KEY, change);
-      renderSections({ kind: "oauth" });
+      renderCredentials({ kind: "oauth" });
     });
-    sectionsCleanup.add(disposePicker);
+    credentialsCleanup.add(disposePicker);
 
     if (autoFocus) pickerInput.focus();
   }
@@ -435,26 +496,29 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
     labelInput.addEventListener("blur", commitDoc);
     labelInput.addEventListener("change", commitDoc);
 
-    let pinnedReveal = false;
+    let pinnedReveal = viewState.revealedApiKeys.has(index);
     let focused = false;
     const well = card.createDiv({ cls: "atlas-key-code-well" });
-    const valueInput = well.createEl("input", {
+    // Textarea preserves multi-line secrets such as PEM keys or JSON credentials.
+    const valueInput = well.createEl("textarea", {
       cls: "atlas-key-code-input",
-      type: "text",
       placeholder: "API Key 입력",
     });
 
     const syncDisplay = (): void => {
-      valueInput.value = focused || pinnedReveal ? item.value : maskApiKey(item.value);
+      const shown = focused || pinnedReveal ? item.value : maskApiKey(item.value);
+      valueInput.value = shown;
+      valueInput.rows = textareaRows(shown, 1, 12);
     };
     syncDisplay();
 
     valueInput.addEventListener("focus", () => {
       focused = true;
-      valueInput.value = item.value;
+      syncDisplay();
     });
     valueInput.addEventListener("input", () => {
       item.value = valueInput.value;
+      valueInput.rows = textareaRows(item.value, 1, 12);
     });
     valueInput.addEventListener("blur", () => {
       focused = false;
@@ -464,24 +528,27 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
     valueInput.addEventListener("change", commitDoc);
 
     const revealBtn = actionButton(head, {
-      label: "보기",
+      label: pinnedReveal ? "가리기" : "보기",
       small: true,
       onClick: () => {
         pinnedReveal = !pinnedReveal;
+        if (pinnedReveal) viewState.revealedApiKeys.add(index);
+        else viewState.revealedApiKeys.delete(index);
         revealBtn.setText(pinnedReveal ? "가리기" : "보기");
         syncDisplay();
       },
     });
     revealBtn.addClass("atlas-key-ghost-btn", "atlas-key-reveal-btn");
-    createCopyButton(head, ctx, sectionsCleanup, () => item.value);
+    createCopyButton(head, ctx, credentialsCleanup, () => item.value);
 
     const deleteBtn = actionButton(head, {
       label: "삭제",
       small: true,
       onClick: () => {
         doc.apiKeys.splice(index, 1);
+        shiftRemovedIndex(viewState.revealedApiKeys, index);
         commitDoc();
-        renderSections(null);
+        renderCredentials(null);
       },
     });
     deleteBtn.addClass("atlas-key-ghost-btn", "is-danger");
@@ -509,7 +576,7 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
     labelInput.addEventListener("blur", commitDoc);
     labelInput.addEventListener("change", commitDoc);
 
-    let masked = false;
+    let masked = viewState.maskedEnvs.has(index);
     const well = card.createDiv({ cls: "atlas-key-code-well" });
 
     const mountEditor = (reMaskOnBlur: boolean): HTMLTextAreaElement => {
@@ -519,10 +586,10 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
         value: item.value,
         placeholder: "KEY=value\nANOTHER_KEY=value",
       });
-      textarea.rows = envTextareaRows(item.value);
+      textarea.rows = textareaRows(item.value, 3, 18);
       textarea.addEventListener("input", () => {
         item.value = textarea.value;
-        textarea.rows = envTextareaRows(item.value);
+        textarea.rows = textareaRows(item.value, 3, 18);
       });
       textarea.addEventListener("blur", () => {
         commitDoc();
@@ -566,35 +633,46 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
     };
 
     const maskBtn = actionButton(head, {
-      label: "값 가리기",
+      label: masked ? "값 보기" : "값 가리기",
       small: true,
       onClick: () => {
         masked = !masked;
+        if (masked) viewState.maskedEnvs.add(index);
+        else viewState.maskedEnvs.delete(index);
         maskBtn.setText(masked ? "값 보기" : "값 가리기");
         if (masked) mountMaskedView();
         else mountEditor(false);
       },
     });
     maskBtn.addClass("atlas-key-ghost-btn", "atlas-key-env-mask-btn");
-    createCopyButton(head, ctx, sectionsCleanup, () => item.value);
+    createCopyButton(head, ctx, credentialsCleanup, () => item.value);
 
     const deleteBtn = actionButton(head, {
       label: "삭제",
       small: true,
       onClick: () => {
         doc.envs.splice(index, 1);
+        shiftRemovedIndex(viewState.maskedEnvs, index);
         commitDoc();
-        renderSections(null);
+        renderCredentials(null);
       },
     });
     deleteBtn.addClass("atlas-key-ghost-btn", "is-danger");
 
-    const editor = mountEditor(false);
-    if (autoFocus) editor.focus();
+    if (masked && !autoFocus) {
+      mountMaskedView();
+    } else {
+      const editor = mountEditor(masked);
+      if (autoFocus) editor.focus();
+    }
   }
 
-  function renderMemoSection(autoFocus: boolean): void {
-    const { body } = panel(sectionsHost, {
+  function renderMemo(autoFocus: boolean): void {
+    memoCleanup.run();
+    memoHost.empty();
+    if (!model.loaded) return;
+
+    const { body } = panel(memoHost, {
       title: "메모",
       actions: (header) => {
         const toggle = actionButton(header, {
@@ -603,7 +681,7 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
           onClick: () => {
             if (memoEditing) commitDoc();
             memoEditing = !memoEditing;
-            renderSections(memoEditing ? { kind: "memo" } : null);
+            renderMemo(memoEditing);
           },
         });
         toggle.addEventListener("mousedown", (event) => {
@@ -614,52 +692,42 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
     });
 
     if (memoEditing) {
-      const previousMemo = doc.memo;
       const textarea = body.createEl("textarea", {
         cls: "atlas-key-memo-input",
         value: doc.memo,
         placeholder: "자유 메모 작성 (Obsidian 마크다운 서식 지원)...",
       });
-      textarea.rows = envTextareaRows(doc.memo);
-      let cancelled = false;
-      textarea.addEventListener("input", () => {
-        doc.memo = textarea.value;
-        textarea.rows = envTextareaRows(doc.memo);
-      });
-      textarea.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          cancelled = true;
-          doc.memo = previousMemo;
-          memoEditing = false;
-          renderSections(null);
-        } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-          event.preventDefault();
-          doc.memo = textarea.value;
-          commitDoc();
-          memoEditing = false;
-          renderSections(null);
-        }
-      });
-      textarea.addEventListener("blur", () => {
-        if (cancelled) return;
+      textarea.rows = textareaRows(doc.memo, 3, 18);
+      const finishEditing = () => {
         doc.memo = textarea.value;
         commitDoc();
         memoEditing = false;
-        renderSections(null);
+        renderMemo(false);
+      };
+      textarea.addEventListener("input", () => {
+        doc.memo = textarea.value;
+        textarea.rows = textareaRows(doc.memo, 3, 18);
       });
+      textarea.addEventListener("keydown", (event) => {
+        if (event.isComposing) return;
+        if (event.key === "Escape" || (event.key === "Enter" && (event.metaKey || event.ctrlKey))) {
+          event.preventDefault();
+          finishEditing();
+        }
+      });
+      textarea.addEventListener("blur", finishEditing);
       if (autoFocus) textarea.focus();
       return;
     }
 
     if (doc.memo.trim()) {
       const view = body.createDiv({ cls: "atlas-key-memo-view" });
-      sectionsCleanup.add(ctx.actions.renderMarkdown(view, doc.memo, ctx.object.path));
+      memoCleanup.add(ctx.actions.renderMarkdown(view, doc.memo, ctx.object.path));
       view.addEventListener("click", (event) => {
         const target = event.target as HTMLElement | null;
         if (typeof target?.closest === "function" && target.closest("a")) return;
         memoEditing = true;
-        renderSections({ kind: "memo" });
+        renderMemo(true);
       });
     } else {
       const placeholder = body.createDiv({
@@ -670,7 +738,7 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
       placeholder.tabIndex = 0;
       const enterEdit = () => {
         memoEditing = true;
-        renderSections({ kind: "memo" });
+        renderMemo(true);
       };
       placeholder.addEventListener("click", enterEdit);
       placeholder.addEventListener("keydown", (event) => {
@@ -681,12 +749,12 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
     }
   }
 
-  function renderSections(focusTarget: FocusTarget): void {
-    sectionsCleanup.run();
-    sectionsHost.empty();
+  function renderCredentials(focusTarget: FocusTarget): void {
+    credentialsCleanup.run();
+    credentialsHost.empty();
 
     if (!model.loaded) {
-      sectionsHost.createDiv({ cls: "atlas-empty", text: "불러오는 중..." });
+      credentialsHost.createDiv({ cls: "atlas-empty", text: "불러오는 중..." });
       return;
     }
 
@@ -698,14 +766,14 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
       doc.envs.length > 0;
 
     if (!hasCredentials) {
-      sectionsHost.createDiv({
+      credentialsHost.createDiv({
         cls: "atlas-key-empty",
         text: "등록된 항목이 없다. 위 버튼으로 아이디·비번, OAuth, API Key, .env를 추가할 수 있다.",
       });
     }
 
     if (doc.accounts.length > 0) {
-      const { body } = panel(sectionsHost, {
+      const { body } = panel(credentialsHost, {
         title: "아이디 / 비밀번호",
         count: doc.accounts.length,
       });
@@ -723,7 +791,7 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
     renderOAuthSection(focusTarget?.kind === "oauth");
 
     if (doc.apiKeys.length > 0) {
-      const { body } = panel(sectionsHost, { title: "API Keys", count: doc.apiKeys.length });
+      const { body } = panel(credentialsHost, { title: "API Keys", count: doc.apiKeys.length });
       const stack = body.createDiv({ cls: "atlas-key-stack" });
       doc.apiKeys.forEach((item, index) =>
         renderApiKeyCard(
@@ -736,7 +804,7 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
     }
 
     if (doc.envs.length > 0) {
-      const { body } = panel(sectionsHost, { title: ".env", count: doc.envs.length });
+      const { body } = panel(credentialsHost, { title: ".env", count: doc.envs.length });
       const stack = body.createDiv({ cls: "atlas-key-stack" });
       doc.envs.forEach((item, index) =>
         renderEnvCard(
@@ -747,11 +815,10 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
         ),
       );
     }
-
-    renderMemoSection(focusTarget?.kind === "memo");
   }
 
-  renderSections(null);
+  renderCredentials(null);
+  renderMemo(false);
 }
 
 function below(ctx: LayoutContext, model: KeyModel, container: HTMLElement): void {

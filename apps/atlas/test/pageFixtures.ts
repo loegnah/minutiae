@@ -13,6 +13,7 @@ export interface ContextOptions {
   cancelCreate?: boolean;
   keyAccounts?: readonly KeyAccountSuggestion[];
   resolveObject?: PageActions["resolveObject"];
+  writeBodyResult?: boolean;
   onAttachPicker?: (
     input: HTMLInputElement,
     target: ObjectType | undefined,
@@ -49,6 +50,7 @@ export function makeContext(object: AtlasObject, options: ContextOptions = {}) {
     },
     writeBody: async (_object, body) => {
       bodyWrites.push(body);
+      return options.writeBodyResult ?? true;
     },
     listKeyAccounts: async () => [...(options.keyAccounts ?? [])],
     renderMarkdown: (target, markdown) => {

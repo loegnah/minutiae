@@ -2,7 +2,7 @@ import { SHARED_FRONTMATTER_KEYS } from "@minutiae/shared/frontmatterKeys";
 import { extractNoteBody } from "@minutiae/shared/noteBody";
 import { MINUTIAE_ROOT_FOLDER, isInObjectTypeFolder } from "@minutiae/shared/objectFolders";
 import { parseObjectFileName } from "@minutiae/shared/objectIds";
-import { isMinutiaeObjectType } from "@minutiae/shared/objectTypes";
+import { type MinutiaeObjectType, isMinutiaeObjectType } from "@minutiae/shared/objectTypes";
 import type { App, TFile } from "obsidian";
 
 import type { SearchNote } from "./engine";
@@ -10,6 +10,18 @@ import type { SearchNote } from "./engine";
 /** The closest parent first: an issue names its project, which names its initiative. */
 const PARENT_KEYS = ["mnt_project", "mnt_initiative", "mnt_team"];
 const LINK_TARGET = /^\[\[([^\]|#]+)/;
+
+/** Returns the searchable text for a note; Key bodies hold secrets and are never indexed. */
+export function searchableBodyOf(
+  type: MinutiaeObjectType | null,
+  description: unknown,
+  body: string,
+): string {
+  const safeBody = type === "key" ? "" : body;
+  return (typeof description === "string" ? `${description}\n${safeBody}` : safeBody).normalize(
+    "NFC",
+  );
+}
 
 /** Reads everything under `minutiae/`, `secrets/` included: results are only shown to the user. */
 export class NoteStore {
@@ -24,7 +36,7 @@ export class NoteStore {
 
   /** Reads the bodies that changed since the last call; false when none did. */
   async loadBodies(): Promise<boolean> {
-    const files = this.files();
+    const files = this.files().filter((file) => !isInObjectTypeFolder(file.path, "key"));
     const paths = new Set(files.map((file) => file.path));
     for (const path of this.bodies.keys()) if (!paths.has(path)) this.bodies.delete(path);
     const changed = files.filter((file) => this.bodies.get(file.path)?.mtime !== file.stat.mtime);
@@ -53,17 +65,19 @@ export class NoteStore {
     const link = PARENT_KEYS.map((key) => LINK_TARGET.exec(String(frontmatter?.[key]))).find(
       Boolean,
     );
+    const resolvedType =
+      isMinutiaeObjectType(type) && isInObjectTypeFolder(file.path, type) ? type : null;
     const body = this.bodies.get(file.path)?.body ?? "";
     return {
       path: file.path,
       ...parseObjectFileName(file.basename.normalize("NFC")),
-      type: isMinutiaeObjectType(type) && isInObjectTypeFolder(file.path, type) ? type : null,
+      type: resolvedType,
       parentPath: link
         ? (metadataCache.getFirstLinkpathDest(link[1], file.path)?.path ?? null)
         : null,
       mtime: file.stat.mtime,
       // Excerpt offsets come from the folded text, which is NFC too.
-      body: (typeof description === "string" ? `${description}\n${body}` : body).normalize("NFC"),
+      body: searchableBodyOf(resolvedType, description, body),
     };
   }
 }

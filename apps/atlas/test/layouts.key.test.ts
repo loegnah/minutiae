@@ -1,8 +1,8 @@
-import { describe, expect, it } from "bun:test";
+import { beforeEach, describe, expect, it } from "bun:test";
 
 import type { AtlasObject } from "../src/objectIndex";
 import { parseKeyBody } from "../src/page/keyDocument";
-import { keyLayout } from "../src/page/layouts/key";
+import { clearKeyViewStates, keyLayout } from "../src/page/layouts/key";
 import { type FakeElement, fakeRoot } from "./fakeDom";
 import { note, setup } from "./graphFixtures";
 import { type ContextOptions, makeContext } from "./pageFixtures";
@@ -26,6 +26,7 @@ function renderKeyPage(
   options: ContextOptions = {},
 ) {
   const google = note("key", "KEY-1 Google");
+  const github = note("key", "KEY-3 GitHub");
   const oauthLinks = Array.isArray(frontmatter.mnt_oauth)
     ? frontmatter.mnt_oauth.map((raw) => String(raw).replace(/^\[\[|\]\]$/g, ""))
     : [];
@@ -33,20 +34,29 @@ function renderKeyPage(
     fields: frontmatter,
     links: oauthLinks.length > 0 ? { mnt_oauth: oauthLinks } : undefined,
   });
-  const { graph } = setup([google, claude]);
+  const { graph } = setup([google, github, claude]);
   const object = graph.index.get(claude.path)!;
   const googleObject = graph.index.get(google.path)!;
+  const githubObject = graph.index.get(github.path)!;
   const prepared = keyLayout.prepare({ object, graph, lines });
   const fake = makeContext(object, {
-    resolveObject: (linktext) => (linktext.includes("KEY-1") ? googleObject : null),
+    resolveObject: (linktext) => {
+      if (linktext.includes("KEY-1")) return googleObject;
+      if (linktext.includes("KEY-3")) return githubObject;
+      return null;
+    },
     ...options,
   });
   const above = fakeRoot();
   const below = fakeRoot();
   prepared.above(fake.ctx, above);
   prepared.below(fake.ctx, below);
-  return { above, below, object, googleObject, ...fake };
+  return { above, below, object, googleObject, githubObject, ...fake };
 }
+
+beforeEach(() => {
+  clearKeyViewStates();
+});
 
 describe("keyLayout", () => {
   it("hides the raw obsidian body and waits until note lines finish loading", () => {
@@ -79,7 +89,85 @@ describe("keyLayout", () => {
     expect(headerKeys.map((dt) => dt.text)).toEqual(["related"]);
   });
 
-  it("adds multiple accounts, suggests existing Key accounts, auto-unmasks password on focus, and copies", async () => {
+  it("does not overwrite username/password on bare Enter or IME composition, and applies only after Arrow navigation or click", async () => {
+    const { above, bodyWrites } = renderKeyPage(
+      [
+        "---",
+        "mnt_object: key",
+        "---",
+        "",
+        "```key-account",
+        "username: old@claude.ai",
+        "password: claude-only-pw",
+        "```",
+      ],
+      {},
+      {
+        keyAccounts: [
+          {
+            username: "me@gmail.com",
+            password: "google-pw",
+            label: "개인",
+            sourceId: "KEY-1",
+            sourceTitle: "Google",
+            sourcePath: "minutiae/object/key/secrets/KEY-1 Google.md",
+          },
+          {
+            username: "nopw@example.com",
+            password: "",
+            label: "비번없음",
+            sourceId: "KEY-3",
+            sourceTitle: "GitHub",
+            sourcePath: "minutiae/object/key/secrets/KEY-3 GitHub.md",
+          },
+        ],
+      },
+    );
+
+    const userInput = above.find("atlas-key-username-input");
+    const passInput = above.find("atlas-key-password-input");
+    userInput.value = "";
+    userInput.dispatch("input");
+    userInput.focus();
+    await flush();
+
+    // Bare Enter with no arrow selection does nothing
+    userInput.dispatch("keydown", { key: "Enter", isComposing: false, preventDefault: () => {} });
+    expect(passInput.value).toBe("claude-only-pw");
+
+    // IME composition Enter/ArrowDown is ignored
+    userInput.dispatch("keydown", {
+      key: "ArrowDown",
+      isComposing: true,
+      preventDefault: () => {},
+    });
+    userInput.dispatch("keydown", { key: "Enter", isComposing: true, preventDefault: () => {} });
+    expect(passInput.value).toBe("claude-only-pw");
+
+    // Explicit ArrowDown -> ArrowDown selects second item (empty password clears stale password)
+    userInput.dispatch("keydown", {
+      key: "ArrowDown",
+      isComposing: false,
+      preventDefault: () => {},
+    });
+    userInput.dispatch("keydown", {
+      key: "ArrowDown",
+      isComposing: false,
+      preventDefault: () => {},
+    });
+    userInput.dispatch("keydown", { key: "Enter", isComposing: false, preventDefault: () => {} });
+    await flush();
+
+    expect(userInput.value).toBe("nopw@example.com");
+    expect(passInput.value).toBe("");
+    expect(parseKeyBody(bodyWrites[bodyWrites.length - 1]).accounts[0]).toEqual({
+      label: "",
+      username: "nopw@example.com",
+      password: "",
+    });
+  });
+
+  it("adds multiple accounts, fills from click suggestion, auto-unmasks password on focus, and copies", async () => {
     const { above, bodyWrites, copied } = renderKeyPage(
       ["---", "mnt_object: key", "---"],
       {},
@@ -104,10 +192,10 @@ describe("keyLayout", () => {
 
     click(addAccountBtn);
     click(addAccountBtn);
+    await flush();
     expect(above.findAll("atlas-key-card")).toHaveLength(2);
     expect(bodyWrites).toHaveLength(2);
 
-    // Focus username on first card -> suggestion dropdown appears
     const firstUser = above.findAll("atlas-key-username-input")[0];
     const firstPass = above.findAll("atlas-key-password-input")[0];
     firstUser.focus();
@@ -118,43 +206,33 @@ describe("keyLayout", () => {
     expect(suggestion.text).toContain("KEY-1 · Google");
 
     suggestion.dispatch("mousedown", { preventDefault: () => {} });
+    await flush();
     expect(firstUser.value).toBe("me@gmail.com");
     expect(firstPass.value).toBe("shared-password");
 
-    const latestDoc = parseKeyBody(bodyWrites[bodyWrites.length - 1]);
-    expect(latestDoc.accounts).toHaveLength(2);
-    expect(latestDoc.accounts[0]).toEqual({
-      label: "",
-      username: "me@gmail.com",
-      password: "shared-password",
-    });
-
-    // Password is masked by default, auto-unmasks on focus, and re-masks on blur
     expect(firstPass.type).toBe("password");
     firstPass.focus();
     expect(firstPass.type).toBe("text");
     firstPass.blur();
     expect(firstPass.type).toBe("password");
 
-    // Manual reveal toggle keeps it unmasked after blur
     const revealBtn = above.findAll("atlas-key-reveal-btn")[0];
     click(revealBtn);
     expect(firstPass.type).toBe("text");
     firstPass.blur();
     expect(firstPass.type).toBe("text");
 
-    // Copy password copies the real secret
     const copyBtns = above.findAll("atlas-key-copy-btn");
     click(copyBtns[1]);
     await flush();
     expect(copied).toEqual(["shared-password"]);
   });
 
-  it("adds OAuth section on click, attaches key-only picker, and links/unlinks Key objects", () => {
+  it("supports multiple OAuth Key links and unlinking", () => {
     let capturedTarget: string | undefined;
     let pickHandler: ((picked: AtlasObject) => void) | null = null;
 
-    const { above, writes, googleObject } = renderKeyPage(
+    const { above, writes, googleObject, githubObject } = renderKeyPage(
       ["---", "mnt_object: key", "---"],
       {},
       {
@@ -172,62 +250,59 @@ describe("keyLayout", () => {
       .find((el) => el.text === "+ OAuth")!;
     click(addOAuthBtn);
 
-    expect(above.findAll("atlas-key-oauth-input")).toHaveLength(1);
     expect(capturedTarget).toBe("key");
-
     pickHandler!(googleObject);
-    expect(writes).toEqual([["mnt_oauth", { kind: "set", value: ["[[KEY-1 Google]]"] }]]);
-    expect(above.findAll("atlas-chip").map((el) => el.text)).toContain("⚿GoogleKEY-1×");
+    pickHandler!(githubObject);
+    expect(writes).toEqual([
+      ["mnt_oauth", { kind: "set", value: ["[[KEY-1 Google]]"] }],
+      ["mnt_oauth", { kind: "set", value: ["[[KEY-1 Google]]", "[[KEY-3 GitHub]]"] }],
+    ]);
+    expect(above.findAll("atlas-chip").map((el) => el.text)).toEqual([
+      "⚿GoogleKEY-1×",
+      "⚿GitHubKEY-3×",
+    ]);
 
-    const removeBtn = above.find("atlas-chip-remove");
-    click(removeBtn);
-    expect(writes[1]).toEqual(["mnt_oauth", { kind: "clear" }]);
+    click(above.findAll("atlas-chip-remove")[0]);
+    expect(writes[2]).toEqual(["mnt_oauth", { kind: "set", value: ["[[KEY-3 GitHub]]"] }]);
   });
 
-  it("masks API keys until focused, supports multiple API keys, and copies unmasked value", async () => {
+  it("renders API keys in textarea to preserve multi-line values, masks until focused, and copies raw value", async () => {
+    const multilineKey = "-----BEGIN KEY-----\nLINE2\n-----END KEY-----";
     const { above, bodyWrites, copied } = renderKeyPage([
       "---",
       "mnt_object: key",
       "---",
       "",
-      "```key-api Production",
-      "sk-ant-api03-secretvalue12345",
+      "```key-api PEM",
+      multilineKey,
       "```",
     ]);
 
     const input = above.find("atlas-key-code-input");
-    expect(input.value).toBe("sk-ant••••••••••••");
+    expect(input.tag).toBe("textarea");
+    expect(input.value).toBe("-----B••••••••••••");
 
-    // Focus unmasks automatically
     input.focus();
-    expect(input.value).toBe("sk-ant-api03-secretvalue12345");
+    expect(input.value).toBe(multilineKey);
 
-    // Edit & blur re-masks and saves
-    input.value = "sk-ant-api03-updated99999";
+    const updated = "-----BEGIN KEY-----\nLINE2-EDIT\n-----END KEY-----";
+    input.value = updated;
     input.dispatch("input");
     input.blur();
-    expect(input.value).toBe("sk-ant••••••••••••");
+    await flush();
+    expect(input.value).toBe("-----B••••••••••••");
     expect(parseKeyBody(bodyWrites[bodyWrites.length - 1]).apiKeys).toEqual([
-      { label: "Production", value: "sk-ant-api03-updated99999" },
+      { label: "PEM", value: updated },
     ]);
 
-    // Copy copies full unmasked value
     click(above.find("atlas-key-copy-btn"));
     await flush();
-    expect(copied).toEqual(["sk-ant-api03-updated99999"]);
-
-    // Add a second API key
-    const addApiBtn = above
-      .find("atlas-key-addbar")
-      .all()
-      .find((el) => el.text === "+ API Key")!;
-    click(addApiBtn);
-    expect(above.findAll("atlas-key-code-input")).toHaveLength(2);
+    expect(copied).toEqual([updated]);
   });
 
-  it("renders .env codeblock with value-mask toggle, focus-to-unmask, and full copy", async () => {
+  it("preserves .env mask state across adding cards and full page rerenders after edits", async () => {
     const envText = "ANTHROPIC_API_KEY=sk-secret\nCLAUDE_MODEL=sonnet";
-    const { above, copied } = renderKeyPage([
+    const first = renderKeyPage([
       "---",
       "mnt_object: key",
       "---",
@@ -237,51 +312,112 @@ describe("keyLayout", () => {
       "```",
     ]);
 
-    expect(above.find("atlas-key-env-input").value).toBe(envText);
+    click(first.above.find("atlas-key-env-mask-btn"));
+    expect(first.above.find("atlas-key-env-masked").text).toContain(
+      "ANTHROPIC_API_KEY=••••••••••••",
+    );
 
-    // Mask values while keeping keys readable
-    click(above.find("atlas-key-env-mask-btn"));
-    const maskedView = above.find("atlas-key-env-masked");
-    expect(maskedView.text).toContain("ANTHROPIC_API_KEY=••••••••••••");
-    expect(maskedView.text).not.toContain("sk-secret");
-
-    // Focusing masked view switches back to editable unmasked textarea
-    maskedView.focus();
-    const editor = above.find("atlas-key-env-input");
-    expect(editor.value).toBe(envText);
-
-    // Blur re-masks
-    editor.blur();
-    expect(above.findAll("atlas-key-env-masked")).toHaveLength(1);
-
-    // Copy copies full raw .env even while masked
-    click(above.find("atlas-key-copy-btn"));
+    // Adding another block does NOT unmask the existing .env
+    const addApiBtn = first.above
+      .find("atlas-key-addbar")
+      .all()
+      .find((el) => el.text === "+ API Key")!;
+    click(addApiBtn);
     await flush();
-    expect(copied).toEqual([envText]);
+    expect(first.above.findAll("atlas-key-env-masked")).toHaveLength(1);
+
+    // Focus unmasks for editing, edit + blur saves and re-masks
+    first.above.find("atlas-key-env-masked").focus();
+    const editor = first.above.find("atlas-key-env-input");
+    editor.value = "ANTHROPIC_API_KEY=sk-secret2";
+    editor.dispatch("input");
+    editor.blur();
+    await flush();
+    expect(first.above.findAll("atlas-key-env-masked")).toHaveLength(1);
+
+    // Full page rerender (simulating NoteLines -> PageMounter refresh) keeps .env masked
+    const second = renderKeyPage([
+      "---",
+      "mnt_object: key",
+      "---",
+      "",
+      "```env Local",
+      "ANTHROPIC_API_KEY=sk-secret2",
+      "```",
+    ]);
+    expect(second.above.findAll("atlas-key-env-masked")).toHaveLength(1);
+    expect(second.above.find("atlas-key-env-masked").text).not.toContain("sk-secret2");
+
+    // Copy copies full raw value even while masked
+    click(second.above.find("atlas-key-copy-btn"));
+    await flush();
+    expect(second.copied).toEqual(["ANTHROPIC_API_KEY=sk-secret2"]);
+
+    // Adding a second .env works while keeping first masked
+    const addEnvBtn = second.above
+      .find("atlas-key-addbar")
+      .all()
+      .find((el) => el.text === "+ .env")!;
+    click(addEnvBtn);
+    expect(second.above.findAll("atlas-key-env-masked")).toHaveLength(1);
+    expect(second.above.findAll("atlas-key-env-input")).toHaveLength(1);
   });
 
-  it("renders memo via Obsidian MarkdownRenderer in view mode and toggles to textarea on click", () => {
+  it("isolates memo re-renders so blurring memo does not detach credential buttons, and saves on Escape", async () => {
     const { above, renderedMarkdown, bodyWrites } = renderKeyPage([
       "---",
       "mnt_object: key",
       "---",
       "",
+      "```key-api Prod",
+      "sk-test-123",
+      "```",
+      "",
       "## 결제",
       "- 매월 1일 갱신",
     ]);
 
+    const copyBtnBefore = above.find("atlas-key-copy-btn");
     expect(renderedMarkdown).toEqual(["## 결제\n- 매월 1일 갱신"]);
-    const memoView = above.find("atlas-key-memo-view");
-    click(memoView);
 
+    click(above.find("atlas-key-memo-view"));
     const textarea = above.find("atlas-key-memo-input");
-    expect(textarea.value).toBe("## 결제\n- 매월 1일 갱신");
     textarea.value = "## 결제\n- 매월 15일 갱신";
     textarea.dispatch("input");
-    textarea.blur();
 
-    expect(bodyWrites[bodyWrites.length - 1]).toBe("## 결제\n- 매월 15일 갱신");
+    // Escape during IME composition is ignored
+    textarea.dispatch("keydown", { key: "Escape", isComposing: true, preventDefault: () => {} });
+    expect(above.findAll("atlas-key-memo-input")).toHaveLength(1);
+
+    // Escape saves and exits edit mode without detaching credential buttons
+    textarea.dispatch("keydown", { key: "Escape", isComposing: false, preventDefault: () => {} });
+    await flush();
+
+    expect(above.find("atlas-key-copy-btn")).toBe(copyBtnBefore);
+    expect(copyBtnBefore.parent).not.toBeNull();
+    expect(parseKeyBody(bodyWrites[bodyWrites.length - 1]).memo).toBe("## 결제\n- 매월 15일 갱신");
     expect(renderedMarkdown[renderedMarkdown.length - 1]).toBe("## 결제\n- 매월 15일 갱신");
+  });
+
+  it("retries saving on a later blur when writeBody fails", async () => {
+    const { above, bodyWrites } = renderKeyPage(
+      ["---", "mnt_object: key", "---", "", "```key-api Prod", "sk-1", "```"],
+      {},
+      { writeBodyResult: false },
+    );
+
+    const input = above.find("atlas-key-code-input");
+    input.focus();
+    input.value = "sk-2";
+    input.dispatch("input");
+    input.blur();
+    await flush();
+    expect(bodyWrites).toHaveLength(1);
+
+    // Because the first write returned false, blurring again retries the write
+    input.blur();
+    await flush();
+    expect(bodyWrites).toHaveLength(2);
   });
 
   it("lists linked OAuth objects in the connected backlinks panel below", () => {

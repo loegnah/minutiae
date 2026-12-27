@@ -2698,7 +2698,7 @@ body.is-mobile .minutiae-atlas-sidebar-view .minutiae-atlas-icon-button {
   border-bottom-right-radius: var(--mt-radius-lg);
 }
 
-.minutiae-atlas-page input.atlas-key-code-input,
+.minutiae-atlas-page textarea.atlas-key-code-input,
 .minutiae-atlas-page textarea.atlas-key-env-input {
   width: 100%;
   border: 0;
@@ -2709,16 +2709,20 @@ body.is-mobile .minutiae-atlas-sidebar-view .minutiae-atlas-icon-button {
   font-size: 12.5px;
   line-height: 1.6;
   color: var(--mt-text-strong);
+  resize: vertical;
 }
 
-.minutiae-atlas-page input.atlas-key-code-input:focus,
+.minutiae-atlas-page textarea.atlas-key-code-input:focus,
 .minutiae-atlas-page textarea.atlas-key-env-input:focus {
   outline: none;
   box-shadow: none;
 }
 
+.minutiae-atlas-page textarea.atlas-key-code-input {
+  min-height: 22px;
+}
+
 .minutiae-atlas-page textarea.atlas-key-env-input {
-  resize: vertical;
   min-height: 64px;
 }
 

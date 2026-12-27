@@ -1,7 +1,11 @@
+import { extractNoteBody, normalizeNoteBody, replaceNoteBody } from "@minutiae/shared/noteBody";
+
 export interface KeyAccount {
   label: string;
   username: string;
   password: string;
+  /** Unrecognized lines from hand-edited blocks, preserved verbatim on re-serialization. */
+  extraLines?: string[];
 }
 
 export interface KeyApiKey {
@@ -37,15 +41,18 @@ export type EnvMaskLine =
   | { kind: "pair"; key: string; hasValue: boolean }
   | { kind: "raw"; text: string };
 
-const FENCE_OPEN_PATTERN = /^(`{3,}|~{3,})(.*)$/;
+const FENCE_OPEN_PATTERN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const KEY_FENCE_TAGS = new Set(["key-account", "key-api", "env"]);
 const ACCOUNT_FIELD_PATTERN = /^(label|username|password):(.*)$/;
+const SINGLE_LINE_BREAKS = /[\r\n\u2028\u2029]/g;
 
 export function emptyKeyDocument(): KeyDocument {
   return { accounts: [], apiKeys: [], envs: [], memo: "" };
 }
 
 function parseFenceTag(info: string): { tag: string; rest: string } | null {
+  // CommonMark forbids backticks in backtick fence info strings (those are inline code spans).
+  if (info.includes("`")) return null;
   const trimmed = info.trim();
   if (!trimmed) return null;
   const split = trimmed.search(/\s/);
@@ -56,26 +63,41 @@ function parseFenceTag(info: string): { tag: string; rest: string } | null {
 }
 
 function isClosingFence(line: string, markerChar: string, minLength: number): boolean {
+  let start = 0;
+  while (start < 3 && line[start] === " ") start += 1;
   let count = 0;
-  while (count < line.length && line[count] === markerChar) count += 1;
+  while (start + count < line.length && line[start + count] === markerChar) count += 1;
   if (count < minLength) return false;
-  return line.slice(count).trim() === "";
+  return line.slice(start + count).trim() === "";
 }
 
-function parseAccountLines(lines: readonly string[]): KeyAccount {
-  const account: KeyAccount = { label: "", username: "", password: "" };
+function parseAccountLines(lines: readonly string[], fenceLabel: string): KeyAccount {
+  const account: KeyAccount = { label: fenceLabel, username: "", password: "" };
+  const seen = new Set<string>();
+  const extraLines: string[] = [];
+
   for (const line of lines) {
     const match = ACCOUNT_FIELD_PATTERN.exec(line);
-    if (!match) continue;
-    const key = match[1] as keyof KeyAccount;
+    if (!match || seen.has(match[1])) {
+      extraLines.push(line);
+      continue;
+    }
+    const key = match[1] as "label" | "username" | "password";
     const raw = match[2];
+    seen.add(key);
     account[key] = raw.startsWith(" ") ? raw.slice(1) : raw;
   }
+
+  if (extraLines.length > 0) account.extraLines = extraLines;
   return account;
 }
 
 function sanitizeSingleLine(value: string): string {
-  return value.replace(/\r?\n/g, " ");
+  return value.replace(SINGLE_LINE_BREAKS, " ");
+}
+
+function sanitizeFenceLabel(value: string): string {
+  return sanitizeSingleLine(value).replace(/`+/g, "").trim();
 }
 
 function backtickFenceFor(content: string): string {
@@ -87,15 +109,15 @@ function backtickFenceFor(content: string): string {
 }
 
 function formatFence(tag: string, label: string, content: string): string {
-  const cleanLabel = sanitizeSingleLine(label).trim();
+  const cleanLabel = sanitizeFenceLabel(label);
   const fence = backtickFenceFor(content);
   const header = cleanLabel ? `${fence}${tag} ${cleanLabel}` : `${fence}${tag}`;
   return content.length > 0 ? `${header}\n${content}\n${fence}` : `${header}\n${fence}`;
 }
 
 /**
- * Extracts `key-account`, `key-api`, and `env` backtick fences from a note body (after frontmatter)
- * and keeps all remaining markdown—including other fenced code blocks—as `memo`.
+ * Extracts closed `key-account`, `key-api`, and `env` backtick fences from a note body (after
+ * frontmatter) and keeps all remaining markdown—including other fences and unclosed blocks—as `memo`.
  */
 export function parseKeyBody(body: string): KeyDocument {
   const doc = emptyKeyDocument();
@@ -118,6 +140,11 @@ export function parseKeyBody(body: string): KeyDocument {
     const markerChar = marker[0];
     const markerLen = marker.length;
     const info = open[2];
+    if (markerChar === "`" && info.includes("`")) {
+      memoLines.push(line);
+      index += 1;
+      continue;
+    }
     const keyFence = markerChar === "`" ? parseFenceTag(info) : null;
 
     const inner: string[] = [];
@@ -132,7 +159,8 @@ export function parseKeyBody(body: string): KeyDocument {
       end += 1;
     }
 
-    if (!keyFence) {
+    // Leave non-key fences and unclosed fences in memo so malformed text never swallows notes.
+    if (!keyFence || !closed) {
       memoLines.push(line, ...inner);
       if (closed) memoLines.push(lines[end]);
       index = closed ? end + 1 : end;
@@ -140,14 +168,14 @@ export function parseKeyBody(body: string): KeyDocument {
     }
 
     if (keyFence.tag === "key-account") {
-      doc.accounts.push(parseAccountLines(inner));
+      doc.accounts.push(parseAccountLines(inner, keyFence.rest));
     } else if (keyFence.tag === "key-api") {
       doc.apiKeys.push({ label: keyFence.rest, value: inner.join("\n") });
     } else if (keyFence.tag === "env") {
       doc.envs.push({ label: keyFence.rest, value: inner.join("\n") });
     }
 
-    index = closed ? end + 1 : end;
+    index = end + 1;
     // Consume one separator blank line between extracted blocks so memo does not collect extra gaps.
     if (index < lines.length && lines[index] === "") {
       if (memoLines.length === 0 || memoLines[memoLines.length - 1] === "") index += 1;
@@ -168,6 +196,9 @@ export function serializeKeyBody(doc: KeyDocument): string {
     if (label) lines.push(`label: ${label}`);
     lines.push(`username: ${sanitizeSingleLine(account.username)}`);
     lines.push(`password: ${sanitizeSingleLine(account.password)}`);
+    if (account.extraLines?.length) {
+      lines.push(...account.extraLines.map(sanitizeSingleLine));
+    }
     sections.push(formatFence("key-account", "", lines.join("\n")));
   }
 
@@ -194,14 +225,17 @@ export function maskApiKey(value: string): string {
 /** Splits `.env` text so UI can mask only the value side of `KEY=value` lines without innerHTML. */
 export function parseEnvMaskLines(value: string): EnvMaskLine[] {
   if (!value) return [];
-  return value.replace(/\r\n/g, "\n").split("\n").map((line): EnvMaskLine => {
-    const trimmed = line.trim();
-    if (!trimmed) return { kind: "blank" };
-    if (trimmed.startsWith("#")) return { kind: "comment", text: line };
-    const eq = line.indexOf("=");
-    if (eq === -1) return { kind: "raw", text: line };
-    return { kind: "pair", key: line.slice(0, eq), hasValue: line.slice(eq + 1).length > 0 };
-  });
+  return value
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((line): EnvMaskLine => {
+      const trimmed = line.trim();
+      if (!trimmed) return { kind: "blank" };
+      if (trimmed.startsWith("#")) return { kind: "comment", text: line };
+      const eq = line.indexOf("=");
+      if (eq === -1) return { kind: "raw", text: line };
+      return { kind: "pair", key: line.slice(0, eq), hasValue: line.slice(eq + 1).length > 0 };
+    });
 }
 
 export interface KeyAccountSource {
@@ -257,4 +291,19 @@ export function filterAccountSuggestions(
       .toLowerCase()
       .includes(needle),
   );
+}
+
+/** Applies a body replacement only when the current body matches `expectedBase` if provided. */
+export function applyGuardedBodyUpdate(
+  content: string,
+  nextBody: string,
+  expectedBase?: string,
+): { ok: true; content: string } | { ok: false } {
+  if (
+    expectedBase !== undefined &&
+    normalizeNoteBody(extractNoteBody(content)) !== normalizeNoteBody(expectedBase)
+  ) {
+    return { ok: false };
+  }
+  return { ok: true, content: replaceNoteBody(content, nextBody) };
 }

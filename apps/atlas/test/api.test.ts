@@ -396,4 +396,20 @@ describe("deleting Atlas objects", () => {
     );
     expect(trashed).toEqual([]);
   });
+
+  it("excludes non-secret Key notes from linkedFrom and related link resolution", async () => {
+    const { api } = setup({
+      "note/NOTE-1 Public": note("note", 'mnt_related:\n  - "[[KEY-1 AWS Root]]"\n'),
+      "key/KEY-1 AWS Root": note("key", 'mnt_related:\n  - "[[NOTE-1 Public]]"\n'),
+    });
+
+    const detail = await api.getEntity("note", "NOTE-1");
+    expect(detail?.linkedFrom).toEqual([]);
+    expect(detail?.related).toEqual([
+      { type: null, id: "KEY-1", title: "AWS Root", link: "[[KEY-1 AWS Root]]" },
+    ]);
+    await expect(api.updateEntity("note", "NOTE-1", { related: ["KEY-1"] })).rejects.toThrow(
+      "KEY-1",
+    );
+  });
 });

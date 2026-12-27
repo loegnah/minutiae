@@ -16,6 +16,7 @@ import { FRONTMATTER_KEY_PREFIX, SHARED_FRONTMATTER_KEYS } from "@minutiae/share
 import { extractNoteBody, normalizeNoteBody, replaceNoteBody } from "@minutiae/shared/noteBody";
 import { isInSecretsFolder, objectTypeFolder } from "@minutiae/shared/objectFolders";
 import { parseObjectFileName, sanitizeFileName } from "@minutiae/shared/objectIds";
+import { MINUTIAE_OBJECT_TYPES } from "@minutiae/shared/objectTypes";
 
 import { type FrontmatterValue, type ObjectVault, createObject } from "./create";
 import type { LinkResolver, ObjectGraph } from "./objectGraph";
@@ -132,8 +133,10 @@ export function createAtlasApi({
     return result;
   };
 
-  const visible = (type?: AtlasObject["type"]) =>
-    objects.list(type).filter((object) => !isInSecretsFolder(object.path));
+  const isApiVisible = (object: AtlasObject) =>
+    MINUTIAE_OBJECT_TYPES[object.type].api && !isInSecretsFolder(object.path);
+
+  const visible = (type?: AtlasObject["type"]) => objects.list(type).filter(isApiVisible);
 
   const findUnique = (type: AtlasObject["type"] | undefined, id: string): AtlasObject | null => {
     const matches = visible(type).filter((object) => object.id === id);
@@ -148,7 +151,7 @@ export function createAtlasApi({
     const linktext = parseWikilink(value)?.linktext;
     const path = linktext ? resolveLink(linktext, sourcePath) : null;
     const object = path ? objects.get(path) : null;
-    return object && !isInSecretsFolder(object.path) ? object : null;
+    return object && isApiVisible(object) ? object : null;
   };
 
   const validate = (
@@ -265,7 +268,7 @@ export function createAtlasApi({
   const incomingRefs = (path: string): AtlasIncomingRef[] =>
     graph.incoming(path).flatMap((edge) => {
       const source = objects.get(edge.from);
-      if (!source || isInSecretsFolder(source.path)) return [];
+      if (!source || !isApiVisible(source)) return [];
       const { type, id, title } = refOf(source);
       return [{ type, id, title, field: edge.key === null ? null : fieldName(edge.key) }];
     });

@@ -1,4 +1,5 @@
 import { isInSecretsFolder } from "@minutiae/shared/objectFolders";
+import { MINUTIAE_OBJECT_TYPES } from "@minutiae/shared/objectTypes";
 import { MarkdownView, setIcon } from "obsidian";
 import type { App } from "obsidian";
 
@@ -181,7 +182,12 @@ export class PageMounter {
       page.path = object.path;
       page.object.path = object.path;
       if (page.secretToggle && !page.secretMoves.isBusy()) {
-        syncSecretToggle(page.secretToggle, isInSecretsFolder(object.path), setIcon);
+        syncSecretToggle(
+          page.secretToggle,
+          isInSecretsFolder(object.path),
+          setIcon,
+          MINUTIAE_OBJECT_TYPES[object.type].api,
+        );
       }
     }
     const moved =
@@ -230,7 +236,14 @@ export class PageMounter {
         page.object.path = nextPath;
       },
       renderState: (secret) => {
-        if (page.secretToggle) syncSecretToggle(page.secretToggle, secret, setIcon);
+        if (page.secretToggle) {
+          syncSecretToggle(
+            page.secretToggle,
+            secret,
+            setIcon,
+            MINUTIAE_OBJECT_TYPES[page.object.type].api,
+          );
+        }
       },
       move: (target, secret) => this.actions.setSecret(target, secret),
     });
@@ -282,6 +295,7 @@ export class PageMounter {
           page.secretMoves.displayedSecret(),
           () => page.secretMoves.toggle(),
           setIcon,
+          MINUTIAE_OBJECT_TYPES[page.object.type].api,
         );
       },
       renderWidthToggle: (parent) => {
@@ -314,9 +328,9 @@ export class PageMounter {
 
   /** Re-rendering under a focused input would drop the user's caret; wait until it loses focus. */
   private isEditingInside(page: MountedPage): boolean {
-    const active = document.activeElement;
+    const active = page.above.ownerDocument.activeElement;
     return (
-      active instanceof HTMLElement &&
+      active !== null &&
       (page.above.contains(active) || page.below.contains(active)) &&
       ["INPUT", "SELECT", "TEXTAREA"].includes(active.tagName)
     );

@@ -56,6 +56,9 @@ describe("createSecretToggle and syncSecretToggle", () => {
 
     button.dispatch("click");
     expect(clicks).toBe(1);
+
+    syncSecretToggle(rawButton, true, renderIcon, false);
+    expect(button.attrs.get("aria-label")).toContain("MCP는 항상 차단");
   });
 });
 

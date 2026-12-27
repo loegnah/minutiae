@@ -1,4 +1,4 @@
-import { extractNoteBody, replaceNoteBody } from "@minutiae/shared/noteBody";
+import { extractNoteBody } from "@minutiae/shared/noteBody";
 import { secretTogglePath } from "@minutiae/shared/objectFolders";
 import { TRACKER_PLUGIN_ID } from "@minutiae/shared/trackerApi";
 import { Component, Keymap, MarkdownRenderer, Notice, getLinkpath } from "obsidian";
@@ -9,7 +9,7 @@ import type { ObjectIndex } from "../objectIndex";
 import { ensureVaultFolder } from "../obsidianVault";
 import type { PageActions } from "./context";
 import { titleRenamePath } from "./fieldEditors";
-import { collectAccountSuggestions, parseKeyBody } from "./keyDocument";
+import { applyGuardedBodyUpdate, collectAccountSuggestions, parseKeyBody } from "./keyDocument";
 import { ObjectPicker } from "./linkPicker";
 
 /** The tracker registers its commands as `<plugin id>:<command id>`; `open-tracker` focuses its board. */
@@ -82,13 +82,38 @@ export function createPageActions(
       });
     },
 
-    writeBody(object, body) {
-      const next = bodyWriteChain.then(async () => {
+    writeBody(object, body, expectedBase) {
+      const next = bodyWriteChain.then(async (): Promise<boolean> => {
         const file = vault.getFileByPath(object.path);
-        if (!file) return;
-        await vault.process(file, (content) => replaceNoteBody(content, body));
+        if (!file) {
+          new Notice("노트를 찾을 수 없어 저장하지 못했다.");
+          return false;
+        }
+        let conflicted = false;
+        try {
+          await vault.process(file, (content) => {
+            const applied = applyGuardedBodyUpdate(content, body, expectedBase);
+            if (!applied.ok) {
+              conflicted = true;
+              return content;
+            }
+            return applied.content;
+          });
+        } catch (error) {
+          console.error("Minutiae Atlas: could not save the note body.", error);
+          new Notice(error instanceof Error ? error.message : "노트 본문을 저장하지 못했다.");
+          return false;
+        }
+        if (conflicted) {
+          new Notice("노트가 외부에서 변경되어 저장하지 못했다. 다시 확인해 달라.");
+          return false;
+        }
+        return true;
       });
-      bodyWriteChain = next.catch(() => {});
+      bodyWriteChain = next.then(
+        () => {},
+        () => {},
+      );
       return next;
     },
 
