@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { applyGuardedBodyUpdate } from "../src/page/keyDocument";
+import { applyGuardedBodyUpdate, applyGuardedKeyCredentialsUpdate } from "../src/page/keyDocument";
 
 describe("applyGuardedBodyUpdate", () => {
   const initial = "---\nmnt_object: key\n---\n\n```key-api A\nsk-1\n```\n";
@@ -34,6 +34,33 @@ describe("applyGuardedBodyUpdate", () => {
     const result = applyGuardedBodyUpdate(
       changedOnDisk,
       "```key-api A\nsk-2\n```",
+      "```key-api A\nsk-1\n```",
+    );
+    expect(result).toEqual({ ok: false });
+  });
+});
+
+describe("applyGuardedKeyCredentialsUpdate", () => {
+  it("preserves live memo edits in the native editor while updating credentials", () => {
+    const diskWithLiveMemo =
+      "---\nmnt_object: key\n---\n\n```key-api A\nsk-1\n```\n\n가나다라\n\n## 하이\n";
+    const result = applyGuardedKeyCredentialsUpdate(
+      diskWithLiveMemo,
+      { accounts: [], apiKeys: [{ label: "A", value: "sk-2" }], envs: [] },
+      "```key-api A\nsk-1\n```",
+    );
+    expect(result).toEqual({
+      ok: true,
+      content: "---\nmnt_object: key\n---\n\n```key-api A\nsk-2\n```\n\n가나다라\n\n## 하이\n",
+    });
+  });
+
+  it("rejects stale writes when credential blocks changed externally", () => {
+    const changedCredentials =
+      "---\nmnt_object: key\n---\n\n```key-api A\nsk-external\n```\n\n가나다라\n";
+    const result = applyGuardedKeyCredentialsUpdate(
+      changedCredentials,
+      { accounts: [], apiKeys: [{ label: "A", value: "sk-2" }], envs: [] },
       "```key-api A\nsk-1\n```",
     );
     expect(result).toEqual({ ok: false });

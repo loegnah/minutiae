@@ -1,10 +1,18 @@
 import type { AtlasApi, AtlasPlugin } from "@minutiae/shared/atlasApi";
 import { connectExplorerPanel } from "@minutiae/shared/explorerApi";
 import { loadLocalState } from "@minutiae/shared/localState";
+import { isInObjectTypeFolder } from "@minutiae/shared/objectFolders";
 import { isAtlasObjectType } from "@minutiae/shared/objectTypes";
 import { SingleTabController } from "@minutiae/shared/singleTab";
 import { createLocalTabs } from "@minutiae/shared/tabs";
-import { MarkdownView, Platform, Plugin, TFile, type WorkspaceLeaf } from "obsidian";
+import {
+  MarkdownView,
+  Platform,
+  Plugin,
+  TFile,
+  type WorkspaceLeaf,
+  editorInfoField,
+} from "obsidian";
 
 import { activateAtlasLeaf } from "./activateLeaf";
 import { createAtlasApi } from "./api";
@@ -31,6 +39,11 @@ import {
 } from "./obsidianVault";
 import type { PageActions } from "./page/context";
 import { ExpandedBodies, parseExpandedBodies } from "./page/expandedBodies";
+import {
+  createKeyFenceHiderExtension,
+  hasKeyObjectFrontmatter,
+  hideKeyFenceBlocksInPreview,
+} from "./page/keyEditorHider";
 import { PageMounter } from "./page/mount";
 import { NoteLines } from "./page/noteLines";
 import { onNoteLoad } from "./page/noteLoad";
@@ -252,6 +265,22 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
       });
     }
     this.registerEditorSuggest(new ObjectLinkSuggest(this.app, this.objects));
+    this.registerEditorExtension(
+      createKeyFenceHiderExtension((state) => {
+        const file = state.field(editorInfoField, false)?.file;
+        if (!file) return false;
+        const indexed = this.objects.get(file.path);
+        if (indexed) return indexed.type === "key";
+        return (
+          isInObjectTypeFolder(file.path, "key") && hasKeyObjectFrontmatter(state.doc.toString())
+        );
+      }),
+    );
+    this.registerMarkdownPostProcessor((el, ctx) => {
+      const indexed = this.objects.get(ctx.sourcePath);
+      const isKey = indexed ? indexed.type === "key" : isInObjectTypeFolder(ctx.sourcePath, "key");
+      if (isKey) hideKeyFenceBlocksInPreview(el);
+    });
 
     const refreshPages = () => pages.scheduleRefresh();
     const refreshSidebarButton = this.createSidebarButtonRefresh();

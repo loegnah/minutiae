@@ -5,6 +5,7 @@ import {
   collectAccountSuggestions,
   emptyKeyDocument,
   filterAccountSuggestions,
+  findKeyFenceRanges,
   maskApiKey,
   parseEnvMaskLines,
   parseKeyBody,
@@ -253,5 +254,63 @@ describe("collectAccountSuggestions and filterAccountSuggestions", () => {
     expect(filterAccountSuggestions(suggestions, "ad.user").map((s) => s.sourceId)).toEqual([
       "KEY-2",
     ]);
+  });
+});
+
+describe("findKeyFenceRanges", () => {
+  test("merges consecutive key blocks and leaves memo visible", () => {
+    const note = [
+      "---",
+      "mnt_object: key",
+      "---",
+      "",
+      "```key-account",
+      "username: a",
+      "password: b",
+      "```",
+      "",
+      "```key-api Main",
+      "sk-123",
+      "```",
+      "",
+      "가나다라",
+      "",
+      "## 하이",
+      "",
+    ].join("\n");
+
+    const ranges = findKeyFenceRanges(note);
+    expect(ranges).toHaveLength(1);
+    expect(note.slice(ranges[0].from, ranges[0].guardTo)).toBe(
+      "```key-account\nusername: a\npassword: b\n```\n\n```key-api Main\nsk-123\n```\n\n",
+    );
+    expect(note.slice(ranges[0].guardTo)).toBe("가나다라\n\n## 하이\n");
+  });
+
+  test("keeps trailing empty EOF line editable when memo is empty", () => {
+    const note = "---\nmnt_object: key\n---\n\n```key-api Main\nsk-123\n```\n";
+    const ranges = findKeyFenceRanges(note);
+    expect(ranges).toHaveLength(1);
+    expect(note.slice(ranges[0].from, ranges[0].to)).toBe("```key-api Main\nsk-123\n```");
+    expect(ranges[0].guardTo).toBe(note.length);
+  });
+
+  test("ignores non-key codeblocks, inline code spans, and unclosed fences", () => {
+    const note = [
+      "---",
+      "mnt_object: key",
+      "---",
+      "",
+      "```bash",
+      "echo hi",
+      "```",
+      "",
+      "```env FOO=1```",
+      "",
+      "```env Unclosed",
+      "A=1",
+    ].join("\n");
+
+    expect(findKeyFenceRanges(note)).toEqual([]);
   });
 });

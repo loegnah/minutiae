@@ -1,4 +1,9 @@
-import { extractNoteBody, normalizeNoteBody, replaceNoteBody } from "@minutiae/shared/noteBody";
+import {
+  extractNoteBody,
+  findNoteBodyStart,
+  normalizeNoteBody,
+  replaceNoteBody,
+} from "@minutiae/shared/noteBody";
 
 export interface KeyAccount {
   label: string;
@@ -18,12 +23,24 @@ export interface KeyEnv {
   value: string;
 }
 
-export interface KeyDocument {
+export interface KeyCredentials {
   accounts: KeyAccount[];
   apiKeys: KeyApiKey[];
   envs: KeyEnv[];
+}
+
+export interface KeyDocument extends KeyCredentials {
   /** Freeform markdown outside the structured key fences. */
   memo: string;
+}
+
+export interface KeyFenceRange {
+  /** Start offset of the hidden fence block(s) in the full note text. */
+  from: number;
+  /** End offset of the block replace decoration (before the trailing newline that separates visible content). */
+  to: number;
+  /** End offset including the trailing separator newline, protected from accidental user deletion. */
+  guardTo: number;
 }
 
 export interface KeyAccountSuggestion {
@@ -186,11 +203,11 @@ export function parseKeyBody(body: string): KeyDocument {
   return doc;
 }
 
-/** Deterministic markdown body: accounts, api keys, envs, then freeform memo. */
-export function serializeKeyBody(doc: KeyDocument): string {
+/** Deterministic markdown for only the structured key fences (accounts, api keys, envs). */
+export function serializeKeyCredentials(credentials: KeyCredentials): string {
   const sections: string[] = [];
 
-  for (const account of doc.accounts) {
+  for (const account of credentials.accounts) {
     const lines: string[] = [];
     const label = sanitizeSingleLine(account.label).trim();
     if (label) lines.push(`label: ${label}`);
@@ -202,18 +219,117 @@ export function serializeKeyBody(doc: KeyDocument): string {
     sections.push(formatFence("key-account", "", lines.join("\n")));
   }
 
-  for (const apiKey of doc.apiKeys) {
+  for (const apiKey of credentials.apiKeys) {
     sections.push(formatFence("key-api", apiKey.label, apiKey.value));
   }
 
-  for (const env of doc.envs) {
+  for (const env of credentials.envs) {
     sections.push(formatFence("env", env.label, env.value));
   }
+
+  return sections.join("\n\n");
+}
+
+/** Deterministic markdown body: accounts, api keys, envs, then freeform memo. */
+export function serializeKeyBody(doc: KeyDocument): string {
+  const sections: string[] = [];
+  const credentials = serializeKeyCredentials(doc);
+  if (credentials) sections.push(credentials);
 
   const memo = doc.memo.replace(/\r\n/g, "\n").replace(/^\n+|\n+$/g, "");
   if (memo) sections.push(memo);
 
   return sections.join("\n\n");
+}
+
+interface TextLineSpan {
+  text: string;
+  from: number;
+  to: number;
+  nextFrom: number;
+}
+
+function splitLineSpans(text: string, startOffset: number): TextLineSpan[] {
+  const spans: TextLineSpan[] = [];
+  let pos = startOffset;
+  while (pos <= text.length) {
+    const lf = text.indexOf("\n", pos);
+    if (lf === -1) {
+      const to = text.endsWith("\r") && text.length > pos ? text.length - 1 : text.length;
+      spans.push({ text: text.slice(pos, to), from: pos, to, nextFrom: text.length });
+      break;
+    }
+    const to = lf > pos && text[lf - 1] === "\r" ? lf - 1 : lf;
+    spans.push({ text: text.slice(pos, to), from: pos, to, nextFrom: lf + 1 });
+    pos = lf + 1;
+  }
+  return spans;
+}
+
+/**
+ * Finds exact character spans of closed `key-account`, `key-api`, and `env` fences in a full note
+ * (skipping frontmatter), merging consecutive hidden blocks into minimal ranges for CM6 hiding.
+ */
+export function findKeyFenceRanges(text: string): KeyFenceRange[] {
+  const bodyStart = findNoteBodyStart(text);
+  if (bodyStart >= text.length) return [];
+
+  const lines = splitLineSpans(text, bodyStart);
+  const ranges: KeyFenceRange[] = [];
+  let index = 0;
+
+  while (index < lines.length) {
+    const open = FENCE_OPEN_PATTERN.exec(lines[index].text);
+    if (!open) {
+      index += 1;
+      continue;
+    }
+
+    const marker = open[1];
+    const markerChar = marker[0];
+    const markerLen = marker.length;
+    const info = open[2];
+    if (markerChar === "`" && info.includes("`")) {
+      index += 1;
+      continue;
+    }
+    const keyFence = markerChar === "`" ? parseFenceTag(info) : null;
+
+    let end = index + 1;
+    let closed = false;
+    while (end < lines.length) {
+      if (isClosingFence(lines[end].text, markerChar, markerLen)) {
+        closed = true;
+        break;
+      }
+      end += 1;
+    }
+
+    if (!keyFence || !closed) {
+      index = closed ? end + 1 : end;
+      continue;
+    }
+
+    let lastCovered = end;
+    if (end + 1 < lines.length && lines[end + 1].text === "" && end + 2 < lines.length) {
+      lastCovered = end + 1;
+    }
+
+    const from = lines[index].from;
+    const to = lines[lastCovered].to;
+    const guardTo = lines[lastCovered].nextFrom;
+    const prev = ranges[ranges.length - 1];
+    if (prev && prev.guardTo === from) {
+      prev.to = to;
+      prev.guardTo = guardTo;
+    } else {
+      ranges.push({ from, to, guardTo });
+    }
+
+    index = lastCovered + 1;
+  }
+
+  return ranges;
 }
 
 export function maskApiKey(value: string): string {
@@ -306,5 +422,25 @@ export function applyGuardedBodyUpdate(
   ) {
     return { ok: false };
   }
+  return { ok: true, content: replaceNoteBody(content, nextBody) };
+}
+
+/**
+ * Replaces only the structured credential blocks while keeping the live freeform memo untouched,
+ * rejecting the write only if the credential blocks themselves diverged on disk.
+ */
+export function applyGuardedKeyCredentialsUpdate(
+  content: string,
+  nextCredentials: KeyCredentials,
+  expectedCredentialsBase?: string,
+): { ok: true; content: string } | { ok: false } {
+  const current = parseKeyBody(extractNoteBody(content));
+  if (
+    expectedCredentialsBase !== undefined &&
+    serializeKeyCredentials(current) !== expectedCredentialsBase
+  ) {
+    return { ok: false };
+  }
+  const nextBody = serializeKeyBody({ ...nextCredentials, memo: current.memo });
   return { ok: true, content: replaceNoteBody(content, nextBody) };
 }

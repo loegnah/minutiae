@@ -3,7 +3,7 @@ import type { ObjectGraph } from "../objectGraph";
 import type { AtlasObject, ObjectRef } from "../objectIndex";
 import type { ObjectType, TypeSchema } from "../schema";
 import type { FieldChange } from "./fieldEditors";
-import type { KeyAccountSuggestion } from "./keyDocument";
+import type { KeyAccountSuggestion, KeyCredentials } from "./keyDocument";
 import { renderKey } from "./renderKey";
 
 /** What a page needs from Obsidian; main wires the real one, tests pass a fake. */
@@ -17,12 +17,14 @@ export interface PageActions {
   setSecret(object: AtlasObject, secret: boolean): Promise<string | null>;
   /** Touches only `key` in the frontmatter. */
   writeField(object: AtlasObject, key: string, change: FieldChange): Promise<void>;
-  /** Replaces only the markdown body after the frontmatter; returns false on conflict or failure. */
-  writeBody(object: AtlasObject, body: string, expectedBase?: string): Promise<boolean>;
+  /** Replaces only the structured Key credential blocks while preserving the live memo body. */
+  writeKeyCredentials(
+    object: AtlasObject,
+    credentials: KeyCredentials,
+    expectedBase?: string,
+  ): Promise<boolean>;
   /** Lists non-empty accounts saved in other Key notes for reuse autocomplete. */
   listKeyAccounts(excludePath: string): Promise<KeyAccountSuggestion[]>;
-  /** Renders markdown with Obsidian formatting and internal link handling; returns cleanup. */
-  renderMarkdown(target: HTMLElement, markdown: string, sourcePath: string): () => void;
   /** Copies plain text to the system clipboard. */
   copyText(text: string): Promise<boolean>;
   /** Shows the index of `type` in the active Atlas tab, or in a tab of its own. */

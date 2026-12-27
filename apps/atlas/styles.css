@@ -2506,12 +2506,20 @@ body.is-mobile .minutiae-atlas-sidebar-view .minutiae-atlas-icon-button {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin: 14px 0 18px;
+}
+
+.minutiae-atlas-page .atlas-key-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.minutiae-atlas-page .atlas-key-sections .atlas-panel-body {
+  padding-top: 10px;
 }
 
 .minutiae-atlas-page .atlas-key-empty {
   padding: 18px 16px;
-  margin-bottom: 18px;
   border: 1px dashed var(--mt-border-subtle);
   border-radius: var(--mt-radius-lg);
   color: var(--mt-text-faint);
@@ -2757,53 +2765,17 @@ body.is-mobile .minutiae-atlas-sidebar-view .minutiae-atlas-icon-button {
   font-style: italic;
 }
 
-.minutiae-atlas-page .atlas-key-memo-view {
-  padding: 10px 12px;
-  border: var(--mt-hairline);
-  border-radius: var(--mt-radius-lg);
-  background: var(--mt-well);
-  cursor: text;
+.atlas-key-hidden-fence {
+  display: block;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  line-height: 0;
 }
 
-.minutiae-atlas-page .atlas-key-memo-view > :first-child {
-  margin-top: 0;
-}
-
-.minutiae-atlas-page .atlas-key-memo-view > :last-child {
-  margin-bottom: 0;
-}
-
-.minutiae-atlas-page .atlas-key-memo-placeholder {
-  padding: 12px;
-  border: 1px dashed var(--mt-border-subtle);
-  border-radius: var(--mt-radius-lg);
-  color: var(--mt-text-faint);
-  font-size: 13px;
-  cursor: text;
-}
-
-.minutiae-atlas-page .atlas-key-memo-placeholder:hover {
-  border-color: var(--mt-border-mid);
-  color: var(--mt-text-muted);
-}
-
-.minutiae-atlas-page textarea.atlas-key-memo-input {
-  width: 100%;
-  min-height: 88px;
-  padding: 10px 12px;
-  border: var(--mt-frame);
-  border-radius: var(--mt-radius-lg);
-  background: var(--mt-well);
-  box-shadow: none;
-  font-size: 13.5px;
-  line-height: 1.6;
-  color: var(--mt-text);
-  resize: vertical;
-}
-
-.minutiae-atlas-page textarea.atlas-key-memo-input:focus {
-  border-color: var(--mt-accent-line);
-  box-shadow: var(--mt-focus-inset);
+.atlas-key-hidden-block {
+  display: none !important;
 }
 
 @media (max-width: 560px) {

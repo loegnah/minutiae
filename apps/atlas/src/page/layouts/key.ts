@@ -18,14 +18,14 @@ import {
   type KeyAccount,
   type KeyAccountSuggestion,
   type KeyApiKey,
-  type KeyDocument,
+  type KeyCredentials,
   type KeyEnv,
   emptyKeyDocument,
   filterAccountSuggestions,
   maskApiKey,
   parseEnvMaskLines,
   parseKeyBody,
-  serializeKeyBody,
+  serializeKeyCredentials,
 } from "../keyDocument";
 import { parseWikilink, toValueList } from "../wikilink";
 import { CREATED_KEY } from "./common";
@@ -72,32 +72,35 @@ export function clearKeyViewStates(): void {
 
 export interface KeyModel {
   loaded: boolean;
-  rawBody: string;
-  document: KeyDocument;
+  credentialsBase: string;
+  credentials: KeyCredentials;
   connected: ObjectRef[];
 }
 
 export function keyModel({ object, graph, lines }: ModelEnv): KeyModel {
   const loaded = lines !== null;
-  const rawBody = loaded ? extractNoteBody(lines.join("\n")) : "";
-  const document = loaded ? parseKeyBody(rawBody) : emptyKeyDocument();
+  const parsed = loaded ? parseKeyBody(extractNoteBody(lines.join("\n"))) : emptyKeyDocument();
+  const credentials: KeyCredentials = {
+    accounts: parsed.accounts,
+    apiKeys: parsed.apiKeys,
+    envs: parsed.envs,
+  };
   return {
     loaded,
-    rawBody,
-    document,
+    credentialsBase: loaded ? serializeKeyCredentials(credentials) : "",
+    credentials,
     connected: connectedObjects(graph, object.path).map(refOf),
   };
 }
 
-function cloneDocument(doc: KeyDocument): KeyDocument {
+function cloneCredentials(credentials: KeyCredentials): KeyCredentials {
   return {
-    accounts: doc.accounts.map((item) => ({
+    accounts: credentials.accounts.map((item) => ({
       ...item,
       ...(item.extraLines ? { extraLines: [...item.extraLines] } : {}),
     })),
-    apiKeys: doc.apiKeys.map((item) => ({ ...item })),
-    envs: doc.envs.map((item) => ({ ...item })),
-    memo: doc.memo,
+    apiKeys: credentials.apiKeys.map((item) => ({ ...item })),
+    envs: credentials.envs.map((item) => ({ ...item })),
   };
 }
 
@@ -158,19 +161,16 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
   objectHeader(container, ctx, { hiddenKeys: [CREATED_KEY, OAUTH_KEY] });
 
   const viewState = viewStateFor(ctx.object.path);
-  const doc = cloneDocument(model.document);
-  let lastWritten = model.rawBody;
-  let queuedTarget = serializeKeyBody(doc);
+  const doc = cloneCredentials(model.credentials);
+  let lastWritten = model.credentialsBase;
+  let queuedTarget = serializeKeyCredentials(doc);
   let writeInFlight: Promise<void> = Promise.resolve();
   let oauthRaw: unknown = ctx.object.frontmatter[OAUTH_KEY];
   let oauthOpen = toValueList(oauthRaw).length > 0;
-  let memoEditing = false;
 
   const credentialsCleanup = createCleanupRegistry();
-  const memoCleanup = createCleanupRegistry();
   ctx.cleanup.add(() => {
     credentialsCleanup.run();
-    memoCleanup.run();
   });
 
   let suggestionsPromise: Promise<KeyAccountSuggestion[]> | null = null;
@@ -181,11 +181,12 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
 
   const commitDoc = (): void => {
     if (!model.loaded) return;
-    const next = serializeKeyBody(doc);
+    const next = serializeKeyCredentials(doc);
     if (next === queuedTarget) return;
+    const snapshot = cloneCredentials(doc);
     queuedTarget = next;
     writeInFlight = writeInFlight.then(async () => {
-      const ok = await ctx.actions.writeBody(ctx.object, next, lastWritten);
+      const ok = await ctx.actions.writeKeyCredentials(ctx.object, snapshot, lastWritten);
       if (ok) {
         lastWritten = next;
       } else if (queuedTarget === next) {
@@ -232,7 +233,6 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
   });
 
   const credentialsHost = container.createDiv({ cls: "atlas-key-sections" });
-  const memoHost = container.createDiv({ cls: "atlas-key-memo-host" });
 
   function renderAccountCard(
     parent: HTMLElement,
@@ -667,89 +667,6 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
     }
   }
 
-  function renderMemo(autoFocus: boolean): void {
-    memoCleanup.run();
-    memoHost.empty();
-    if (!model.loaded) return;
-
-    const { body } = panel(memoHost, {
-      title: "메모",
-      actions: (header) => {
-        const toggle = actionButton(header, {
-          label: memoEditing ? "완료" : "편집",
-          small: true,
-          onClick: () => {
-            if (memoEditing) commitDoc();
-            memoEditing = !memoEditing;
-            renderMemo(memoEditing);
-          },
-        });
-        toggle.addEventListener("mousedown", (event) => {
-          if (memoEditing) event.preventDefault();
-        });
-        toggle.addClass("atlas-key-memo-toggle");
-      },
-    });
-
-    if (memoEditing) {
-      const textarea = body.createEl("textarea", {
-        cls: "atlas-key-memo-input",
-        value: doc.memo,
-        placeholder: "자유 메모 작성 (Obsidian 마크다운 서식 지원)...",
-      });
-      textarea.rows = textareaRows(doc.memo, 3, 18);
-      const finishEditing = () => {
-        if (!memoEditing) return;
-        memoEditing = false;
-        doc.memo = textarea.value;
-        commitDoc();
-        renderMemo(false);
-      };
-      textarea.addEventListener("input", () => {
-        doc.memo = textarea.value;
-        textarea.rows = textareaRows(doc.memo, 3, 18);
-      });
-      textarea.addEventListener("keydown", (event) => {
-        if (event.isComposing) return;
-        if (event.key === "Escape" || (event.key === "Enter" && (event.metaKey || event.ctrlKey))) {
-          event.preventDefault();
-          finishEditing();
-        }
-      });
-      textarea.addEventListener("blur", finishEditing);
-      if (autoFocus) textarea.focus();
-      return;
-    }
-
-    if (doc.memo.trim()) {
-      const view = body.createDiv({ cls: "atlas-key-memo-view" });
-      memoCleanup.add(ctx.actions.renderMarkdown(view, doc.memo, ctx.object.path));
-      view.addEventListener("click", (event) => {
-        const target = event.target as HTMLElement | null;
-        if (typeof target?.closest === "function" && target.closest("a")) return;
-        memoEditing = true;
-        renderMemo(true);
-      });
-    } else {
-      const placeholder = body.createDiv({
-        cls: "atlas-key-memo-placeholder",
-        text: "클릭해서 메모 작성 (Obsidian 마크다운 서식 지원)",
-      });
-      placeholder.setAttr("role", "button");
-      placeholder.tabIndex = 0;
-      const enterEdit = () => {
-        memoEditing = true;
-        renderMemo(true);
-      };
-      placeholder.addEventListener("click", enterEdit);
-      placeholder.addEventListener("keydown", (event) => {
-        if (event.key !== "Enter" && event.key !== " ") return;
-        event.preventDefault();
-        enterEdit();
-      });
-    }
-  }
-
   function renderCredentials(focusTarget: FocusTarget): void {
     credentialsCleanup.run();
     credentialsHost.empty();
@@ -769,7 +686,7 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
     if (!hasCredentials) {
       credentialsHost.createDiv({
         cls: "atlas-key-empty",
-        text: "등록된 항목이 없다. 위 버튼으로 아이디·비번, OAuth, API Key, .env를 추가할 수 있다.",
+        text: "등록된 항목 없음",
       });
     }
 
@@ -819,7 +736,6 @@ function above(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
   }
 
   renderCredentials(null);
-  renderMemo(false);
 }
 
 function below(ctx: LayoutContext, model: KeyModel, container: HTMLElement): void {
@@ -830,7 +746,6 @@ function below(ctx: LayoutContext, model: KeyModel, container: HTMLElement): voi
 }
 
 export const keyLayout = defineLayout<KeyModel>({
-  collapseBody: true,
   readsNote: true,
   model: keyModel,
   above,

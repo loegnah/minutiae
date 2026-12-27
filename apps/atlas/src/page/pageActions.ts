@@ -1,7 +1,7 @@
 import { extractNoteBody } from "@minutiae/shared/noteBody";
 import { secretTogglePath } from "@minutiae/shared/objectFolders";
 import { TRACKER_PLUGIN_ID } from "@minutiae/shared/trackerApi";
-import { Component, Keymap, MarkdownRenderer, Notice, getLinkpath } from "obsidian";
+import { Notice, getLinkpath } from "obsidian";
 import type { App } from "obsidian";
 
 import { chooseObjectRef, createFromPlan } from "../objectCreator";
@@ -9,7 +9,11 @@ import type { ObjectIndex } from "../objectIndex";
 import { ensureVaultFolder } from "../obsidianVault";
 import type { PageActions } from "./context";
 import { titleRenamePath } from "./fieldEditors";
-import { applyGuardedBodyUpdate, collectAccountSuggestions, parseKeyBody } from "./keyDocument";
+import {
+  applyGuardedKeyCredentialsUpdate,
+  collectAccountSuggestions,
+  parseKeyBody,
+} from "./keyDocument";
 import { ObjectPicker } from "./linkPicker";
 
 /** The tracker registers its commands as `<plugin id>:<command id>`; `open-tracker` focuses its board. */
@@ -82,7 +86,7 @@ export function createPageActions(
       });
     },
 
-    writeBody(object, body, expectedBase) {
+    writeKeyCredentials(object, credentials, expectedBase) {
       const next = bodyWriteChain.then(async (): Promise<boolean> => {
         const file = vault.getFileByPath(object.path);
         if (!file) {
@@ -92,7 +96,7 @@ export function createPageActions(
         let conflicted = false;
         try {
           await vault.process(file, (content) => {
-            const applied = applyGuardedBodyUpdate(content, body, expectedBase);
+            const applied = applyGuardedKeyCredentialsUpdate(content, credentials, expectedBase);
             if (!applied.ok) {
               conflicted = true;
               return content;
@@ -100,8 +104,8 @@ export function createPageActions(
             return applied.content;
           });
         } catch (error) {
-          console.error("Minutiae Atlas: could not save the note body.", error);
-          new Notice(error instanceof Error ? error.message : "노트 본문을 저장하지 못했다.");
+          console.error("Minutiae Atlas: could not save the key credentials.", error);
+          new Notice(error instanceof Error ? error.message : "키 정보를 저장하지 못했다.");
           return false;
         }
         if (conflicted) {
@@ -136,23 +140,6 @@ export function createPageActions(
         sources.filter((source): source is NonNullable<typeof source> => source !== null),
         excludePath,
       );
-    },
-
-    renderMarkdown(target, markdown, sourcePath) {
-      const component = new Component();
-      component.load();
-      target.addEventListener("click", (event) => {
-        const anchor = (event.target as HTMLElement | null)?.closest("a.internal-link");
-        const href = anchor?.getAttribute("data-href");
-        if (!href) return;
-        event.preventDefault();
-        event.stopPropagation();
-        openLink(href, sourcePath, Boolean(Keymap.isModEvent(event)));
-      });
-      void MarkdownRenderer.render(app, markdown, target, sourcePath, component).catch((error) => {
-        console.error("Minutiae Atlas: could not render markdown.", error);
-      });
-      return () => component.unload();
     },
 
     async copyText(text) {

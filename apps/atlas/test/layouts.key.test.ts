@@ -59,8 +59,8 @@ beforeEach(() => {
 });
 
 describe("keyLayout", () => {
-  it("hides the raw obsidian body and waits until note lines finish loading", () => {
-    expect(keyLayout.collapseBody).toBe(true);
+  it("keeps the native obsidian body visible and waits until note lines finish loading", () => {
+    expect(keyLayout.collapseBody).toBeFalsy();
     expect(keyLayout.readsNote).toBe(true);
 
     const { above } = renderKeyPage(null);
@@ -78,10 +78,10 @@ describe("keyLayout", () => {
     expect(above.find("atlas-empty").text).toBe("불러오는 중...");
   });
 
-  it("starts with no credential panels and hides mnt_oauth from header fields", () => {
+  it("starts with no credential panels, omits custom memo panel, and hides mnt_oauth from header fields", () => {
     const { above } = renderKeyPage(["---", "mnt_object: key", "---"]);
-    expect(above.find("atlas-key-empty").text).toContain("등록된 항목이 없다");
-    expect(above.findAll("atlas-panel-head").map((el) => el.text)).toEqual(["메모편집"]);
+    expect(above.find("atlas-key-empty").text).toBe("등록된 항목 없음");
+    expect(above.findAll("atlas-panel-head")).toHaveLength(0);
     const headerKeys = above
       .find("atlas-fields")
       .all()
@@ -363,40 +363,44 @@ describe("keyLayout", () => {
     expect(second.above.findAll("atlas-key-env-input")).toHaveLength(1);
   });
 
-  it("isolates memo re-renders so blurring memo does not detach credential buttons, and saves on Escape", async () => {
-    const { above, renderedMarkdown, bodyWrites } = renderKeyPage([
-      "---",
-      "mnt_object: key",
-      "---",
-      "",
-      "```key-api Prod",
-      "sk-test-123",
-      "```",
-      "",
-      "## 결제",
-      "- 매월 1일 갱신",
-    ]);
+  it("keeps the render key stable when only the native memo body changes", () => {
+    const claude = note("key", "KEY-2 Claude");
+    const { graph } = setup([claude]);
+    const object = graph.index.get(claude.path)!;
 
-    const copyBtnBefore = above.find("atlas-key-copy-btn");
-    expect(renderedMarkdown).toEqual(["## 결제\n- 매월 1일 갱신"]);
-
-    click(above.find("atlas-key-memo-view"));
-    const textarea = above.find("atlas-key-memo-input");
-    textarea.value = "## 결제\n- 매월 15일 갱신";
-    textarea.dispatch("input");
-
-    // Escape during IME composition is ignored
-    textarea.dispatch("keydown", { key: "Escape", isComposing: true, preventDefault: () => {} });
-    expect(above.findAll("atlas-key-memo-input")).toHaveLength(1);
-
-    // Escape saves and exits edit mode without detaching credential buttons
-    textarea.dispatch("keydown", { key: "Escape", isComposing: false, preventDefault: () => {} });
-    await flush();
-
-    expect(above.find("atlas-key-copy-btn")).toBe(copyBtnBefore);
-    expect(copyBtnBefore.parent).not.toBeNull();
-    expect(parseKeyBody(bodyWrites[bodyWrites.length - 1]).memo).toBe("## 결제\n- 매월 15일 갱신");
-    expect(renderedMarkdown[renderedMarkdown.length - 1]).toBe("## 결제\n- 매월 15일 갱신");
+    const first = keyLayout.prepare({
+      object,
+      graph,
+      lines: [
+        "---",
+        "mnt_object: key",
+        "---",
+        "",
+        "```key-api Prod",
+        "sk-test-123",
+        "```",
+        "",
+        "가나다라",
+      ],
+    });
+    const second = keyLayout.prepare({
+      object,
+      graph,
+      lines: [
+        "---",
+        "mnt_object: key",
+        "---",
+        "",
+        "```key-api Prod",
+        "sk-test-123",
+        "```",
+        "",
+        "가나다라",
+        "",
+        "## 하이",
+      ],
+    });
+    expect(second.key).toBe(first.key);
   });
 
   it("retries saving on a later blur when writeBody fails", async () => {

@@ -2,7 +2,11 @@ import type { CreatePlan } from "../src/create";
 import type { AtlasObject, ObjectRef } from "../src/objectIndex";
 import { type LayoutContext, type PageActions, createCleanupRegistry } from "../src/page/context";
 import type { FieldChange } from "../src/page/fieldEditors";
-import type { KeyAccountSuggestion } from "../src/page/keyDocument";
+import {
+  type KeyAccountSuggestion,
+  type KeyCredentials,
+  serializeKeyCredentials,
+} from "../src/page/keyDocument";
 import { type ObjectType, TYPE_SCHEMAS } from "../src/schema";
 
 export interface ContextOptions {
@@ -24,8 +28,8 @@ export interface ContextOptions {
 export function makeContext(object: AtlasObject, options: ContextOptions = {}) {
   const writes: [string, FieldChange][] = [];
   const bodyWrites: string[] = [];
+  const credentialWrites: KeyCredentials[] = [];
   const copied: string[] = [];
-  const renderedMarkdown: string[] = [];
   const renames: string[] = [];
   const secretMoves: boolean[] = [];
   const opened: [string, boolean][] = [];
@@ -48,16 +52,12 @@ export function makeContext(object: AtlasObject, options: ContextOptions = {}) {
     writeField: async (_object, key, change) => {
       writes.push([key, change]);
     },
-    writeBody: async (_object, body) => {
-      bodyWrites.push(body);
+    writeKeyCredentials: async (_object, credentials) => {
+      credentialWrites.push(credentials);
+      bodyWrites.push(serializeKeyCredentials(credentials));
       return options.writeBodyResult ?? true;
     },
     listKeyAccounts: async () => [...(options.keyAccounts ?? [])],
-    renderMarkdown: (target, markdown) => {
-      renderedMarkdown.push(markdown);
-      target.createDiv({ cls: "atlas-rendered-md", text: markdown });
-      return () => {};
-    },
     copyText: async (text) => {
       copied.push(text);
       return true;
@@ -107,8 +107,8 @@ export function makeContext(object: AtlasObject, options: ContextOptions = {}) {
     ctx,
     writes,
     bodyWrites,
+    credentialWrites,
     copied,
-    renderedMarkdown,
     renames,
     secretMoves,
     opened,
