@@ -60,6 +60,19 @@
   font-weight: 600;
 }
 
+.minutiae-tabbar .minutiae-tab.is-dragging {
+  opacity: 0.5;
+}
+
+/* Inset, because the scrolling tab list clips anything outside its first and last tab */
+.minutiae-tabbar .minutiae-tab.is-drop-before {
+  box-shadow: inset 3px 0 0 0 var(--mt-accent-line);
+}
+
+.minutiae-tabbar .minutiae-tab.is-drop-after {
+  box-shadow: inset -3px 0 0 0 var(--mt-accent-line);
+}
+
 .minutiae-tabbar .minutiae-tab-label,
 .minutiae-tabbar .minutiae-tab-close,
 .minutiae-tabbar .minutiae-tab-pin,

@@ -12,6 +12,9 @@ export interface KeyboardEventLike {
 
 export type TabShortcutAction = "close-tab" | "tab-back" | "tab-forward" | "tab-next" | "tab-prev";
 
+/** A number is the 1-9 of Mod+1 to Mod+9, for TabsController.activateNumber. */
+export type TabShortcut = TabShortcutAction | number;
+
 interface TabShortcutBinding {
   action: TabShortcutAction;
   codes: readonly string[];
@@ -28,11 +31,14 @@ const TAB_BINDINGS: readonly TabShortcutBinding[] = [
   { action: "tab-next", codes: ["BracketRight"], keys: ["}"], shift: true },
 ];
 
+// The key covers the numpad, whose code would also match Ctrl+End while Num Lock is off.
+function resolveTabNumber(code: string, key: string): number | null {
+  const digit = /^Digit([1-9])$/.exec(code)?.[1] ?? /^[1-9]$/.exec(key)?.[0];
+  return digit ? Number(digit) : null;
+}
+
 /** Mod is Cmd on macOS and Ctrl elsewhere, matching Obsidian's own hotkeys. */
-export function resolveTabShortcut(
-  event: KeyboardEventLike,
-  isMacOS: boolean,
-): TabShortcutAction | null {
+export function resolveTabShortcut(event: KeyboardEventLike, isMacOS: boolean): TabShortcut | null {
   const mod = isMacOS ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   if (!mod || event.altKey || event.isComposing) return null;
   const shift = Boolean(event.shiftKey);
@@ -43,7 +49,8 @@ export function resolveTabShortcut(
       item.shift === shift &&
       (code.length > 0 ? item.codes.includes(code) : item.keys.includes(lowerKey)),
   );
-  return binding?.action ?? null;
+  if (binding) return binding.action;
+  return shift ? null : resolveTabNumber(code, event.key);
 }
 
 export function isEditableTarget(target: unknown): boolean {

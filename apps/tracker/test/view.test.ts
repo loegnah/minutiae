@@ -96,7 +96,7 @@ class MockElement {
   scrolledIntoView = 0;
   private _scrollTop = 0;
   private _scrollLeft = 0;
-  mockRect = { top: 0, height: 60 };
+  mockRect = { top: 0, height: 60, left: 0, width: 60 };
   private readonly listeners = new Map<string, Listener[]>();
 
   focus(): void {
@@ -190,10 +190,10 @@ class MockElement {
     return false;
   }
 
-  getBoundingClientRect(): { top: number; height: number } {
+  getBoundingClientRect(): { top: number; height: number; left: number; width: number } {
     if (this.parentNode) {
       const idx = this.parentNode.children.indexOf(this);
-      return { top: idx * 80, height: 60 };
+      return { top: idx * 80, height: 60, left: idx * 80, width: 60 };
     }
     return this.mockRect;
   }
@@ -3129,6 +3129,7 @@ describe("TabBar with TrackerWorkspace", () => {
       subscribeScope: (listener) => tabs.subscribe(listener),
       onOpenScopeInNewTab: (scope) => tabs.open(scope),
       onCycleTab: (offset) => tabs.cycle(offset),
+      onActivateTabNumber: (number) => tabs.activateNumber(number),
       onCloseActiveTab: () => tabs.closeActive(false),
       onTabHistory: (direction) => tabs.step(direction),
       isMacOS: true,
@@ -3379,6 +3380,55 @@ describe("TabBar with TrackerWorkspace", () => {
     h.doc.dispatch("keydown", cmdShift("{"));
     expect(h.activeTabTitle()).toBe("Board");
     expect(h.tabTitles()).toEqual(["All Issues", "Board", "Initiatives"]);
+  });
+
+  it("jumps to a tab by number with Mod+digits and never passes a missing number to Obsidian", () => {
+    const h = createTabbedHarness();
+    h.tabs.open({ kind: "project", projectId: "PRJ-1" });
+    h.tabs.open({ kind: "initiatives" });
+    const cmdDigit = (digit: number) => ({
+      key: String(digit),
+      code: `Digit${digit}`,
+      metaKey: true,
+    });
+    const searchInput = h.workspaceContainer.querySelector(".minutiae-tracker-search")!;
+
+    expect(
+      h.doc.dispatch("keydown", { ...cmdDigit(2), target: searchInput }).defaultPrevented,
+    ).toBe(true);
+    expect(h.boardTitle()).toBe("Board");
+    expect(h.doc.dispatch("keydown", cmdDigit(4)).defaultPrevented).toBe(true);
+    expect(h.boardTitle()).toBe("Board");
+    h.doc.dispatch("keydown", cmdDigit(9));
+    expect(h.boardTitle()).toBe("Initiatives");
+    h.doc.dispatch("keydown", cmdDigit(1));
+    expect(h.boardTitle()).toBe("All Issues");
+    expect(h.tabTitles()).toEqual(["All Issues", "Board", "Initiatives"]);
+  });
+
+  it("reorders tabs by dragging, marks the slot, and ignores drags of anything else", () => {
+    const h = createTabbedHarness();
+    h.tabs.open({ kind: "project", projectId: "PRJ-1" });
+    h.tabs.open({ kind: "initiatives" });
+    const list = h.tabEl("Board").parentNode!;
+    const types: string[] = [];
+    const dataTransfer = { types, setData: (type: string) => types.push(type) };
+
+    h.tabEl("Initiatives").dispatch("dragstart", { dataTransfer });
+    expect(types).not.toContain("text/plain");
+    list.dispatch("dragover", { clientX: 5, dataTransfer });
+    expect(h.tabEl("All Issues").classList.contains("is-drop-before")).toBe(true);
+    list.dispatch("drop", { clientX: 5, dataTransfer });
+    expect(h.tabTitles()).toEqual(["Initiatives", "All Issues", "Board"]);
+    expect(h.activeTabTitle()).toBe("Initiatives");
+
+    h.tabEl("Initiatives").dispatch("dragstart", { dataTransfer });
+    list.dispatch("dragover", { clientX: 500, dataTransfer });
+    expect(h.tabEl("Board").classList.contains("is-drop-after")).toBe(true);
+    list.dispatch("drop", { clientX: 500, dataTransfer: { types: ["Files"] } });
+    expect(h.tabTitles()).toEqual(["Initiatives", "All Issues", "Board"]);
+    h.tabEl("Initiatives").dispatch("dragend");
+    expect(h.tabEl("Board").classList.contains("is-drop-after")).toBe(false);
   });
 
   it("pins and unpins tabs from the tab menu and shows a pin icon instead of the close button", () => {

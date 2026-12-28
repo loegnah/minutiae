@@ -1,6 +1,6 @@
 import {
   type KeyboardEventLike,
-  type TabShortcutAction,
+  type TabShortcut,
   isEditableTarget,
   resolveTabShortcut,
 } from "@minutiae/shared/keyboard";
@@ -171,6 +171,8 @@ export interface TrackerWorkspaceOptions {
   /** Cmd/Ctrl-click on a drilldown target calls this instead of replacing the scope. */
   onOpenScopeInNewTab?: (scope: TrackerScope) => void;
   onCycleTab?: (offset: number) => void;
+  /** Mod+1 to Mod+9 call this with the number. */
+  onActivateTabNumber?: (number: number) => void;
   /** Mod+W calls this; returning false passes the key on so Obsidian closes the view. */
   onCloseActiveTab?: () => boolean;
   /** Returns whether the tab moved; Esc passes the key on when it did not. */
@@ -323,6 +325,7 @@ export class TrackerWorkspace {
   private readonly externalSubscribeScope?: (listener: () => void) => () => void;
   private readonly openScopeInNewTab?: (scope: TrackerScope) => void;
   private readonly cycleTab?: (offset: number) => void;
+  private readonly activateTabNumber?: (number: number) => void;
   private readonly closeActiveTab?: () => boolean;
   private readonly stepTabHistory?: (direction: TabHistoryDirection) => boolean;
   private readonly isMacOS: boolean;
@@ -369,6 +372,7 @@ export class TrackerWorkspace {
     this.externalSubscribeScope = options.subscribeScope;
     this.openScopeInNewTab = options.onOpenScopeInNewTab;
     this.cycleTab = options.onCycleTab;
+    this.activateTabNumber = options.onActivateTabNumber;
     this.closeActiveTab = options.onCloseActiveTab;
     this.stepTabHistory = options.onTabHistory;
     this.isMacOS = options.isMacOS ?? false;
@@ -636,7 +640,12 @@ export class TrackerWorkspace {
     return handled;
   }
 
-  private executeTabShortcut(action: TabShortcutAction): boolean {
+  private executeTabShortcut(action: TabShortcut): boolean {
+    if (typeof action === "number") {
+      if (!this.activateTabNumber) return false;
+      this.activateTabNumber(action);
+      return true;
+    }
     if (action === "close-tab") {
       return this.closeActiveTab?.() ?? false;
     }

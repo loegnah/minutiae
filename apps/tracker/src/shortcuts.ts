@@ -129,6 +129,8 @@ export const WORKSPACE_SHORTCUT_HELP: readonly WorkspaceShortcutHelpEntry[] = [
     description: "Previous tab, even from a text field",
     category: "scope",
   },
+  { keys: "Cmd/Ctrl+1–8", description: "Go to tab by position", category: "scope" },
+  { keys: "Cmd/Ctrl+9", description: "Go to last tab", category: "scope" },
   { keys: "Cmd/Ctrl+W", description: "Close tab", category: "scope" },
   { keys: "Cmd/Ctrl+[", description: "Back in tab history", category: "scope" },
   { keys: "Cmd/Ctrl+]", description: "Forward in tab history", category: "scope" },

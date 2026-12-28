@@ -48,6 +48,8 @@ describe("tracker shortcut registry", () => {
         description: "Previous tab, even from a text field",
         category: "scope",
       },
+      { keys: "Cmd/Ctrl+1–8", description: "Go to tab by position", category: "scope" },
+      { keys: "Cmd/Ctrl+9", description: "Go to last tab", category: "scope" },
       { keys: "Cmd/Ctrl+W", description: "Close tab", category: "scope" },
       { keys: "Cmd/Ctrl+[", description: "Back in tab history", category: "scope" },
       { keys: "Cmd/Ctrl+]", description: "Forward in tab history", category: "scope" },
@@ -111,6 +113,23 @@ describe("resolveTabShortcut", () => {
     expect(resolveBoth({ key: "[", code: "BracketLeft" })).toEqual(["prev-tab"]);
     expect(resolveBoth({ key: "]", code: "BracketRight" })).toEqual(["next-tab"]);
     expect(resolveBoth(shiftedBack)).toEqual([]);
+  });
+
+  it("resolves Mod+digits to a tab number, apart from the plain digits that switch scope", () => {
+    const one = { key: "1", code: "Digit1" };
+    expect(resolveTabShortcut({ ...one, metaKey: true }, true)).toBe(1);
+    expect(resolveTabShortcut({ key: "9", code: "Digit9", ctrlKey: true }, false)).toBe(9);
+    expect(resolveTabShortcut({ key: "&", code: "Digit1", ctrlKey: true }, false)).toBe(1);
+    expect(resolveTabShortcut({ key: "2", code: "Numpad2", metaKey: true }, true)).toBe(2);
+
+    expect(resolveTabShortcut({ key: "End", code: "Numpad1", ctrlKey: true }, false)).toBeNull();
+    expect(resolveTabShortcut({ key: "0", code: "Digit0", metaKey: true }, true)).toBeNull();
+    expect(resolveTabShortcut({ ...one, ctrlKey: true }, true)).toBeNull();
+    expect(resolveTabShortcut({ ...one, metaKey: true, shiftKey: true }, true)).toBeNull();
+    expect(resolveTabShortcut({ ...one, metaKey: true, altKey: true }, true)).toBeNull();
+    expect(resolveTabShortcut(one, true)).toBeNull();
+    expect(resolveWorkspaceShortcut({ ...one, metaKey: true })).toBeNull();
+    expect(resolveWorkspaceShortcut({ ...one, ctrlKey: true })).toBeNull();
   });
 });
 

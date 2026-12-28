@@ -12,6 +12,7 @@ import {
   getActiveTab,
   keepScopes,
   keepTabs,
+  moveTab,
   navigateActiveTab,
   openTab,
   parseTabsState,
@@ -108,6 +109,26 @@ describe("tracker tab model", () => {
     const state = threeTabs();
     expect(getActiveTab(cycleTab(state, 1)).scope.kind).toBe("all");
     expect(getActiveTab(cycleTab(state, -1)).scope.kind).toBe("project");
+  });
+
+  it("moves a tab to any slot and keeps the active one", () => {
+    const state = threeTabs();
+    const [all, , initiative] = state.tabs;
+    expect(scopeKinds(moveTab(state, all.id, 1))).toEqual(["project", "all", "initiative"]);
+    expect(scopeKinds(moveTab(state, all.id, 2))).toEqual(["project", "initiative", "all"]);
+    const first = moveTab(state, initiative.id, 0);
+    expect(scopeKinds(first)).toEqual(["initiative", "all", "project"]);
+    expect(first.activeTabId).toBe(state.activeTabId);
+    expect(moveTab(state, all.id, 0)).toBe(state);
+    expect(moveTab(state, "TAB-404", 1)).toBe(state);
+  });
+
+  it("keeps pinned tabs ahead of the rest when tabs move", () => {
+    let state = threeTabs();
+    const [all, project, initiative] = state.tabs;
+    state = setTabPinned(setTabPinned(state, all.id, true), project.id, true);
+    expect(scopeKinds(moveTab(state, all.id, 2))).toEqual(["project", "all", "initiative"]);
+    expect(moveTab(state, initiative.id, 0)).toBe(state);
   });
 
   it("hands focus to the next surviving tab when several tabs drop at once", () => {

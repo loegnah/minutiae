@@ -29,6 +29,7 @@ bun run deploy ~/my-vault
 
 - 카드를 끌어 상태와 순서를 바꾼다. 가운데 클릭하면 다음 상태로 넘어간다.
 - `+ Filter`로 좁힌 화면은 `Save as view`로 저장한다.
+- 위쪽 탭을 끌어 순서를 바꾼다. 고정한 탭은 항상 앞에 모인다.
 - `Display`에서 숨길 상태와 프로젝트별 묶기를 고른다.
 
 | 키                              | 동작                                 |
@@ -39,6 +40,7 @@ bun run deploy ~/my-vault
 | `/` / `F` / `D`                 | 검색 / 필터 / Display                |
 | `H` `J` `K` `L`                 | 카드·행 이동                         |
 | `Enter` / `E` / `O` / `S` / `P` | 열기 / 편집 / 노트 / 상태 / 우선순위 |
+| `Cmd/Ctrl+1`~`8` / `9`          | N번째 탭 / 마지막 탭                 |
 | `?`                             | 전체 단축키 보기                     |
 
 ### Atlas
@@ -51,7 +53,7 @@ bun run deploy ~/my-vault
 - `New decision`, `New meeting` 같은 명령으로 객체를 만든다. 노트를 편집하던 중이면 커서 위치에 링크도 넣는다.
 - 노트에서 `@`를 입력하면 객체를 찾아 링크한다.
 - `Set object type`은 기존 노트를 객체로 바꾼다.
-- `Cmd/Ctrl`+클릭하면 새 탭으로 연다. `Cmd/Ctrl+[` `]`로 뒤로·앞으로 가고 `Cmd/Ctrl+Shift+[` `]`로 탭을 바꾼다.
+- `Cmd/Ctrl`+클릭하면 새 탭으로 연다. `Cmd/Ctrl+[` `]`로 뒤로·앞으로 가고 `Cmd/Ctrl+Shift+[` `]`로 탭을 바꾼다. `Cmd/Ctrl+1`~`8`은 그 순서의 탭, `Cmd/Ctrl+9`는 마지막 탭으로 간다. 탭을 끌면 순서가 바뀐다.
 
 ### Explorer
 

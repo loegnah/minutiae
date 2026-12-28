@@ -120,6 +120,35 @@ export function setTabPinned<Scope>(
   return { tabs, activeTabId: state.activeTabId };
 }
 
+/** Where a tab may land among the other tabs: pinned tabs stay ahead of the rest. */
+export function clampTabIndex<Scope>(
+  state: TabsState<Scope>,
+  tabId: string,
+  index: number,
+): number {
+  const others = state.tabs.filter((tab) => tab.id !== tabId);
+  const pinnedCount = countPinned(others);
+  const isPinned = state.tabs.some((tab) => tab.id === tabId && tab.pinned);
+  return isPinned
+    ? Math.max(0, Math.min(index, pinnedCount))
+    : Math.max(pinnedCount, Math.min(index, others.length));
+}
+
+/** `index` counts the other tabs only, as if the moved tab were already gone. */
+export function moveTab<Scope>(
+  state: TabsState<Scope>,
+  tabId: string,
+  index: number,
+): TabsState<Scope> {
+  const from = state.tabs.findIndex((tab) => tab.id === tabId);
+  const to = clampTabIndex(state, tabId, index);
+  if (from === -1 || from === to) return state;
+  const tabs = [...state.tabs];
+  const [tab] = tabs.splice(from, 1);
+  tabs.splice(to, 0, tab);
+  return { tabs, activeTabId: state.activeTabId };
+}
+
 export function stepActiveTabHistory<Scope>(
   state: TabsState<Scope>,
   direction: TabHistoryDirection,
@@ -343,6 +372,10 @@ export class TabsController<Scope> {
     this.apply(setTabPinned(this.state, tabId, pinned));
   }
 
+  move(tabId: string, index: number): void {
+    this.apply(moveTab(this.state, tabId, index));
+  }
+
   /** Returns false when Obsidian should close the view; it would unpin a pinned view instead. */
   closeActive(isViewPinned: boolean): boolean {
     if (getActiveTab(this.state).pinned) return true;
@@ -353,6 +386,13 @@ export class TabsController<Scope> {
 
   cycle(offset: number): void {
     this.apply(cycleTab(this.state, offset));
+  }
+
+  /** Counts from 1 like Obsidian's own tab hotkeys: 9 is the last tab, a missing tab changes nothing. */
+  activateNumber(number: number): void {
+    const { tabs } = this.state;
+    const tab = number === 9 ? tabs[tabs.length - 1] : tabs[number - 1];
+    if (tab) this.activate(tab.id);
   }
 
   /** Returns false when the active tab has nowhere to go in that direction. */

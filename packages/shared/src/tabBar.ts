@@ -1,5 +1,8 @@
 import { bindMiddleClick } from "./middleClick";
-import { type TabsController, type TabsState, getActiveTab } from "./tabs";
+import { type TabsController, type TabsState, clampTabIndex, getActiveTab } from "./tabs";
+
+/** Not text/plain, or dropping a tab on a note would type its id there. */
+const TAB_DRAG_TYPE = "application/x-minutiae-tab";
 
 export interface TabMenuItem {
   title: string;
@@ -32,6 +35,7 @@ export class TabBar<Scope> {
   private rootEl!: HTMLElement;
   private navEl!: HTMLElement;
   private listEl!: HTMLElement;
+  private draggingTabId: string | null = null;
   private unsubscribeTitles: (() => void) | null = null;
   private unsubscribeTabs: (() => void) | null = null;
 
@@ -52,6 +56,7 @@ export class TabBar<Scope> {
     this.listEl = this.el("div", "minutiae-tabbar-tabs");
     this.listEl.setAttribute("role", "tablist");
     this.listEl.dataset.ignoreSwipe = "true";
+    this.bindDropZone();
     this.rootEl.appendChild(this.navEl);
     this.rootEl.appendChild(this.listEl);
     this.container.appendChild(this.rootEl);
@@ -83,6 +88,7 @@ export class TabBar<Scope> {
       tabEl.classList.toggle("is-pinned", Boolean(tab.pinned));
       tabEl.dataset.tabId = tab.id;
       bindMiddleClick(tabEl, () => this.tabs.close(tab.id));
+      this.bindDragSource(tabEl, tab.id);
       if (this.showContextMenu) {
         tabEl.addEventListener("contextmenu", (event) => {
           event.preventDefault();
@@ -117,6 +123,76 @@ export class TabBar<Scope> {
       if (active) activeTabEl = tabEl;
     }
     activeTabEl?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
+  }
+
+  private bindDragSource(tabEl: HTMLElement, tabId: string): void {
+    tabEl.draggable = true;
+    tabEl.addEventListener("dragstart", (event) => {
+      this.draggingTabId = tabId;
+      tabEl.classList.add("is-dragging");
+      if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData(TAB_DRAG_TYPE, tabId);
+      }
+    });
+    tabEl.addEventListener("dragend", () => {
+      this.draggingTabId = null;
+      tabEl.classList.remove("is-dragging");
+      this.clearDropMarks();
+    });
+  }
+
+  private bindDropZone(): void {
+    this.listEl.addEventListener("dragover", (event) => {
+      const tabId = this.draggedTabId(event);
+      if (!tabId) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+      const others = this.otherTabEls(tabId);
+      const index = this.dropIndexAt(event.clientX, tabId);
+      this.clearDropMarks();
+      if (index < others.length) others[index].classList.add("is-drop-before");
+      else others[others.length - 1]?.classList.add("is-drop-after");
+    });
+    this.listEl.addEventListener("dragleave", (event) => {
+      const related = event.relatedTarget as Node | null;
+      if (!related || !this.listEl.contains(related)) this.clearDropMarks();
+    });
+    this.listEl.addEventListener("drop", (event) => {
+      const tabId = this.draggedTabId(event);
+      if (!tabId) return;
+      event.preventDefault();
+      const index = this.dropIndexAt(event.clientX, tabId);
+      this.draggingTabId = null;
+      this.clearDropMarks();
+      this.tabs.move(tabId, index);
+    });
+  }
+
+  /** A redraw during a drag drops its dragend, so the id alone could claim a later file drag. */
+  private draggedTabId(event: DragEvent): string | null {
+    return event.dataTransfer?.types.includes(TAB_DRAG_TYPE) ? this.draggingTabId : null;
+  }
+
+  private dropIndexAt(clientX: number, tabId: string): number {
+    const others = this.otherTabEls(tabId);
+    const index = others.findIndex((tabEl) => {
+      const { left, width } = tabEl.getBoundingClientRect();
+      return clientX < left + width / 2;
+    });
+    return clampTabIndex(this.tabs.getState(), tabId, index === -1 ? others.length : index);
+  }
+
+  private otherTabEls(tabId: string): HTMLElement[] {
+    return (Array.from(this.listEl.children) as HTMLElement[]).filter(
+      (tabEl) => tabEl.dataset.tabId !== tabId,
+    );
+  }
+
+  private clearDropMarks(): void {
+    for (const tabEl of Array.from(this.listEl.children)) {
+      tabEl.classList.remove("is-drop-before", "is-drop-after");
+    }
   }
 
   private createTabButton(

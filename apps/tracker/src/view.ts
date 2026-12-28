@@ -567,6 +567,7 @@ export class TrackerView extends ItemView {
       subscribeScope: (listener) => this.plugin.subscribeScope(listener),
       onOpenScopeInNewTab: (scope) => tabs.open(scope),
       onCycleTab: (offset) => tabs.cycle(offset),
+      onActivateTabNumber: (number) => tabs.activateNumber(number),
       onCloseActiveTab: () => tabs.closeActive(Boolean(this.leaf.getViewState().pinned)),
       onTabHistory: (direction) => tabs.step(direction),
       isMacOS: Platform.isMacOS,

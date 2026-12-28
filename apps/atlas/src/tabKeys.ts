@@ -1,6 +1,6 @@
 import {
   type KeyboardEventLike,
-  type TabShortcutAction,
+  type TabShortcut,
   isEditableTarget,
   resolveTabShortcut,
 } from "@minutiae/shared/keyboard";
@@ -19,8 +19,12 @@ export interface TabKeysDeps extends ModTabKeysDeps {
   leaveSearch(): void;
 }
 
-function runTabShortcut(action: TabShortcutAction, deps: ModTabKeysDeps): boolean {
+function runTabShortcut(action: TabShortcut, deps: ModTabKeysDeps): boolean {
   const { tabs } = deps;
+  if (typeof action === "number") {
+    tabs.activateNumber(action);
+    return true;
+  }
   switch (action) {
     case "close-tab":
       return tabs.closeActive(deps.isViewPinned());

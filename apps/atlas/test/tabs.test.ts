@@ -141,6 +141,27 @@ describe("Atlas tab keys", () => {
     expect(tabs.getScope()).toBe("home");
   });
 
+  it("jumps to a tab by number, also while a note is edited, and takes numbers without a tab", () => {
+    const { tabs, press } = setup();
+    tabs.open("decision");
+    tabs.open({ object: "a.md" });
+    const digit = (number: number) => ({
+      key: String(number),
+      code: `Digit${number}`,
+      metaKey: true,
+    });
+    const pressInNote = (event: KeyboardEventLike) =>
+      handleModTabKeys(event, { tabs, isMacOS: true, isViewPinned: () => false });
+    expect(pressInNote(digit(1))).toBe(true);
+    expect(tabs.getScope()).toBe("home");
+    expect(press(digit(2))).toBe(true);
+    expect(tabs.getScope()).toBe("decision");
+    expect(press(digit(5))).toBe(true);
+    expect(tabs.getScope()).toBe("decision");
+    expect(press(digit(9))).toBe(true);
+    expect(tabs.getScope()).toEqual({ object: "a.md" });
+  });
+
   it("takes only the Mod keys while a note is edited", () => {
     const { tabs } = setup();
     tabs.navigate({ object: "a.md" });
