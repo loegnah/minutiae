@@ -289,10 +289,11 @@ const pickerSnapshot = {
 function openProjectPicker(
   store: Partial<TrackerStore>,
   options: ConstructorParameters<typeof IssueModal>[2] = {},
+  recent: string[] = [],
 ) {
   createdSuggests = [];
   const modal = new IssueModal(
-    {} as never,
+    { workspace: { getActiveFile: () => null, getLastOpenFiles: () => recent } } as never,
     { getSnapshot: () => pickerSnapshot, ...store } as unknown as TrackerStore,
     options,
   );
@@ -468,6 +469,43 @@ describe("IssueModal project picker", () => {
   });
 });
 
+describe("IssueModal picker limits", () => {
+  const projects = Array.from({ length: 30 }, (_, at) =>
+    makeProject(`PRJ-${at + 1}`, `Project ${at + 1}`, "planned", null),
+  );
+  const labels = Array.from({ length: 30 }, (_, at) => `label-${at + 1}`);
+  const store = {
+    getSnapshot: () => ({ ...pickerSnapshot, projects, issues: [{ labels } as unknown as Issue] }),
+  };
+
+  it("shows 20 projects, recent first under No project, and searches all of them", () => {
+    const { picker } = openProjectPicker(store, {}, [projects[29].filePath]);
+    const shown = picker.getSuggestions("").map((option) => option.id);
+    expect(shown).toHaveLength(20);
+    expect(shown.slice(0, 2)).toEqual([null, "PRJ-30"]);
+    expect(picker.getSuggestions("project 29").map((option) => option.id)).toEqual(["PRJ-29"]);
+  });
+
+  it("keeps the current project and No project within the 20", () => {
+    const { picker, root } = openProjectPicker(store, { defaultProjectId: "PRJ-25" });
+    const input = root.findAll((el) => el.tag === "input")[1];
+    const shown = picker.getSuggestions(input.value).map((option) => option.id);
+    expect(shown).toHaveLength(20);
+    expect(shown.slice(0, 2)).toEqual(["PRJ-25", null]);
+  });
+
+  it("shows 20 labels without losing the new or the exact one", () => {
+    openProjectPicker(store);
+    const suggest = createdSuggests[1] as unknown as {
+      getSuggestions(query: string): { label: string; isNew: boolean }[];
+    };
+    expect(suggest.getSuggestions("")).toHaveLength(20);
+    expect(suggest.getSuggestions("label")).toHaveLength(20);
+    expect(suggest.getSuggestions("label")[0]).toEqual({ label: "label", isNew: true });
+    expect(suggest.getSuggestions("label-30")).toEqual([{ label: "label-30", isNew: false }]);
+  });
+});
+
 describe("ProjectModal initiative field", () => {
   function openProjectModal(options: ConstructorParameters<typeof ProjectModal>[2] = {}) {
     const modal = new ProjectModal(
@@ -614,6 +652,8 @@ describe("Related links field", () => {
         },
       },
       workspace: {
+        getActiveFile: (): { path: string } | null => null,
+        getLastOpenFiles: (): string[] => [],
         openLinkText: async (...args: unknown[]) => {
           opened.push(args);
         },
@@ -678,6 +718,24 @@ describe("Related links field", () => {
     await settle();
     expect(patches.map((patch) => patch.relatedChanges)).toEqual([
       { added: ["[[Payment revamp]]"], removed: ["[[Drop|Old link]]"] },
+    ]);
+  });
+
+  it("lists the note on screen and then the recently opened ones first", () => {
+    createdSuggests = [];
+    const { app } = createFakeApp();
+    app.workspace.getActiveFile = () => ({ path: "Specs/API.md" });
+    app.workspace.getLastOpenFiles = () => ["PRJ-5.md"];
+    new IssueModal(
+      app as never,
+      { getSnapshot: () => pickerSnapshot } as unknown as TrackerStore,
+    ).onOpen();
+
+    const noteSuggest = createdSuggests[2] as unknown as NoteSuggestLike;
+    expect(noteSuggest.getSuggestions("").map((file) => file.path)).toEqual([
+      "Specs/API.md",
+      "PRJ-5.md",
+      "Notes/Payment revamp.md",
     ]);
   });
 

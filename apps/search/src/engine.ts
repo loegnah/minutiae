@@ -1,6 +1,5 @@
+import { foldText, keystrokeOwners, toKeystrokes } from "@minutiae/shared/keystrokes";
 import type { MinutiaeObjectType } from "@minutiae/shared/objectTypes";
-
-import { foldText, keystrokeOwners, toKeystrokes } from "./keystrokes";
 
 export interface SearchNote {
   path: string;

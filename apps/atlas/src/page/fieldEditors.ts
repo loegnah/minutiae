@@ -243,10 +243,15 @@ function renderLinkEditor(
     type: "text",
     placeholder: spec.target ? `Link ${spec.target}` : "Link object",
   });
-  const dispose = env.actions.attachObjectPicker(input, spec.target, (picked) => {
-    const linktext = env.actions.linktextFor(picked.path, env.object.path);
-    commit(env, row, addLinkChange(row.value, linktext, spec.multiple === true));
-  });
+  const dispose = env.actions.attachObjectPicker(
+    input,
+    spec.target,
+    (picked) => {
+      const linktext = env.actions.linktextFor(picked.path, env.object.path);
+      commit(env, row, addLinkChange(row.value, linktext, spec.multiple === true));
+    },
+    env.object.path,
+  );
   env.cleanup.add(dispose);
 }
 

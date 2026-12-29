@@ -1,4 +1,4 @@
-import { foldText, toKeystrokes } from "./keystrokes";
+import { foldText, toKeystrokes } from "@minutiae/shared/keystrokes";
 
 const HALF_LIFE_MS = 14 * 24 * 60 * 60 * 1000;
 /** A single pick fades below this after about three months. */

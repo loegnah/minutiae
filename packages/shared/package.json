@@ -13,6 +13,7 @@
     "./explorerApi": "./src/explorerApi.ts",
     "./frontmatterKeys": "./src/frontmatterKeys.ts",
     "./keyboard": "./src/keyboard.ts",
+    "./keystrokes": "./src/keystrokes.ts",
     "./localState": "./src/localState.ts",
     "./middleClick": "./src/middleClick.ts",
     "./noteBody": "./src/noteBody.ts",
@@ -25,6 +26,7 @@
     "./tabBar.css": "./src/tabBar.css",
     "./tabs": "./src/tabs.ts",
     "./trackerApi": "./src/trackerApi.ts",
-    "./typeLooks": "./src/typeLooks.ts"
+    "./typeLooks": "./src/typeLooks.ts",
+    "./typeQuery": "./src/typeQuery.ts"
   }
 }

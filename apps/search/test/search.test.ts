@@ -1,9 +1,15 @@
 import { describe, expect, it } from "bun:test";
 
+import {
+  matchesTypeName,
+  typeQueryOf,
+  withTypeTrigger,
+  withoutTypeQuery,
+} from "@minutiae/shared/typeQuery";
+
 import { SearchEngine, type SearchNote } from "../src/engine";
 import { searchableBodyOf } from "../src/noteStore";
 import { parsePicks, pickBoosts, pickFrequency, recordPick, renamePicks } from "../src/picks";
-import { matchesTypeName, typeQueryOf, withTypeTrigger, withoutTypeQuery } from "../src/typeFilter";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NO_BOOSTS = new Map<string, number>();

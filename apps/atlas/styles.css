@@ -916,6 +916,10 @@
 }
 
 /* The link picker's list */
+.suggestion-item.atlas-suggestion {
+  font-size: var(--font-ui-small);
+}
+
 .suggestion-item .atlas-suggestion-glyph {
   margin-right: 6px;
 }

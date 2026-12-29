@@ -1,6 +1,5 @@
-import type { MinutiaeObjectType } from "@minutiae/shared/objectTypes";
-
 import { foldText, toKeystrokes } from "./keystrokes";
+import { ALL_MINUTIAE_OBJECT_TYPES, type MinutiaeObjectType } from "./objectTypes";
 
 const KOREAN_NAMES: Record<MinutiaeObjectType, string> = {
   decision: "결정",
@@ -33,4 +32,19 @@ export function withTypeTrigger(input: string): string {
 export function matchesTypeName(type: MinutiaeObjectType, typeQuery: string): boolean {
   const keys = toKeystrokes(foldText(typeQuery));
   return type.startsWith(keys) || toKeystrokes(KOREAN_NAMES[type]).startsWith(keys);
+}
+
+const TYPE_PREFIX = /^#(\S+)\s+(.*)$/;
+
+/** Reads "#project docs" as the project type and "docs"; without a known type the input is all text. */
+export function splitTypeFilter(input: string): { type: MinutiaeObjectType | null; text: string } {
+  const [, name, text] = TYPE_PREFIX.exec(input) ?? [];
+  const type = name ? ALL_MINUTIAE_OBJECT_TYPES.find((each) => matchesTypeName(each, name)) : null;
+  return type ? { type, text } : { type: null, text: input };
+}
+
+/** The input after the type was picked from the list for the `#` word at its end. */
+export function applyTypeFilter(input: string, type: MinutiaeObjectType): string {
+  const { text } = splitTypeFilter(withoutTypeQuery(input));
+  return `#${type} ${text.trim()}`;
 }

@@ -1,6 +1,7 @@
 import { SHARED_FRONTMATTER_KEYS } from "@minutiae/shared/frontmatterKeys";
 import { isInSecretsFolder, secretTypeFolder } from "@minutiae/shared/objectFolders";
 import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
+import { applyTypeFilter } from "@minutiae/shared/typeQuery";
 import { Notice } from "obsidian";
 import type { App, TFile } from "obsidian";
 
@@ -14,7 +15,8 @@ import {
 import { chooseOne, promptTitle } from "./dialogs";
 import type { ObjectIndex, ObjectRef } from "./objectIndex";
 import { createObjectVault } from "./obsidianVault";
-import { renderObjectRow } from "./page/linkPicker";
+import { renderPickerRow } from "./page/linkPicker";
+import { type TypeRow, chooserRows, isTypeRow } from "./page/objectQuery";
 import { OBJECT_TYPES, type ObjectType, TYPE_SCHEMAS } from "./schema";
 
 function reportFailure(error: unknown): void {
@@ -49,16 +51,20 @@ export async function createFromPlan(app: App, plan: CreatePlan): Promise<Create
   }
 }
 
-export function chooseObjectRef(
+export async function chooseObjectRef(
   app: App,
   choices: readonly ObjectRef[],
   placeholder: string,
+  byType = false,
 ): Promise<ObjectRef | null> {
-  return chooseOne(app, choices, {
+  const picked = await chooseOne<ObjectRef | TypeRow>(app, choices, {
     placeholder,
-    text: (ref) => [ref.id, ref.title].filter(Boolean).join(" "),
-    render: (ref, element) => renderObjectRow(element, ref),
+    text: (row) => (isTypeRow(row) ? row.typeRow : row.title),
+    render: (row, element) => renderPickerRow(element, row),
+    search: (query) => chooserRows(choices, query, byType),
+    refine: (row, input) => (isTypeRow(row) ? applyTypeFilter(input, row.typeRow) : null),
   });
+  return picked && !isTypeRow(picked) ? picked : null;
 }
 
 /** Makes the active note an object of a type the user picks, under a new id. */

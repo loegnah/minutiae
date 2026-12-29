@@ -1,9 +1,16 @@
 import type { AtlasObject } from "./objectIndex";
+import {
+  MAX_PICKER_RESULTS,
+  type PickerRow,
+  narrowByType,
+  recentFirst,
+  typeRows,
+} from "./page/objectQuery";
 
 /** Longest query that still counts as a mention; a longer text after "@" is prose. */
 const MAX_QUERY_LENGTH = 60;
 /** Suggestions shown at most; the list is a menu, not a table. */
-export const MAX_MENTION_RESULTS = 50;
+export const MAX_MENTION_RESULTS = MAX_PICKER_RESULTS;
 
 export interface Mention {
   /** Column of the "@". */
@@ -54,6 +61,19 @@ export function rankObjects(objects: readonly AtlasObject[], query: string): Atl
 
 export function rankMentions(objects: readonly AtlasObject[], query: string): AtlasObject[] {
   return rankObjects(objects, query).slice(0, MAX_MENTION_RESULTS);
+}
+
+/** What "@query" lists: types for a `#` word, else the objects, recent ones first. */
+export function mentionRows(
+  objects: readonly AtlasObject[],
+  query: string,
+  recent: readonly AtlasObject[],
+): PickerRow[] {
+  const ordered = recentFirst(objects, recent);
+  const types = typeRows(ordered, query);
+  if (types.length > 0) return types;
+  const narrowed = narrowByType(ordered, query);
+  return rankMentions(narrowed.objects, narrowed.text);
 }
 
 /** What replaces "@query" in the note. */

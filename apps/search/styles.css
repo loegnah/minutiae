@@ -27,6 +27,7 @@ body:not(.is-phone) .minutiae-search input.prompt-input {
   display: flex;
   align-items: center;
   gap: var(--size-4-3);
+  font-size: var(--font-ui-small);
 }
 
 .minutiae-search-type {

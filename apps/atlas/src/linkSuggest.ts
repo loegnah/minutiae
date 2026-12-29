@@ -1,3 +1,4 @@
+import { applyTypeFilter } from "@minutiae/shared/typeQuery";
 import { EditorSuggest } from "obsidian";
 import type {
   App,
@@ -8,17 +9,20 @@ import type {
   TFile,
 } from "obsidian";
 
-import { detectMention, mentionLink, rankMentions } from "./mention";
+import { MAX_MENTION_RESULTS, detectMention, mentionLink, mentionRows } from "./mention";
 import type { AtlasObject, ObjectIndex } from "./objectIndex";
-import { renderObjectRow } from "./page/linkPicker";
+import { renderPickerRow } from "./page/linkPicker";
+import { type PickerRow, isTypeRow } from "./page/objectQuery";
 
 /** Typing "@" offers every object; picking one writes a link that shows its title. */
-export class ObjectLinkSuggest extends EditorSuggest<AtlasObject> {
+export class ObjectLinkSuggest extends EditorSuggest<PickerRow> {
   constructor(
     app: App,
     private readonly objects: ObjectIndex,
+    private readonly recent: () => readonly AtlasObject[] = () => [],
   ) {
     super(app);
+    this.limit = MAX_MENTION_RESULTS;
   }
 
   onTrigger(
@@ -36,19 +40,28 @@ export class ObjectLinkSuggest extends EditorSuggest<AtlasObject> {
     };
   }
 
-  getSuggestions(context: EditorSuggestContext): AtlasObject[] {
-    return rankMentions(this.objects.list(), context.query);
+  getSuggestions(context: EditorSuggestContext): PickerRow[] {
+    const objects = this.objects.list().filter((object) => object.path !== context.file.path);
+    return mentionRows(objects, context.query, this.recent());
   }
 
-  renderSuggestion(object: AtlasObject, element: HTMLElement): void {
-    renderObjectRow(element, object);
+  renderSuggestion(row: PickerRow, element: HTMLElement): void {
+    renderPickerRow(element, row);
   }
 
-  selectSuggestion(object: AtlasObject): void {
+  selectSuggestion(row: PickerRow): void {
     const { context } = this;
-    const target = this.app.vault.getFileByPath(object.path);
-    if (!context || !target) return;
+    if (!context) return;
+    const { editor, start, end } = context;
+    if (isTypeRow(row)) {
+      const mention = `@${applyTypeFilter(context.query, row.typeRow)}`;
+      editor.replaceRange(mention, start, end);
+      editor.setCursor({ line: start.line, ch: start.ch + mention.length });
+      return;
+    }
+    const target = this.app.vault.getFileByPath(row.path);
+    if (!target) return;
     const linktext = this.app.metadataCache.fileToLinktext(target, context.file.path);
-    context.editor.replaceRange(mentionLink(linktext, object.title), context.start, context.end);
+    editor.replaceRange(mentionLink(linktext, row.title), start, end);
   }
 }

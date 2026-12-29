@@ -3,7 +3,16 @@ import {
   getEntityColorPreset,
   resolveEntityColorHex,
 } from "@minutiae/shared/entityColors";
+import { SHARED_FRONTMATTER_KEYS } from "@minutiae/shared/frontmatterKeys";
 import { normalizeNoteBody } from "@minutiae/shared/noteBody";
+import { type MinutiaeObjectType, isMinutiaeObjectType } from "@minutiae/shared/objectTypes";
+import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
+import {
+  applyTypeFilter,
+  matchesTypeName,
+  splitTypeFilter,
+  typeQueryOf,
+} from "@minutiae/shared/typeQuery";
 import { AbstractInputSuggest, App, Modal, Notice, type TFile, setIcon } from "obsidian";
 
 import { AutoSaveController, type AutoSaveStatus, mergeAutoSaveStatuses } from "./autosave";
@@ -286,42 +295,89 @@ function addTwoStepDeleteButton(
   return deleteBtn;
 }
 
-const RELATED_NOTE_SUGGESTION_LIMIT = 50;
+const RELATED_NOTE_SUGGESTION_LIMIT = 20;
+
+/** Position among the recently opened files, the latest first; unopened files share the last one. */
+function recentRankOf(app: App): (path: string) => number {
+  // The note on screen is the latest one opened, and getLastOpenFiles can leave it out.
+  const active = app.workspace.getActiveFile()?.path;
+  const opened = app.workspace.getLastOpenFiles();
+  const recent = active ? [active, ...opened] : opened;
+  return (path) => {
+    const at = recent.indexOf(path);
+    return at < 0 ? recent.length : at;
+  };
+}
+
+type RelatedRow = TFile | { typeRow: MinutiaeObjectType; count: number };
 
 /** Type-ahead over vault notes; a pick becomes a wikilink written the way Obsidian links it. */
-class RelatedNoteSuggest extends AbstractInputSuggest<TFile> {
+class RelatedNoteSuggest extends AbstractInputSuggest<RelatedRow> {
   constructor(
     app: App,
-    inputEl: HTMLInputElement,
+    private readonly inputEl: HTMLInputElement,
     private readonly sourcePath: string,
     private readonly onPick: (link: string) => void,
   ) {
     super(app, inputEl);
+    this.limit = RELATED_NOTE_SUGGESTION_LIMIT;
   }
 
-  protected getSuggestions(query: string): TFile[] {
-    const needle = query.trim().toLowerCase();
-    return this.app.vault
-      .getMarkdownFiles()
-      .filter((file) => file.path !== this.sourcePath && file.path.toLowerCase().includes(needle))
-      .sort((a, b) => a.basename.localeCompare(b.basename))
+  protected getSuggestions(query: string): RelatedRow[] {
+    const files = this.app.vault.getMarkdownFiles().filter((file) => file.path !== this.sourcePath);
+    const typeQuery = typeQueryOf(query);
+    if (typeQuery !== null) {
+      const counts = new Map<MinutiaeObjectType, number>();
+      for (const file of files) {
+        const type = this.typeOf(file);
+        if (type) counts.set(type, (counts.get(type) ?? 0) + 1);
+      }
+      const types = [...counts].filter(([type]) => matchesTypeName(type, typeQuery));
+      if (types.length > 0) return types.map(([typeRow, count]) => ({ typeRow, count }));
+    }
+    const { type, text } = splitTypeFilter(query);
+    const needle = text.trim().toLowerCase();
+    const rank = recentRankOf(this.app);
+    return files
+      .filter((file) => !type || this.typeOf(file) === type)
+      .filter((file) => file.path.toLowerCase().includes(needle))
+      .sort((a, b) => rank(a.path) - rank(b.path) || a.basename.localeCompare(b.basename))
       .slice(0, RELATED_NOTE_SUGGESTION_LIMIT);
   }
 
-  renderSuggestion(file: TFile, el: HTMLElement): void {
+  renderSuggestion(row: RelatedRow, el: HTMLElement): void {
     el.addClass("minutiae-tracker-suggestion");
+    if ("typeRow" in row) {
+      appendGlyph(el, iconGlyph("hash"));
+      el.createSpan({ cls: "minutiae-tracker-choice-label", text: TYPE_LOOKS[row.typeRow].label });
+      el.createSpan({ cls: "minutiae-tracker-suggestion-path", text: `${row.count}개` });
+      return;
+    }
     appendGlyph(el, iconGlyph("file-text"));
-    el.createSpan({ cls: "minutiae-tracker-choice-label", text: file.basename });
-    const folder = file.parent?.path;
+    el.createSpan({ cls: "minutiae-tracker-choice-label", text: row.basename });
+    const folder = row.parent?.path;
     if (folder && folder !== "/") {
       el.createSpan({ cls: "minutiae-tracker-suggestion-path", text: folder });
     }
   }
 
-  selectSuggestion(file: TFile): void {
-    this.onPick(`[[${this.app.metadataCache.fileToLinktext(file, this.sourcePath, true)}]]`);
+  selectSuggestion(row: RelatedRow): void {
+    if ("typeRow" in row) {
+      this.setValue(applyTypeFilter(this.inputEl.value, row.typeRow));
+      // The list is asked for again on input events only.
+      this.inputEl.dispatchEvent(new Event("input"));
+      this.inputEl.focus();
+      return;
+    }
+    this.onPick(`[[${this.app.metadataCache.fileToLinktext(row, this.sourcePath, true)}]]`);
     this.setValue("");
     this.close();
+  }
+
+  private typeOf(file: TFile): MinutiaeObjectType | null {
+    const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
+    const type: unknown = frontmatter?.[SHARED_FRONTMATTER_KEYS.object];
+    return isMinutiaeObjectType(type) ? type : null;
   }
 }
 
@@ -867,6 +923,8 @@ const PROJECT_PICKER_STATUS_ORDER = [
 ] as const satisfies readonly ProjectStatus[];
 
 const NO_PROJECT_LABEL = "No project";
+/** Rows the project and label lists show at most; typing finds the rest. */
+const PICKER_SUGGESTION_LIMIT = 20;
 
 interface ProjectPickerOption {
   /** null means the issue has no project. */
@@ -947,6 +1005,7 @@ class ProjectPickerSuggest extends AbstractInputSuggest<ProjectPickerOption> {
     private readonly onPick: () => void,
   ) {
     super(app, inputEl);
+    this.limit = PICKER_SUGGESTION_LIMIT;
     // An id that matches no option falls back to "No project", like a <select> without a match.
     this.pickedOption =
       pickerOptions.find((option) => (option.id ?? "") === selectedProjectId) ?? pickerOptions[0];
@@ -967,12 +1026,23 @@ class ProjectPickerSuggest extends AbstractInputSuggest<ProjectPickerOption> {
 
   protected getSuggestions(query: string): ProjectPickerOption[] {
     if (query !== this.pickedOption.label) {
-      return filterProjectPickerOptions(this.pickerOptions, query);
+      return this.recentFirst(filterProjectPickerOptions(this.pickerOptions, query)).slice(
+        0,
+        PICKER_SUGGESTION_LIMIT,
+      );
     }
     // The input still shows the current pick on focus, and the popover highlights the first row,
     // so Enter without typing must keep the pick instead of choosing "No project".
     const picked = this.pickedOption;
-    return [picked, ...this.pickerOptions.filter((option) => option !== picked)];
+    const others = this.pickerOptions.filter((option) => option !== picked);
+    return [picked, ...this.recentFirst(others)].slice(0, PICKER_SUGGESTION_LIMIT);
+  }
+
+  /** "No project" and an unlinked id stay on top; projects opened lately come next. */
+  private recentFirst(options: readonly ProjectPickerOption[]): ProjectPickerOption[] {
+    const rank = recentRankOf(this.app);
+    const rankOf = ({ project }: ProjectPickerOption) => (project ? rank(project.filePath) : -1);
+    return [...options].sort((a, b) => rankOf(a) - rankOf(b));
   }
 
   renderSuggestion(option: ProjectPickerOption, el: HTMLElement): void {
@@ -1003,6 +1073,7 @@ class LabelSuggest extends AbstractInputSuggest<LabelOption> {
     private readonly onPick: (label: string) => void,
   ) {
     super(app, inputEl);
+    this.limit = PICKER_SUGGESTION_LIMIT;
   }
 
   protected getSuggestions(query: string): LabelOption[] {
@@ -1013,8 +1084,9 @@ class LabelSuggest extends AbstractInputSuggest<LabelOption> {
       .filter((label) => label.toLowerCase().includes(needle))
       .sort((a, b) => Number(isTyped(b)) - Number(isTyped(a)))
       .map((label) => ({ label, isNew: false }));
-    if (!typed || this.knownLabels.some(isTyped)) return matches;
-    return [{ label: typed, isNew: true }, ...matches];
+    const isNew = typed !== "" && !this.knownLabels.some(isTyped);
+    const rows = isNew ? [{ label: typed, isNew }, ...matches] : matches;
+    return rows.slice(0, PICKER_SUGGESTION_LIMIT);
   }
 
   renderSuggestion({ label, isNew }: LabelOption, el: HTMLElement): void {

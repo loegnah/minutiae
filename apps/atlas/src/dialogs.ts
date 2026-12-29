@@ -1,6 +1,8 @@
 import { Modal, Notice, SuggestModal } from "obsidian";
 import type { App } from "obsidian";
 
+import { MAX_PICKER_RESULTS } from "./page/objectQuery";
+
 export interface TitleDialogOptions {
   heading: string;
   /** What the input holds when the dialog opens. */
@@ -113,6 +115,10 @@ export interface ChoiceOptions<T> {
   /** What the query is matched against. */
   text(item: T): string;
   render(item: T, element: HTMLElement): void;
+  /** Replaces the text match, for a list with rows of its own. */
+  search?(query: string): T[];
+  /** The new input text when the row narrows the list instead of being the answer. */
+  refine?(item: T, input: string): string | null;
 }
 
 class ChoiceModal<T> extends SuggestModal<T> {
@@ -123,16 +129,30 @@ class ChoiceModal<T> extends SuggestModal<T> {
     private readonly settle: (item: T | null) => void,
   ) {
     super(app);
+    this.limit = MAX_PICKER_RESULTS;
     this.setPlaceholder(options.placeholder);
   }
 
   getSuggestions(query: string): T[] {
+    if (this.options.search) return this.options.search(query);
     const needle = query.trim().toLowerCase();
     return this.items.filter((item) => this.options.text(item).toLowerCase().includes(needle));
   }
 
   renderSuggestion(item: T, element: HTMLElement): void {
     this.options.render(item, element);
+  }
+
+  selectSuggestion(item: T, event: MouseEvent | KeyboardEvent): void {
+    const refined = this.options.refine?.(item, this.inputEl.value) ?? null;
+    if (refined === null) {
+      super.selectSuggestion(item, event);
+      return;
+    }
+    this.inputEl.value = refined;
+    // SuggestModal asks for suggestions again on input events only.
+    this.inputEl.dispatchEvent(new Event("input"));
+    this.inputEl.focus();
   }
 
   onChooseSuggestion(item: T): void {

@@ -1,10 +1,17 @@
 import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
+import { applyTypeFilter } from "@minutiae/shared/typeQuery";
 import { AbstractInputSuggest } from "obsidian";
 import type { App } from "obsidian";
 
 import type { AtlasObject, ObjectIndex, ObjectRef } from "../objectIndex";
 import type { ObjectType } from "../schema";
-import { filterPickerObjects } from "./objectQuery";
+import {
+  MAX_PICKER_RESULTS,
+  type PickerRow,
+  type TypeRow,
+  isTypeRow,
+  pickerRows,
+} from "./objectQuery";
 
 /** One suggestion row: type glyph, title, then the id and the type name. */
 export function renderObjectRow(element: HTMLElement, object: ObjectRef): void {
@@ -15,28 +22,52 @@ export function renderObjectRow(element: HTMLElement, object: ObjectRef): void {
   element.createSpan({ cls: "atlas-suggestion-id", text: label });
 }
 
-/** Lists indexed objects of one type under a text input; picking one hands it to `onPick`. */
-export class ObjectPicker extends AbstractInputSuggest<AtlasObject> {
+/** One type row of a `#` search: type glyph, name, then how many objects it has. */
+export function renderTypeRow(element: HTMLElement, { typeRow, count }: TypeRow): void {
+  element.addClass("atlas-suggestion");
+  element.createSpan({ cls: "atlas-suggestion-glyph", text: TYPE_LOOKS[typeRow].glyph });
+  element.createSpan({ cls: "atlas-suggestion-title", text: TYPE_LOOKS[typeRow].label });
+  element.createSpan({ cls: "atlas-suggestion-id", text: `${count}개` });
+}
+
+export function renderPickerRow(element: HTMLElement, row: ObjectRef | TypeRow): void {
+  if (isTypeRow(row)) renderTypeRow(element, row);
+  else renderObjectRow(element, row);
+}
+
+/** Lists indexed objects under a text input; picking one hands it to `onPick`. */
+export class ObjectPicker extends AbstractInputSuggest<PickerRow> {
   constructor(
     app: App,
-    input: HTMLInputElement,
+    private readonly input: HTMLInputElement,
     private readonly objects: ObjectIndex,
     private readonly target: ObjectType | undefined,
     private readonly onPick: (object: AtlasObject) => void,
+    private readonly recent: () => readonly AtlasObject[] = () => [],
+    private readonly excludedPath?: string,
   ) {
     super(app, input);
+    this.limit = MAX_PICKER_RESULTS;
   }
 
-  protected getSuggestions(query: string): AtlasObject[] {
-    return filterPickerObjects(this.objects.list(), this.target, query);
+  protected getSuggestions(query: string): PickerRow[] {
+    const objects = this.objects.list().filter((object) => object.path !== this.excludedPath);
+    return pickerRows(objects, this.target, query, this.recent());
   }
 
-  renderSuggestion(object: AtlasObject, element: HTMLElement): void {
-    renderObjectRow(element, object);
+  renderSuggestion(row: PickerRow, element: HTMLElement): void {
+    renderPickerRow(element, row);
   }
 
-  selectSuggestion(object: AtlasObject): void {
-    this.onPick(object);
+  selectSuggestion(row: PickerRow): void {
+    if (isTypeRow(row)) {
+      this.setValue(applyTypeFilter(this.input.value, row.typeRow));
+      // The list is asked for again on input events only.
+      this.input.dispatchEvent(new Event("input"));
+      this.input.focus();
+      return;
+    }
+    this.onPick(row);
     this.setValue("");
     this.close();
   }

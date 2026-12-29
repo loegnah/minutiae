@@ -40,12 +40,19 @@ export interface PageActions {
   /** Asks for the title when the plan has none, makes the note and opens it; null when the user cancels or it fails. */
   createObject(plan: CreatePlan): Promise<CreatedObject | null>;
   /** Lets the user pick one of `choices`; null when the user cancels. */
-  chooseObject(choices: readonly ObjectRef[], placeholder: string): Promise<ObjectRef | null>;
+  /** A popup over `choices`, recent ones first; `byType` adds the `#type` filter. */
+  chooseObject(
+    choices: readonly ObjectRef[],
+    placeholder: string,
+    byType?: boolean,
+  ): Promise<ObjectRef | null>;
   /** Lists objects of `target` under the input; returns a function that removes the list. */
   attachObjectPicker(
     input: HTMLInputElement,
     target: ObjectType | undefined,
     onPick: (object: AtlasObject) => void,
+    /** The object the field belongs to, which is not offered. */
+    excludedPath?: string,
   ): () => void;
 }
 

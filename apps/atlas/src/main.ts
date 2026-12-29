@@ -145,6 +145,7 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
           this.sidebar.refresh();
         },
       },
+      () => recents.resolve(this.objects),
     );
     const pages = new PageMounter(
       this.app,
@@ -272,7 +273,9 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
         },
       });
     }
-    this.registerEditorSuggest(new ObjectLinkSuggest(this.app, this.objects));
+    this.registerEditorSuggest(
+      new ObjectLinkSuggest(this.app, this.objects, () => recents.resolve(this.objects)),
+    );
     this.registerEditorExtension(
       createKeyFenceHiderExtension((state) => {
         const file = state.field(editorInfoField, false)?.file;
@@ -361,7 +364,7 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
 
   private async addFavorite(actions: PageActions): Promise<void> {
     const choices = this.objects.list().filter((object) => !this.favorites.has(object.path));
-    const picked = await actions.chooseObject(choices, "즐겨찾기에 추가할 객체");
+    const picked = await actions.chooseObject(choices, "즐겨찾기에 추가할 객체", true);
     if (!picked) return;
     this.favorites.toggle(picked.path);
     this.sidebar.refresh();

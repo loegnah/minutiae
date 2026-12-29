@@ -1,12 +1,17 @@
 import { resolveEntityColorHex } from "@minutiae/shared/entityColors";
 import type { MinutiaeObjectType } from "@minutiae/shared/objectTypes";
 import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
+import {
+  matchesTypeName,
+  typeQueryOf,
+  withTypeTrigger,
+  withoutTypeQuery,
+} from "@minutiae/shared/typeQuery";
 import { type App, Keymap, Platform, SuggestModal } from "obsidian";
 
 import { SearchEngine, type SearchHit, type SearchNote, type TextRange } from "./engine";
 import type { NoteStore } from "./noteStore";
 import { type PickRecord, pickBoosts, pickFrequency } from "./picks";
-import { matchesTypeName, typeQueryOf, withTypeTrigger, withoutTypeQuery } from "./typeFilter";
 
 const RESULT_LIMIT = 50;
 const SUGGESTION_LIMIT = 10;

@@ -7,7 +7,7 @@ import type { App } from "obsidian";
 
 import { promptRename } from "../dialogs";
 import { chooseObjectRef, createFromPlan } from "../objectCreator";
-import type { ObjectIndex } from "../objectIndex";
+import type { AtlasObject, ObjectIndex } from "../objectIndex";
 import { buildObjectMenuItems } from "../objectMenu";
 import { ensureVaultFolder } from "../obsidianVault";
 import type { PageActions } from "./context";
@@ -18,6 +18,7 @@ import {
   parseKeyBody,
 } from "./keyDocument";
 import { ObjectPicker } from "./linkPicker";
+import { recentFirst } from "./objectQuery";
 
 /** The tracker registers its commands as `<plugin id>:<command id>`; `open-tracker` focuses its board. */
 const OPEN_TRACKER_COMMAND = `${TRACKER_PLUGIN_ID}:open-tracker`;
@@ -38,6 +39,7 @@ export function createPageActions(
   openTypeIndex: PageActions["openTypeIndex"],
   openObject: PageActions["openObject"],
   favorites: FavoriteActions,
+  recentObjects: () => readonly AtlasObject[] = () => [],
 ): PageActions {
   const { vault, workspace, metadataCache, fileManager } = app;
   let bodyWriteChain: Promise<void> = Promise.resolve();
@@ -245,10 +247,19 @@ export function createPageActions(
       return created;
     },
 
-    chooseObject: (choices, placeholder) => chooseObjectRef(app, choices, placeholder),
+    chooseObject: (choices, placeholder, byType) =>
+      chooseObjectRef(app, recentFirst(choices, recentObjects()), placeholder, byType),
 
-    attachObjectPicker(input, target, onPick) {
-      const picker = new ObjectPicker(app, input, objects, target, onPick);
+    attachObjectPicker(input, target, onPick, excludedPath) {
+      const picker = new ObjectPicker(
+        app,
+        input,
+        objects,
+        target,
+        onPick,
+        recentObjects,
+        excludedPath,
+      );
       return () => picker.close();
     },
   };
