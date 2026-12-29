@@ -2788,3 +2788,825 @@ body.is-mobile .minutiae-atlas-sidebar-view .minutiae-atlas-icon-button {
     gap: 4px;
   }
 }
+
+/* Log: one column of days, the date on the left and the entries as rows */
+.minutiae-atlas-page .atlas-log {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.minutiae-atlas-page .atlas-log-sections {
+  margin-top: 20px;
+  border-top: var(--mt-hairline);
+}
+
+.minutiae-atlas-page .atlas-log-sections:empty {
+  display: none;
+}
+
+.minutiae-atlas-page .atlas-log-empty {
+  margin-top: 24px;
+  color: var(--mt-text-faint);
+}
+
+.minutiae-atlas-page .atlas-log-empty:empty {
+  display: none;
+}
+
+.minutiae-atlas-page .atlas-log-fold {
+  border-bottom: var(--mt-hairline);
+}
+
+.minutiae-atlas-page .atlas-log-fold-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.minutiae-atlas-page button.atlas-log-fold-toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-width: 0;
+  height: auto;
+  padding: 11px 4px;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: var(--mt-text-muted);
+  font: 13.5px/1.4 var(--font-interface);
+  cursor: pointer;
+}
+
+.minutiae-atlas-page button.atlas-log-fold-toggle:hover {
+  background: var(--mt-hover);
+  color: var(--mt-text-strong);
+}
+
+.minutiae-atlas-page button.atlas-log-fold-toggle:focus-visible,
+.minutiae-atlas-page button.atlas-log-to-end:focus-visible,
+.minutiae-atlas-page .atlas-memo-modes button:focus-visible,
+.minutiae-atlas-page .atlas-memo-zoom button:focus-visible,
+.minutiae-atlas-page button.atlas-memo-tool:focus-visible,
+.minutiae-atlas-page button.atlas-memo-dot:focus-visible {
+  outline: none;
+  box-shadow: var(--mt-focus-inset);
+}
+
+.minutiae-atlas-page .atlas-log-fold-toggle b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.minutiae-atlas-page .atlas-log-caret {
+  width: 12px;
+  color: var(--mt-text-faint);
+  font-size: 17px;
+  line-height: 1;
+  text-align: center;
+}
+
+.minutiae-atlas-page [aria-expanded="true"] > .atlas-log-caret {
+  transform: rotate(90deg);
+}
+
+.minutiae-atlas-page .atlas-log-count {
+  margin-left: auto;
+  color: var(--mt-text-faint);
+  font-size: 12px;
+}
+
+.minutiae-atlas-page .atlas-log-fold-days {
+  margin-bottom: 12px;
+  padding: 0 16px;
+  border-radius: var(--mt-radius-lg);
+  background: var(--mt-fill);
+}
+
+.minutiae-atlas-page .atlas-log-day {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  column-gap: 24px;
+  padding: 26px 0;
+}
+
+.minutiae-atlas-page .atlas-log-day + .atlas-log-day {
+  border-top: var(--mt-hairline);
+}
+
+.minutiae-atlas-page .atlas-log-date {
+  position: sticky;
+  top: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  align-self: start;
+  column-gap: 9px;
+  color: var(--mt-text-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.minutiae-atlas-page .atlas-log-date b {
+  grid-row: 1 / 3;
+  color: var(--mt-text-strong);
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.minutiae-atlas-page .atlas-log-day-name {
+  color: var(--mt-text-muted);
+  font-weight: 600;
+}
+
+.minutiae-atlas-page .atlas-log-day.is-today :is(b, .atlas-log-day-name) {
+  color: var(--mt-accent-ink);
+}
+
+.minutiae-atlas-page .atlas-log-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+.minutiae-atlas-page .atlas-log-entry {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  column-gap: 14px;
+}
+
+.minutiae-atlas-page .atlas-log-entry > time {
+  color: var(--mt-text-faint);
+  font: 12px/22px var(--mt-font-figure);
+}
+
+.minutiae-atlas-page .atlas-log-content {
+  min-width: 0;
+  user-select: text;
+}
+
+.minutiae-atlas-page .atlas-log-title {
+  color: var(--mt-text-strong);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 22px;
+}
+
+.minutiae-atlas-page .atlas-log-title p {
+  margin: 0;
+}
+
+.minutiae-atlas-page .atlas-log-text {
+  --p-spacing: 8px;
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.minutiae-atlas-page .atlas-log-text:empty {
+  display: none;
+}
+
+.minutiae-atlas-page :is(.atlas-log-text, .atlas-memo-text) > div > :first-child,
+.minutiae-atlas-page :is(.atlas-log-text, .atlas-memo-text) > :first-child {
+  margin-top: 0;
+}
+
+.minutiae-atlas-page :is(.atlas-log-text, .atlas-memo-text) > div:last-child > :last-child,
+.minutiae-atlas-page :is(.atlas-log-text, .atlas-memo-text) > :last-child {
+  margin-bottom: 0;
+}
+
+/* The note keeps these, and a tick here would not be saved. */
+.minutiae-atlas-page
+  :is(.atlas-log-text, .atlas-memo-text)
+  :is(input[type="checkbox"], .copy-code-button) {
+  pointer-events: none;
+}
+
+.minutiae-atlas-page .atlas-log-add {
+  margin-top: 28px;
+}
+
+.atlas-log-modal textarea.atlas-log-input {
+  min-height: 160px;
+  resize: vertical;
+}
+
+.minutiae-atlas-page button.atlas-log-to-end {
+  position: sticky;
+  bottom: 0;
+  align-self: flex-end;
+  height: auto;
+  margin-top: auto;
+  padding: 6px 13px;
+  border: none;
+  border-radius: 999px;
+  background: var(--mt-text-strong);
+  box-shadow: none;
+  color: var(--mt-surface);
+  font: 600 12px/1.5 var(--font-interface);
+  cursor: pointer;
+}
+
+.minutiae-atlas-page button.atlas-log-to-end.is-hidden {
+  visibility: hidden;
+}
+
+@container (max-width: 560px) {
+  .minutiae-atlas-page .atlas-log-day {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 14px;
+  }
+
+  .minutiae-atlas-page .atlas-log-date {
+    position: static;
+  }
+}
+
+/* Memo: sheets of colored paper on a board or in a grid, and one in a modal */
+[data-hue="gold"] {
+  --atlas-memo-hue: #e5ac0c;
+}
+
+[data-hue="orange"] {
+  --atlas-memo-hue: #f07a3c;
+}
+
+[data-hue="emerald"] {
+  --atlas-memo-hue: #22b373;
+}
+
+[data-hue="sky"] {
+  --atlas-memo-hue: #3398e4;
+}
+
+[data-hue="violet"] {
+  --atlas-memo-hue: #9068ee;
+}
+
+.atlas-memo-paper {
+  --atlas-memo-sheet: color-mix(in srgb, var(--atlas-memo-hue) 13%, #fff);
+  --atlas-memo-ink: color-mix(in srgb, var(--atlas-memo-hue) 52%, #000);
+  --atlas-memo-light: color-mix(in srgb, var(--atlas-memo-hue) 62%, #fff);
+  --atlas-memo-text: #26272c;
+  background-color: var(--atlas-memo-sheet);
+  color: var(--atlas-memo-text);
+}
+
+.theme-dark .atlas-memo-paper {
+  --atlas-memo-sheet: color-mix(in srgb, var(--atlas-memo-hue) 17%, #1c1d21);
+  --atlas-memo-ink: color-mix(in srgb, var(--atlas-memo-hue) 55%, #fff);
+  --atlas-memo-light: color-mix(in srgb, var(--atlas-memo-hue) 68%, #fff);
+  --atlas-memo-text: #eeeff2;
+}
+
+.atlas-memo-paper .atlas-memo-text {
+  --p-spacing: 8px;
+  --checkbox-color: var(--atlas-memo-hue);
+  --checkbox-border-color: var(--atlas-memo-hue);
+  --checklist-done-color: color-mix(in srgb, var(--atlas-memo-text) 68%, transparent);
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+.atlas-memo-paper .atlas-memo-text a {
+  background: linear-gradient(
+    transparent 60%,
+    color-mix(in srgb, var(--atlas-memo-hue) 38%, transparent) 60%
+  );
+  color: var(--atlas-memo-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.atlas-memo-paper .atlas-memo-text a.external-link {
+  padding-right: 0;
+}
+
+.atlas-memo-paper .atlas-memo-text code {
+  background: color-mix(in srgb, var(--atlas-memo-hue) 22%, transparent);
+  color: inherit;
+}
+
+.atlas-memo-paper .atlas-memo-when {
+  color: var(--atlas-memo-ink);
+  font: 600 12px/20px var(--font-interface);
+}
+
+.atlas-memo-ornament {
+  position: absolute;
+  pointer-events: none;
+}
+
+.atlas-memo-paper.is-tape > .atlas-memo-ornament {
+  top: -11px;
+  left: 50%;
+  width: 92px;
+  height: 23px;
+  margin-left: -46px;
+  background: repeating-linear-gradient(
+    115deg,
+    var(--atlas-memo-hue) 0 7px,
+    var(--atlas-memo-light) 7px 14px
+  );
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    97% 17%,
+    100% 33%,
+    97% 50%,
+    100% 67%,
+    97% 83%,
+    100% 100%,
+    0 100%,
+    3% 83%,
+    0 67%,
+    3% 50%,
+    0 33%,
+    3% 17%
+  );
+  transform: rotate(-2.5deg);
+}
+
+.atlas-memo-paper.is-pin > .atlas-memo-ornament {
+  top: -9px;
+  left: 50%;
+  width: 21px;
+  height: 21px;
+  margin-left: -10px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 36% 30%,
+    #fff 0 10%,
+    var(--atlas-memo-light) 22%,
+    var(--atlas-memo-hue) 52%,
+    color-mix(in srgb, var(--atlas-memo-hue) 68%, #000)
+  );
+  box-shadow: 2px 5px 5px rgba(0, 0, 0, 0.28);
+}
+
+.atlas-memo-paper.is-clip > .atlas-memo-ornament {
+  top: -15px;
+  left: 20px;
+  color: var(--atlas-memo-hue);
+}
+
+.atlas-memo-ornament svg {
+  display: block;
+  width: 20px;
+  height: 42px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 2.4;
+}
+
+.atlas-memo-paper.is-corner > .atlas-memo-ornament {
+  inset: 0;
+}
+
+.atlas-memo-paper.is-corner > .atlas-memo-ornament::before,
+.atlas-memo-paper.is-corner > .atlas-memo-ornament::after {
+  content: "";
+  position: absolute;
+  width: 64px;
+  height: 19px;
+  background:
+    radial-gradient(circle, rgba(255, 255, 255, 0.85) 1.6px, transparent 2px) 0 0 / 9px 9.5px,
+    var(--atlas-memo-hue);
+  transform: rotate(-42deg);
+}
+
+.atlas-memo-paper.is-corner > .atlas-memo-ornament::before {
+  top: 4px;
+  left: -21px;
+}
+
+.atlas-memo-paper.is-corner > .atlas-memo-ornament::after {
+  right: -21px;
+  bottom: 4px;
+}
+
+.atlas-memo-paper.is-spiral > .atlas-memo-ornament {
+  inset: 0 0 auto;
+  height: 23px;
+  border-radius: 6px 6px 0 0;
+  background:
+    radial-gradient(circle, var(--atlas-home-bg, var(--mt-surface)) 3.6px, transparent 4.2px) 50%
+      50% / 20px 23px,
+    var(--atlas-memo-hue);
+}
+
+.atlas-memo-paper.is-fold > .atlas-memo-ornament {
+  right: 0;
+  bottom: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px 0 0;
+  background: linear-gradient(
+    135deg,
+    var(--atlas-memo-hue) 50%,
+    var(--atlas-home-bg, transparent) 50%
+  );
+}
+
+.minutiae-atlas-page .atlas-memo-card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 220px;
+  min-height: 126px;
+  padding: 26px 18px 10px;
+  border-radius: 6px;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.12),
+    0 6px 16px rgba(0, 0, 0, 0.1);
+  font-size: 14px;
+  line-height: 24px;
+  transform: rotate(var(--atlas-memo-tilt));
+  cursor: pointer;
+}
+
+.minutiae-atlas-page .atlas-memo-card.is-spiral {
+  padding-top: 35px;
+}
+
+.minutiae-atlas-page .atlas-memo-card.is-fold {
+  border-bottom-right-radius: 0;
+  background-image: linear-gradient(
+    transparent 22.5px,
+    color-mix(in srgb, var(--atlas-memo-hue) 26%, transparent) 22.5px
+  );
+  background-position: 0 2px;
+  background-size: 100% 24px;
+}
+
+/* Seven lines; memoBoard.ts counts on this height when it looks for a free place. */
+.minutiae-atlas-page .atlas-memo-card > .atlas-memo-text {
+  flex: 1;
+  max-height: 168px;
+  overflow: hidden;
+  line-height: 24px;
+}
+
+.minutiae-atlas-page .atlas-memo-card:hover {
+  z-index: 2;
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.14),
+    0 10px 24px rgba(0, 0, 0, 0.18);
+}
+
+.minutiae-atlas-page .atlas-memo-card.is-dragging {
+  z-index: 4;
+  cursor: grabbing;
+}
+
+.minutiae-atlas-page .atlas-memo-card:focus-visible {
+  box-shadow: 0 0 0 3px var(--atlas-memo-hue);
+}
+
+.minutiae-atlas-page .has-focus .atlas-memo-card:not(.is-focused) {
+  opacity: 0.28;
+}
+
+.minutiae-atlas-page .atlas-memo-card.is-focused {
+  z-index: 3;
+  outline: 3px solid var(--atlas-memo-hue);
+  outline-offset: 6px;
+  box-shadow: 0 0 0 14px color-mix(in srgb, var(--atlas-memo-hue) 24%, transparent);
+  transform: none;
+}
+
+.minutiae-atlas-page .atlas-home-main.is-memo-board {
+  overflow: hidden;
+  padding: 0;
+}
+
+.minutiae-atlas-page .is-memo-board > .atlas-memos {
+  height: 100%;
+}
+
+.minutiae-atlas-page .atlas-memo-board {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--mt-border-subtle) 60%, transparent) 1.2px,
+    transparent 1.6px
+  );
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.minutiae-atlas-page .atlas-memo-board.is-dragging {
+  cursor: grabbing;
+}
+
+.minutiae-atlas-page .atlas-memo-board.is-loading .atlas-memo-world {
+  visibility: hidden;
+}
+
+.minutiae-atlas-page .atlas-memo-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.minutiae-atlas-page .atlas-memo-board > .atlas-memo-head {
+  position: absolute;
+  top: 22px;
+  right: 28px;
+  left: 40px;
+  pointer-events: none;
+}
+
+.minutiae-atlas-page .atlas-memo-board > .atlas-memo-head button {
+  pointer-events: auto;
+}
+
+.minutiae-atlas-page .atlas-memo-head .atlas-home-title {
+  margin-right: auto;
+}
+
+.minutiae-atlas-page .atlas-memo-modes {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: var(--mt-frame);
+  border-radius: 7px;
+  background: var(--atlas-raised);
+}
+
+.minutiae-atlas-page .atlas-memo-modes button,
+.minutiae-atlas-page .atlas-memo-zoom button {
+  height: auto;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: var(--mt-text-muted);
+  font: 12.5px/1.5 var(--font-interface);
+  cursor: pointer;
+}
+
+.minutiae-atlas-page .atlas-memo-modes button {
+  padding: 3px 11px;
+  border-radius: 5px;
+}
+
+.minutiae-atlas-page .atlas-memo-modes button:hover,
+.minutiae-atlas-page .atlas-memo-zoom button:hover {
+  background: var(--mt-hover);
+  color: var(--mt-text-strong);
+}
+
+.minutiae-atlas-page .atlas-memo-modes button[aria-pressed="true"] {
+  background: var(--mt-selected);
+  color: var(--mt-text-strong);
+  font-weight: 600;
+}
+
+.minutiae-atlas-page .atlas-memo-zoom {
+  position: absolute;
+  bottom: 22px;
+  left: 28px;
+  display: flex;
+  align-items: center;
+  border: var(--mt-frame);
+  border-radius: var(--mt-radius-lg);
+  background: var(--atlas-raised);
+  color: var(--mt-text-muted);
+  font-size: 12px;
+  cursor: default;
+}
+
+.minutiae-atlas-page .atlas-memo-zoom button {
+  min-width: 34px;
+  padding: 7px 10px;
+  border-radius: 7px;
+}
+
+.minutiae-atlas-page .atlas-memo-percent {
+  width: 42px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.minutiae-atlas-page .atlas-memo-columns {
+  display: flex;
+  align-items: flex-start;
+  gap: 26px;
+  margin-top: 36px;
+}
+
+.minutiae-atlas-page .atlas-memo-column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+}
+
+.minutiae-atlas-page .atlas-memo-grid .atlas-memo-card {
+  position: relative;
+  width: auto;
+  transform: none;
+}
+
+/* Room to scroll the last cards out from under the sheet. */
+.minutiae-atlas-page .atlas-memo-grid.has-focus {
+  padding-bottom: 70dvh;
+}
+
+.minutiae-atlas-page :is(.atlas-memo-board, .atlas-memo-grid).is-empty::after {
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+  color: var(--mt-text-faint);
+  content: "아직 메모가 없습니다. 새 메모를 눌러 짧게 적어 보세요.";
+}
+
+.minutiae-atlas-page .atlas-memo-board.is-empty::after {
+  position: absolute;
+  inset: 0;
+  content: "빈 곳을 더블클릭하면 메모가 생깁니다.";
+  pointer-events: none;
+}
+
+.modal.atlas-memo-sheet {
+  position: relative;
+  width: min(440px, calc(100vw - 32px));
+  min-width: 0;
+  max-width: none;
+  height: auto;
+  min-height: 0;
+  max-height: calc(100dvh - 90px);
+  padding: 40px 28px 18px;
+  overflow: visible;
+  border: 0;
+  border-radius: 10px;
+  background-color: var(--atlas-memo-sheet);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.36);
+}
+
+.atlas-memo-modal.is-on-stage > .modal-bg {
+  background: transparent;
+}
+
+.atlas-memo-sheet .modal-header,
+.atlas-memo-sheet .modal-title {
+  display: none;
+}
+
+.atlas-memo-sheet .modal-close-button {
+  z-index: 1;
+  color: var(--atlas-memo-ink);
+}
+
+.atlas-memo-sheet.is-spiral .modal-close-button {
+  top: 28px;
+}
+
+.atlas-memo-sheet.is-tape > .atlas-memo-ornament {
+  transform: rotate(-2.5deg) scale(1.3);
+}
+
+.atlas-memo-sheet.is-pin > .atlas-memo-ornament {
+  transform: scale(1.3);
+}
+
+.atlas-memo-sheet .modal-content {
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+}
+
+.atlas-memo-sheet .atlas-memo-text,
+.atlas-memo-sheet textarea.atlas-memo-input {
+  min-height: 150px;
+  max-height: 46dvh;
+  overflow: auto;
+  font-size: 16px;
+  line-height: 26px;
+  cursor: text;
+}
+
+.atlas-memo-sheet .atlas-memo-text {
+  user-select: text;
+}
+
+.atlas-memo-sheet textarea.atlas-memo-input {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font-family: var(--font-text);
+  resize: none;
+  field-sizing: content;
+}
+
+.atlas-memo-sheet textarea.atlas-memo-input:is(:hover, :focus) {
+  background: none;
+  box-shadow: none;
+}
+
+.atlas-memo-sheet textarea.atlas-memo-input::placeholder {
+  color: color-mix(in srgb, var(--atlas-memo-ink) 75%, transparent);
+}
+
+.atlas-memo-sheet .atlas-memo-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.atlas-memo-sheet .atlas-memo-links .atlas-chip.is-link,
+.atlas-memo-sheet .atlas-memo-links .atlas-chip.is-link:hover {
+  max-width: 100%;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--atlas-memo-hue) 20%, transparent);
+  color: var(--atlas-memo-ink);
+}
+
+.atlas-memo-sheet .atlas-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.atlas-memo-sheet .atlas-chip-id {
+  color: inherit;
+}
+
+.atlas-memo-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.atlas-memo-sheet button.atlas-memo-tool,
+.atlas-memo-sheet button.atlas-memo-dot {
+  --icon-size: 15px;
+  display: grid;
+  place-items: center;
+  height: 28px;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: var(--atlas-memo-ink);
+  cursor: pointer;
+}
+
+.atlas-memo-sheet button.atlas-memo-tool {
+  min-width: 28px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font: 12px var(--font-interface);
+}
+
+.atlas-memo-sheet button:is(.atlas-memo-tool, .atlas-memo-dot):hover {
+  background: color-mix(in srgb, var(--atlas-memo-hue) 20%, transparent);
+}
+
+.atlas-memo-colors {
+  display: flex;
+  margin-left: auto;
+}
+
+.atlas-memo-sheet button.atlas-memo-dot {
+  width: 28px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.atlas-memo-dot::before {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--atlas-memo-hue);
+  content: "";
+}
+
+.atlas-memo-dot[aria-pressed="true"]::before {
+  box-shadow:
+    0 0 0 2px var(--atlas-memo-sheet),
+    0 0 0 4px var(--atlas-memo-hue);
+}

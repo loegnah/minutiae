@@ -73,14 +73,21 @@ export interface AtlasApi {
   /** Lists every status by default. Throws on a status the type does not have. */
   listEntities(type: AtlasEntityType, filter?: { status?: string }): AtlasEntitySummary[];
   getEntity(type: AtlasEntityType, id: string): Promise<AtlasEntityDetail | null>;
-  /** `title` is required; without `body` the note starts with the type's default headings. */
-  createEntity(type: AtlasEntityType, fields: Record<string, unknown>): Promise<AtlasEntityDetail>;
+  /**
+   * `title` is required, or `body` for a type without one; without `body` the note starts with the
+   * type's default headings. Resolves the detail, except for `log`: a call adds an entry to a
+   * document of many, so it resolves the summary with the new text as `entry`.
+   */
+  createEntity(type: AtlasEntityType, fields: Record<string, unknown>): Promise<AtlasEntitySummary>;
   /** Omitted fields stay as they are; resolves null for an unknown id. */
   updateEntity(
     type: AtlasEntityType,
     id: string,
     fields: Record<string, unknown>,
   ): Promise<AtlasEntityDetail | null>;
-  /** Moves the note to the trash; links to it stay. Resolves false for an unknown id. */
+  /**
+   * Moves the note to the trash; links to it stay. Resolves false for an unknown id and throws for
+   * `log`, whose documents hold many entries.
+   */
   deleteEntity(type: AtlasEntityType, id: string): Promise<boolean>;
 }

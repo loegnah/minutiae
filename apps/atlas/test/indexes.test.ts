@@ -2,13 +2,13 @@ import { describe, expect, it } from "bun:test";
 
 import type { IndexState, PreparedIndex } from "../src/home/common";
 import { indexFor } from "../src/home/indexes";
-import type { ObjectType } from "../src/schema";
+import type { ListedType } from "../src/home/types";
 import { type FakeElement, fakeRoot } from "./fakeDom";
 import { homeContext, homeEnv, vaultNotes } from "./homeFixtures";
 
 const env = homeEnv();
 
-function prepare(type: ObjectType, state: Partial<IndexState> = {}, source = env): PreparedIndex {
+function prepare(type: ListedType, state: Partial<IndexState> = {}, source = env): PreparedIndex {
   return indexFor(type).prepare(source, {
     query: state.query ?? "",
     chips: state.chips ?? new Set(),
@@ -500,7 +500,7 @@ describe("index context menus", () => {
 
 describe("empty indexes", () => {
   it("says so when nothing matches", () => {
-    const text = (type: ObjectType) =>
+    const text = (type: ListedType) =>
       rendered(prepare(type, { query: "zzzz" })).root.find("atlas-empty").text;
     expect(text("decision")).toBe("일치하는 decision 없음");
     expect(text("meeting")).toBe("일치하는 meeting 없음");

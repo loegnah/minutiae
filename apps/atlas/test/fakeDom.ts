@@ -60,6 +60,13 @@ export class FakeElement {
     this.parent = null;
   }
 
+  insertBefore(child: FakeElement, before: FakeElement | null): void {
+    child.remove();
+    child.parent = this;
+    const at = before ? this.children.indexOf(before) : this.children.length;
+    this.children.splice(at, 0, child);
+  }
+
   focus(): void {
     this.focused = true;
     this.dispatch("focus");
@@ -95,6 +102,13 @@ export class FakeElement {
 
   setText(text: string): void {
     this.ownText = text;
+  }
+
+  removeEventListener(type: string, listener: (event: unknown) => void): void {
+    this.listeners.set(
+      type,
+      (this.listeners.get(type) ?? []).filter((other) => other !== listener),
+    );
   }
 
   addEventListener(type: string, listener: (event: unknown) => void): void {

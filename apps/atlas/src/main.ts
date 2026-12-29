@@ -6,11 +6,15 @@ import { isAtlasObjectType } from "@minutiae/shared/objectTypes";
 import { SingleTabController } from "@minutiae/shared/singleTab";
 import { createLocalTabs } from "@minutiae/shared/tabs";
 import {
+  Component,
+  MarkdownRenderer,
   MarkdownView,
+  Notice,
   Platform,
   Plugin,
   TFile,
-  type WorkspaceLeaf,
+  WorkspaceLeaf,
+  debounce,
   editorInfoField,
 } from "obsidian";
 
@@ -20,10 +24,16 @@ import { AtlasLeafSync, type ShownInLeaf } from "./atlasLeaf";
 import { type AtlasLeafSnapshot, resolveAtlasScreen } from "./atlasNavigation";
 import { registerObjectCommands } from "./commands";
 import { linkedObjectPlan } from "./createPlans";
+import type { RenderMarkdown } from "./home/ownScreen";
 import type { AtlasScreen } from "./home/types";
 import { ATLAS_VIEW_TYPE, AtlasHomeView, OPEN_ATLAS_COMMAND } from "./home/view";
 import { AtlasLeafHeader, type LeafHeader } from "./leafHeader";
 import { ObjectLinkSuggest } from "./linkSuggest";
+import { type LogDraft, LogModal } from "./log/logModal";
+import { MEMO_BOARD_PATH, MemoBoard, boardKeys } from "./memo/memoBoard";
+import { MemoDesk } from "./memo/memoDesk";
+import type { MemoViewState } from "./memo/memoScreen";
+import { interceptOpenFile } from "./memo/openFile";
 import { ObjectGraph } from "./objectGraph";
 import { ObjectIndex } from "./objectIndex";
 import { ObjectKeys, parseObjectKeys } from "./objectKeys";
@@ -49,6 +59,7 @@ import { NoteLines } from "./page/noteLines";
 import { onNoteLoad } from "./page/noteLoad";
 import { createPageActions } from "./page/pageActions";
 import { PageWidth } from "./page/pageWidth";
+import { isLinkableType } from "./schema";
 import { AtlasSidebar } from "./sidebar";
 import { NoteSidebarButton } from "./sidebarButton";
 import { SIDEBAR_VIEWS, parseSidebarState } from "./sidebarModel";
@@ -69,6 +80,7 @@ const EXPANDED_BODIES_STORAGE_KEY = "minutiae-atlas-expanded-bodies";
 const WIDE_PAGES_STORAGE_KEY = "minutiae-atlas-wide-pages";
 const SIDEBAR_STORAGE_KEY = "minutiae-atlas-sidebar";
 const RECENTS_STORAGE_KEY = "minutiae-atlas-recents";
+const MEMO_GRID_STORAGE_KEY = "minutiae-atlas-memo-grid";
 /** More than the sidebar shows, so that deleted objects leave no gap. */
 const MAX_RECENTS = 20;
 
@@ -98,6 +110,11 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
   /** In data.json, so that every device has the same favorites. */
   private readonly favorites = new ObjectKeys([], (favorites) => void this.saveData({ favorites }));
   private tabs!: AtlasTabs;
+  private recents!: ObjectKeys;
+  private memoDesk!: MemoDesk;
+  private readonly logDraft: LogDraft = { title: "", body: "" };
+  /** The last leaf the user was on that showed something. */
+  private lastFilledLeaf: WorkspaceLeaf | null = null;
   private atlasLeaf!: AtlasLeafSync<WorkspaceLeaf>;
   private sidebar!: AtlasSidebar;
   private sidebarPanel!: ReturnType<typeof connectExplorerPanel>;
@@ -107,10 +124,10 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
     // Older versions kept this state in data.json, which syncs and conflicts between devices.
     const { favorites, ...legacy } = ((await this.loadData()) ?? {}) as Record<string, unknown>;
     this.favorites.replace(parseObjectKeys(favorites));
-    const recents = new ObjectKeys(
+    const recents = (this.recents = new ObjectKeys(
       parseObjectKeys(this.app.loadLocalStorage(RECENTS_STORAGE_KEY)),
       (keys) => this.app.saveLocalStorage(RECENTS_STORAGE_KEY, keys),
-    );
+    ));
     const bodies = new ExpandedBodies(
       parseExpandedBodies(
         loadLocalState(this.app, EXPANDED_BODIES_STORAGE_KEY, legacy.expandedBodies),
@@ -146,7 +163,25 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
         },
       },
       () => recents.resolve(this.objects),
+      () => this.memoDesk.compose(),
     );
+    const memoBoard = new MemoBoard(createManifestStore(this.app), (error) => {
+      console.error("Minutiae Atlas: the memo board failed.", error);
+      new Notice(`메모 보드: ${error instanceof Error ? error.message : "저장하지 못했습니다."}`);
+    });
+    this.memoDesk = new MemoDesk(this.app, {
+      objects: this.objects,
+      board: memoBoard,
+      vault: createAtlasApiVault(this.app),
+      actions,
+      renderMarkdown: this.renderMarkdown,
+    });
+    this.register(() => this.memoDesk.close());
+    const memoView: MemoViewState = {
+      canShowBoard: !Platform.isMobile,
+      showsBoard: this.app.loadLocalStorage(MEMO_GRID_STORAGE_KEY) !== true,
+      camera: null,
+    };
     const pages = new PageMounter(
       this.app,
       this.objects,
@@ -168,11 +203,19 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
     this.registerEvent(
       vault.on("delete", (file) => {
         if (!(file instanceof TFile)) return;
+        const boardKey = boardKeys(this.objects.list("memo")).get(file.path);
         this.objects.remove(file.path);
+        const keysInUse = [...boardKeys(this.objects.list("memo")).values()];
+        if (boardKey && !keysInUse.includes(boardKey)) void memoBoard.forget(boardKey);
         this.graph.remove(file.path);
         bodies.remove(file.path);
         noteLines.forget(file.path);
         this.tabs.keepScopes((scope) => objectPathOf(scope) !== file.path);
+      }),
+    );
+    this.registerEvent(
+      vault.on("modify", (file) => {
+        if (file.path === MEMO_BOARD_PATH && memoBoard.isLoaded()) void memoBoard.load();
       }),
     );
     this.registerEvent(
@@ -195,7 +238,10 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
       }),
     );
 
-    registerObjectCommands(this, this.objects, actions.openObject);
+    registerObjectCommands(this, this.objects, actions.openObject, {
+      memo: () => this.memoDesk.compose(),
+      log: () => this.composeLog(),
+    });
     const resume = { snapshot: null };
     this.registerView(
       ATLAS_VIEW_TYPE,
@@ -207,6 +253,16 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
           actions,
           tabs: this.tabs,
           resume,
+          memos: {
+            desk: this.memoDesk,
+            board: memoBoard,
+            view: memoView,
+            saveView: (showsBoard) =>
+              this.app.saveLocalStorage(MEMO_GRID_STORAGE_KEY, showsBoard ? null : true),
+          },
+          renderMarkdown: this.renderMarkdown,
+          openLogDocument: (path) => this.openNote(path, false),
+          composeLog: () => this.composeLog(),
           openSidebar: () => void this.sidebarPanel.open(),
         }),
     );
@@ -294,14 +350,21 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
     });
 
     const refreshPages = () => pages.scheduleRefresh();
+    // Later, because Obsidian is still busy with the leaf when it sends the event.
+    const closeMemoPages = debounce(() => this.closeMemoPages(), 0);
+    this.register(() => closeMemoPages.cancel());
     const refreshSidebarButton = this.createSidebarButtonRefresh();
     // A new note opens before the index knows it, so this also runs when the index changes.
     const touchRecent = () => {
       const file = workspace.getActiveFile();
-      if (file && this.objects.get(file.path)) recents.touch(file.path, MAX_RECENTS);
+      const object = file && this.objects.get(file.path);
+      if (object && isLinkableType(object.type)) recents.touch(object.path, MAX_RECENTS);
     };
     const refreshAll = () => {
+      const recent = workspace.getMostRecentLeaf();
+      if (recent && recent.view.getViewType() !== "empty") this.lastFilledLeaf = recent;
       if (workspace.layoutReady) this.atlasLeaf.followLeaf();
+      closeMemoPages();
       touchRecent();
       refreshSidebarButton();
       refreshPages();
@@ -314,12 +377,20 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
         pages.mountNow(view);
       }),
     );
+    this.register(
+      interceptOpenFile(
+        WorkspaceLeaf.prototype,
+        (file) => this.objects.get(file.path)?.type === "memo",
+        (file, leaf) => void this.openMemo(file.path, leaf),
+      ),
+    );
     this.registerEvent(workspace.on("file-open", refreshAll));
     this.registerEvent(workspace.on("layout-change", refreshAll));
     this.registerEvent(workspace.on("active-leaf-change", refreshAll));
     this.register(
       this.objects.subscribe(() => {
         touchRecent();
+        closeMemoPages();
         refreshPages();
         refreshSidebarButton();
         this.sidebar.refresh();
@@ -347,7 +418,7 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
       });
       this.tabs.keepScopes((scope) => {
         const path = objectPathOf(scope);
-        return path === null || this.app.vault.getFileByPath(path) !== null;
+        return path === null || (this.app.vault.getFileByPath(path) !== null && !this.isMemo(path));
       });
       this.sidebar.refresh();
       void this.sidebarPanel.sync();
@@ -363,7 +434,7 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
   }
 
   private async addFavorite(actions: PageActions): Promise<void> {
-    const choices = this.objects.list().filter((object) => !this.favorites.has(object.path));
+    const choices = this.objects.linkable().filter((object) => !this.favorites.has(object.path));
     const picked = await actions.chooseObject(choices, "즐겨찾기에 추가할 객체", true);
     if (!picked) return;
     this.favorites.toggle(picked.path);
@@ -435,10 +506,73 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
     const livePath = leaf.view instanceof MarkdownView ? leaf.view.file?.path : undefined;
     const path = livePath ?? leaf.getViewState().state?.file;
     if (typeof path !== "string") return { kind: "loading" };
-    return { kind: "note", path, isObject: this.objects.get(path) !== null };
+    // A memo has no page, so no tab may hold one.
+    const isObject = this.objects.get(path) !== null && !this.isMemo(path);
+    return { kind: "note", path, isObject };
   }
 
+  private isMemo(path: string): boolean {
+    return this.objects.get(path)?.type === "memo";
+  }
+
+  private readonly renderMarkdown: RenderMarkdown = (markdown, element, sourcePath) => {
+    const owner = this.addChild(new Component());
+    void MarkdownRenderer.render(this.app, markdown, element, sourcePath, owner);
+    return () => this.removeChild(owner);
+  };
+
   openObject(path: string, newLeaf: boolean): void {
+    const type = this.objects.get(path)?.type;
+    if (type === "memo") void this.openMemo(path);
+    else if (type === "log") void this.openScreen("log", newLeaf);
+    else this.openNote(path, newLeaf);
+  }
+
+  /** Over the Atlas screen or page the user is on; from anywhere else, over the memo screen. */
+  private async openMemo(path: string, askedLeaf: WorkspaceLeaf | null = null): Promise<void> {
+    const { workspace } = this.app;
+    const recent = workspace.getMostRecentLeaf();
+    // Obsidian makes the leaf for a link in a new tab before it opens the file there.
+    const isSpare =
+      askedLeaf?.view.getViewType() === "empty" && askedLeaf !== this.atlasLeaf.current();
+    const origin = isSpare && recent === askedLeaf ? this.leafBeforeSpare() : recent;
+    const isInAtlas = this.atlasLeaf.carriesTabs(origin);
+    if (!isInAtlas) await this.openScreen("memo", false);
+    if (isSpare) askedLeaf.detach();
+    if (isInAtlas && origin && origin !== recent) workspace.setActiveLeaf(origin, { focus: true });
+    this.recents.touch(path, MAX_RECENTS);
+    await this.memoDesk.open(path);
+  }
+
+  private leafBeforeSpare(): WorkspaceLeaf | null {
+    let isOpen = false;
+    this.app.workspace.iterateAllLeaves((leaf) => {
+      if (leaf === this.lastFilledLeaf) isOpen = true;
+    });
+    return isOpen ? this.lastFilledLeaf : null;
+  }
+
+  /** Closes memos that got a page without `openFile`, such as the tabs of the last session. */
+  private closeMemoPages(): void {
+    const { workspace } = this.app;
+    if (!workspace.layoutReady) return;
+    for (const leaf of workspace.getLeavesOfType("markdown")) {
+      const shown = this.shownInLeaf(leaf);
+      if (shown.kind !== "note" || !this.isMemo(shown.path)) continue;
+      const wasInUse = leaf === workspace.getMostRecentLeaf();
+      leaf.detach();
+      if (wasInUse) void this.openMemo(shown.path);
+    }
+  }
+
+  private composeLog(): void {
+    new LogModal(this.app, this.logDraft, async ({ title, body }) => {
+      if (!this.api) throw new Error("볼트를 아직 읽고 있습니다. 잠시 뒤 다시 시도하세요.");
+      await this.api.createEntity("log", { title, body });
+    }).open();
+  }
+
+  private openNote(path: string, newLeaf: boolean): void {
     const { vault, workspace } = this.app;
     if (this.atlasLeaf.carriesTabs(workspace.getMostRecentLeaf())) {
       this.openScope({ object: path }, newLeaf);

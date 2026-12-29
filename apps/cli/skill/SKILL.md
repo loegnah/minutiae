@@ -1,6 +1,6 @@
 ---
 name: minutiae
-description: Read and edit the user's Minutiae notes in Obsidian with the `minutiae` CLI - Tracker teams, initiatives, projects and issues, and Atlas decisions, meetings, notes, tools (services, libraries, frameworks) and people. Use when the user mentions the tracker (트래커) or Atlas, a tracked issue (이슈) or project, a recorded decision or meeting (결정, 회의록), or an id such as ISS-12, PRJ-3, DEC-4 or MTG-2, and no minutiae MCP tools are available. Not for GitHub or Jira issues.
+description: Read and edit the user's Minutiae notes in Obsidian with the `minutiae` CLI - Tracker teams, initiatives, projects and issues, and Atlas decisions, meetings, notes, tools (services, libraries, frameworks), people, sticky memos and the work log. Use when the user mentions the tracker (트래커) or Atlas, a tracked issue (이슈) or project, a recorded decision or meeting (결정, 회의록), asks to leave a work log or a memo (로그 남겨, 메모해 둬), or an id such as ISS-12, PRJ-3, DEC-4 or MTG-2, and no minutiae MCP tools are available. Not for GitHub or Jira issues.
 ---
 
 # Minutiae
@@ -14,10 +14,15 @@ minutiae create issue title="Fix login" project=PRJ-3 body=@- <<'EOF'
 Markdown body
 EOF
 minutiae create meeting title="Weekly" date=2026-12-22T10:30 attendees:='["PER-1"]'
+minutiae create log title="Deploy fixed" body="Cause and fix in Markdown"   # adds one entry, time is set for you
+minutiae create memo body="Return the book to [[PER-1 Kim]]"                # no title
 minutiae update issue ISS-12 status=done labels:='["ui"]' project:=null
 ```
 
-- Types: team, initiative, project, issue (work) and decision, meeting, note, tool, person (knowledge). A tool is a service, library or framework: `description` says what it is, the body says when it was used.
+- Types: team, initiative, project, issue (work) and decision, meeting, note, memo, log, tool, person (knowledge). A tool is a service, library or framework: `description` says what it is, the body says when it was used.
+- `log` is the user's running work log. Each `create log` adds one entry with the current date and time: `title` is a short subheading, `body` is Markdown. Do not write the time yourself, and do not run `get` first. The plugin picks the document, and starts a new one 10 days after the last one started.
+- To correct a log entry, `get` the document, change only that entry in `body` and `update` it with the `revision` that `get` returned. When the update is refused because the document changed, `get` it again and repeat the edit. Every entry starts with `## YYYY-MM-DD HH:mm subheading`. A log document cannot be deleted.
+- `memo` is a sticky note: a few lines at most, `color` is optional. Use `note` for longer text.
 - Run `minutiae help create` for the fields and allowed values of each type before the first write.
 - `body` and list fields replace the whole value. To add to them, run `get` first and send back everything.
 - Links take ids, not titles. Find the id with `minutiae list <type>`. A link whose `type` is null has no usable id: send back its `link` text to keep it.

@@ -25,7 +25,9 @@ export interface TypeSchema {
   idPrefix: string;
   /** Places new notes under `secrets/` unless the user opts out. */
   defaultSecret?: boolean;
-  /** Fields of this type on top of COMMON_FIELDS. */
+  /** Leaves out the description and the related links that the other types have. */
+  isMinimal?: boolean;
+  /** Fields of this type on top of the common ones. */
   fields: readonly FieldSpec[];
   /** Text a new object of this type starts with. */
   defaultBody: string;
@@ -33,15 +35,20 @@ export interface TypeSchema {
 
 const KEYS = SHARED_FRONTMATTER_KEYS;
 
-/** Every object has these. */
-export const COMMON_FIELDS: readonly FieldSpec[] = [
+const IDENTITY_FIELDS: readonly FieldSpec[] = [
   { key: KEYS.object, kind: "text", readOnly: true },
   { key: KEYS.created, kind: "datetime", readOnly: true },
+];
+
+/** Every object has these, except the minimal types. */
+export const COMMON_FIELDS: readonly FieldSpec[] = [
+  ...IDENTITY_FIELDS,
   { key: KEYS.description, kind: "text" },
   { key: KEYS.related, kind: "link", multiple: true },
 ];
 
 export const DECISION_STATUSES = ["proposed", "accepted", "superseded"] as const;
+export const MEMO_COLORS = ["gold", "orange", "emerald", "sky", "violet"] as const;
 export const TOOL_KINDS = ["service", "library", "framework"] as const;
 
 function bodyWithHeadings(headings: readonly string[]): string {
@@ -76,6 +83,20 @@ export const TYPE_SCHEMAS: Record<ObjectType, TypeSchema> = {
     type: "note",
     idPrefix: "NOTE",
     fields: [{ key: "mnt_initiative", kind: "link", target: "initiative" }],
+    defaultBody: "",
+  },
+  memo: {
+    type: "memo",
+    idPrefix: "MEMO",
+    isMinimal: true,
+    fields: [{ key: KEYS.color, kind: "choice", choices: MEMO_COLORS }],
+    defaultBody: "",
+  },
+  log: {
+    type: "log",
+    idPrefix: "LOG",
+    isMinimal: true,
+    fields: [],
     defaultBody: "",
   },
   tool: {
@@ -144,9 +165,15 @@ export const TRACKER_SHARED_TYPES: readonly ObjectType[] = ATLAS_TRACKER_SHARED_
 
 export const isObjectType = isAtlasObjectType;
 
+/** A log stands on its own: nothing lists it as a link target or as a connected object. */
+export function isLinkableType(type: ObjectType): boolean {
+  return type !== "log";
+}
+
 /** Common fields first, then the type's own. */
 export function fieldsOfType(type: ObjectType): readonly FieldSpec[] {
-  return [...COMMON_FIELDS, ...TYPE_SCHEMAS[type].fields];
+  const { isMinimal, fields } = TYPE_SCHEMAS[type];
+  return [...(isMinimal ? IDENTITY_FIELDS : COMMON_FIELDS), ...fields];
 }
 
 /** The label shown for a key: without the `mnt_` prefix, underscores as spaces. */

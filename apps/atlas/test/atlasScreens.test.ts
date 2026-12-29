@@ -16,16 +16,24 @@ function setup() {
   const env = homeEnv();
   const root = fakeRoot();
   const fake = makeContext(env.graph.index.list()[0]);
+  const ownCalls: string[] = [];
   const tabs = new TabsController(atlasScopes, parseTabsState(atlasScopes, null));
   const screens = new AtlasScreens(root, {
     env: () => env,
     actions: fake.ctx.actions,
     vaultName: "brain",
     go: (screen, newTab) => (newTab ? tabs.open(screen) : tabs.navigate(screen)),
+    buildOwnScreen: (type, scroller) => {
+      scroller.createDiv({ cls: `own-${type}` });
+      return {
+        refresh: () => ownCalls.push(`refresh ${type}`),
+        destroy: () => ownCalls.push(`destroy ${type}`),
+      };
+    },
   });
   tabs.subscribe(() => screens.show(currentScreen(tabs.getState())));
   const title = () => root.find("atlas-home-title").text;
-  return { screens, root, tabs, title, ...fake };
+  return { screens, root, tabs, title, ownCalls, ...fake };
 }
 
 describe("AtlasScreens", () => {
@@ -34,7 +42,7 @@ describe("AtlasScreens", () => {
     screens.show("home");
     expect(root.find("atlas-idtag").text).toBe("brain");
     expect(root.find("atlas-home-desc").text).toBe("객체 22개 · 오늘 수정 3개");
-    expect(root.findAll("atlas-tile")).toHaveLength(10);
+    expect(root.findAll("atlas-tile")).toHaveLength(12);
     expect(root.findAll("atlas-titlebar-home")).toHaveLength(0);
   });
 
@@ -107,7 +115,7 @@ describe("AtlasScreens", () => {
     expect(opened).toEqual([[expect.stringContaining("DEC-2 Plan"), false]]);
     input.dispatch("keydown", { key: "Escape" });
     expect(input.value).toBe("");
-    expect(root.findAll("atlas-tile")).toHaveLength(10);
+    expect(root.findAll("atlas-tile")).toHaveLength(12);
   });
 
   it("keeps the search box and clears the query when the screen changes", () => {
@@ -137,6 +145,32 @@ describe("AtlasScreens", () => {
     second.screens.restore({ screen: "note", query: "alpha", chips: [], scrollTop: 0 });
     expect(second.root.find("atlas-search-input").value).toBe("alpha");
     expect(second.root.findAll("atlas-list-title")).toHaveLength(1);
+  });
+
+  it("lets a log or memo screen draw itself and go when another screen comes", () => {
+    const { screens, root, ownCalls } = setup();
+    screens.show("log");
+    expect(root.findAll("own-log")).toHaveLength(1);
+    expect(root.findAll("atlas-search-input")).toHaveLength(0);
+    screens.show("log");
+    expect(root.findAll("own-log")).toHaveLength(1);
+    screens.show("memo");
+    expect(root.findAll("own-log")).toHaveLength(0);
+    screens.show("note");
+    expect(root.findAll("own-memo")).toHaveLength(0);
+    expect(ownCalls).toEqual([
+      "refresh log",
+      "refresh log",
+      "destroy log",
+      "refresh memo",
+      "destroy memo",
+    ]);
+  });
+
+  it("does not put an old scroll position on a screen that sets its own", () => {
+    const { screens, root } = setup();
+    screens.restore({ screen: "log", query: "", chips: [], scrollTop: 120 });
+    expect(root.find("atlas-home-main").scrollTop).toBe(0);
   });
 
   it("leaves the drawn screen alone when nothing changed", () => {

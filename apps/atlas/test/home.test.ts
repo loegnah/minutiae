@@ -9,6 +9,7 @@ import {
 } from "../src/home/homePage";
 import { agoLabel, dayCaption, isWithinDays, startOfDay } from "../src/home/time";
 import { type FakeElement, fakeRoot } from "./fakeDom";
+import { note, pathOf } from "./graphFixtures";
 import { NOW, homeContext, homeEnv, vaultNotes } from "./homeFixtures";
 
 function click(element: FakeElement): void {
@@ -56,6 +57,19 @@ describe("homeModel", () => {
     expect(homeDescription(model)).toBe("객체 22개 · 오늘 수정 3개");
   });
 
+  it("counts logs on their tile only, not among the objects to find or reopen", () => {
+    const withLog = homeEnv([
+      ...vaultNotes(),
+      note("log", "LOG-1 2026-12-21", { body: ["NOTE-1 Alpha"] }),
+    ]);
+    const searched = homeModel(withLog, "LOG");
+    expect(searched.total).toBe(22);
+    expect(searched.results?.map(({ ref }) => ref.id)).not.toContain("LOG-1");
+    const tiles = searched.groups.flatMap((group) => group.tiles);
+    expect(tiles.find(({ type }) => type === "log")?.count).toBe(1);
+    expect(withLog.graph.incoming(pathOf("note", "NOTE-1 Alpha"))).toEqual([]);
+  });
+
   it("makes a tile for each type, grouped as the nav groups them", () => {
     expect(model.groups.map((group) => group.label)).toEqual(["Records", "Work", "Directory"]);
     const tiles = model.groups.flatMap((group) => group.tiles);
@@ -63,6 +77,8 @@ describe("homeModel", () => {
       ["note", 2],
       ["meeting", 2],
       ["decision", 3],
+      ["memo", 0],
+      ["log", 0],
       ["initiative", 2],
       ["project", 3],
       ["issue", 4],
@@ -135,12 +151,12 @@ describe("home page", () => {
     const { ctx, screens } = homeContext(env);
     renderHome(ctx, homeModel(env, ""), root);
     const tiles = root.findAll("atlas-tile");
-    expect(tiles).toHaveLength(10);
+    expect(tiles).toHaveLength(12);
     expect(tiles[0].find("atlas-tile-name").text).toBe("Notes");
     expect(tiles[0].find("atlas-tile-count").text).toBe("2");
-    click(tiles[8]);
+    click(tiles[10]);
     expect(screens).toEqual(["tool"]);
-    click(tiles[9]);
+    click(tiles[11]);
     expect(screens).toEqual(["tool", "key"]);
   });
 
@@ -201,6 +217,7 @@ describe("home page", () => {
       "+ ◈ Decision",
       "+ ◷ Meeting",
       "+ ▤ Note",
+      "+ ◪ Memo",
       "+ ⬡ Tool",
       "+ ⚿ Key",
       "+ ◉ Person",

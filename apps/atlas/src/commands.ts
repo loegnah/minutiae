@@ -1,6 +1,7 @@
 import { MarkdownView, Notice } from "obsidian";
 import type { App, Plugin } from "obsidian";
 
+import { isOwnScreenType } from "./home/types";
 import { createFromPlan, setObjectType } from "./objectCreator";
 import type { ObjectIndex } from "./objectIndex";
 import type { PageActions } from "./page/context";
@@ -37,9 +38,12 @@ export function registerObjectCommands(
   plugin: Plugin,
   objects: ObjectIndex,
   openObject: PageActions["openObject"],
+  compose: { memo(): void; log(): void },
 ): void {
   const { app } = plugin;
-  for (const type of OBJECT_TYPES) {
+  plugin.addCommand({ id: "new-memo", name: "New memo", callback: () => compose.memo() });
+  plugin.addCommand({ id: "new-log", name: "New log", callback: () => compose.log() });
+  for (const type of OBJECT_TYPES.filter((candidate) => !isOwnScreenType(candidate))) {
     plugin.addCommand({
       id: `new-${type}`,
       name: `New ${type}`,

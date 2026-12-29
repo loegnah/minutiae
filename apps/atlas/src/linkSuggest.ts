@@ -41,7 +41,7 @@ export class ObjectLinkSuggest extends EditorSuggest<PickerRow> {
   }
 
   getSuggestions(context: EditorSuggestContext): PickerRow[] {
-    const objects = this.objects.list().filter((object) => object.path !== context.file.path);
+    const objects = this.objects.linkable().filter((object) => object.path !== context.file.path);
     return mentionRows(objects, context.query, this.recent());
   }
 

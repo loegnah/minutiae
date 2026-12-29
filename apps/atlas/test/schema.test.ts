@@ -23,11 +23,13 @@ function summarize(field: FieldSpec): string {
 }
 
 describe("type schemas", () => {
-  it("lists the ten types with their default id prefix", () => {
+  it("lists the types with their default id prefix", () => {
     expect(OBJECT_TYPES.map((type) => [type, TYPE_SCHEMAS[type].idPrefix])).toEqual([
       ["decision", "DEC"],
       ["meeting", "MTG"],
       ["note", "NOTE"],
+      ["memo", "MEMO"],
+      ["log", "LOG"],
       ["tool", "TOOL"],
       ["key", "KEY"],
       ["issue", "ISS"],
@@ -67,6 +69,8 @@ describe("type schemas", () => {
         "mnt_initiative:link:initiative",
       ],
       note: ["mnt_initiative:link:initiative"],
+      memo: ["mnt_color:choice:gold|orange|emerald|sky|violet"],
+      log: [],
       tool: ["mnt_kind:choice:service|library|framework"],
       key: ["mnt_oauth:link:key:multiple"],
       issue: [
@@ -90,7 +94,7 @@ describe("type schemas", () => {
     });
   });
 
-  it("gives every object the common keys and keeps description editable", () => {
+  it("gives every object but memo and log the common keys and keeps description editable", () => {
     expect(COMMON_FIELDS.map(summarize)).toEqual([
       "mnt_object:text:readOnly",
       "mnt_created:datetime:readOnly",
@@ -98,7 +102,11 @@ describe("type schemas", () => {
       "mnt_related:link:multiple",
     ]);
     for (const type of OBJECT_TYPES) {
-      expect(fieldsOfType(type).slice(0, COMMON_FIELDS.length)).toEqual([...COMMON_FIELDS]);
+      const count = type === "memo" || type === "log" ? 2 : COMMON_FIELDS.length;
+      const common = COMMON_FIELDS.slice(0, count);
+      expect(fieldsOfType(type).slice(0, count)).toEqual(common);
+      const own = TYPE_SCHEMAS[type].fields;
+      expect(fieldsOfType(type)).toHaveLength(count + own.length);
     }
   });
 

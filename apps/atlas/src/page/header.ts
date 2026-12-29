@@ -31,7 +31,7 @@ export function objectSwatch(frontmatter: Record<string, unknown>): string | nul
   return typeof color === "string" ? resolveEntityColorHex(color) : null;
 }
 
-function renderTitleBar(parent: HTMLElement, ctx: LayoutContext): void {
+export function objectTitleBar(parent: HTMLElement, ctx: LayoutContext): void {
   const look = TYPE_LOOKS[ctx.object.type];
   const bar = parent.createDiv({ cls: "atlas-titlebar" });
   bar.createSpan({ cls: "atlas-type-glyph", text: look.glyph });
@@ -108,7 +108,7 @@ export function objectHeader(
   options: HeaderOptions = {},
 ): HTMLElement {
   const header = parent.createDiv({ cls: "atlas-page-header" });
-  renderTitleBar(header, ctx);
+  objectTitleBar(header, ctx);
   const head = header.createDiv({ cls: "atlas-objhead" });
   if (options.before) options.before(head.createDiv({ cls: "atlas-head-before" }));
   renderTitle(head, ctx);

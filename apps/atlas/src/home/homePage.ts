@@ -7,7 +7,7 @@ import { type AtlasObject, type ObjectRef, refOf } from "../objectIndex";
 import { layoutGrid, objectList, objectListItem, panel } from "../page/blocks";
 import { dateOnly, plainTaskText } from "../page/format";
 import { DATE_KEY, statusOf, taskButton } from "../page/layouts/common";
-import type { ObjectType } from "../schema";
+import { type ObjectType, isLinkableType } from "../schema";
 import { type HomeContext } from "./common";
 import { groupHead, tile } from "./homeBlocks";
 import { TYPE_GROUPS } from "./nav";
@@ -19,6 +19,7 @@ export const QUICK_CREATE_TYPES: readonly ObjectType[] = [
   "decision",
   "meeting",
   "note",
+  "memo",
   "tool",
   "key",
   "person",
@@ -92,7 +93,7 @@ function openActionsOf(env: HomeEnv): OpenAction[] {
 }
 
 export function homeModel(env: HomeEnv, query: string): HomeModel {
-  const objects = env.graph.index.list();
+  const objects = env.graph.index.list().filter((object) => isLinkableType(object.type));
   const times = new Map(objects.map((object) => [object.path, env.modifiedAt(object.path)]));
   const today = startOfDay(env.now);
   const openActions = openActionsOf(env);
@@ -103,7 +104,7 @@ export function homeModel(env: HomeEnv, query: string): HomeModel {
     groups: TYPE_GROUPS.map(({ label, types }) => ({
       label,
       tiles: types.map((type) => {
-        const ofType = objects.filter((object) => object.type === type);
+        const ofType = env.graph.index.list(type);
         return { type, count: ofType.length, caption: tileCaption(env, type, ofType) };
       }),
     })),

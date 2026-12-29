@@ -3,6 +3,14 @@ import { type ObjectType, isObjectType } from "../schema";
 
 export type AtlasScreen = "home" | ObjectType;
 
+/** Types whose screen draws itself instead of a searchable list. */
+export type OwnScreenType = "memo" | "log";
+export type ListedType = Exclude<ObjectType, OwnScreenType>;
+
+export function isOwnScreenType(screen: AtlasScreen): screen is OwnScreenType {
+  return screen === "memo" || screen === "log";
+}
+
 export const HOME_SCREEN = "home";
 export const HOME_GLYPH = "◎";
 
@@ -26,6 +34,8 @@ export const TYPE_PLURALS: Readonly<Record<ObjectType, string>> = {
   decision: "Decisions",
   meeting: "Meetings",
   note: "Notes",
+  memo: "Memos",
+  log: "Log",
   tool: "Tools",
   key: "Keys",
   issue: "Issues",

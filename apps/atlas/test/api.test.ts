@@ -25,8 +25,11 @@ function linksOf(frontmatter: Frontmatter): { key: string; link: string }[] {
 }
 
 /** Notes live in a map; like Obsidian, the index learns about a write only some time later. */
-function setup(notes: Record<string, string>, options: { indexDelayMs?: number | null } = {}) {
-  const { indexDelayMs = 5 } = options;
+function setup(
+  notes: Record<string, string>,
+  options: { indexDelayMs?: number | null; now?: () => number } = {},
+) {
+  const { indexDelayMs = 5, now } = options;
   const files = new Map<string, string>(
     Object.entries(notes).map(([name, text]) => [`${ROOT}/${name}.md`, text] as const),
   );
@@ -104,6 +107,7 @@ function setup(notes: Record<string, string>, options: { indexDelayMs?: number |
     vault,
     resolveLink: pathOfLink,
     indexTimeoutMs: 40,
+    now,
   });
   return { api, files, trashed };
 }
@@ -411,5 +415,118 @@ describe("deleting Atlas objects", () => {
     await expect(api.updateEntity("note", "NOTE-1", { related: ["KEY-1"] })).rejects.toThrow(
       "KEY-1",
     );
+  });
+});
+
+describe("logs", () => {
+  const LOG = "minutiae/object/log/LOG-1 2026-12-09.md";
+
+  function logs(notes: Record<string, string> = NOTES) {
+    let time = new Date(2026, 11, 9, 9, 5).getTime();
+    const vault = setup(notes, { now: () => time });
+    return {
+      ...vault,
+      setTime: (day: number, hour: number) => {
+        time = new Date(2026, 11, day, hour).getTime();
+      },
+    };
+  }
+
+  it("adds entries to one document for ten days, then starts the next", async () => {
+    const { api, files, setTime } = logs();
+
+    const first = await api.createEntity("log", { title: "What? A/B", body: "Text" });
+    setTime(18, 23);
+    const second = await api.createEntity("log", { title: "Last day" });
+    setTime(19, 0);
+    const third = await api.createEntity("log", { title: "New document" });
+
+    expect([first.id, second.id, third.id]).toEqual(["LOG-1", "LOG-1", "LOG-2"]);
+    expect(first).toMatchObject({ entry: "## 2026-12-09 09:05 What? A/B\n\nText" });
+    expect("body" in second).toBe(false);
+    expect(files.get(LOG)).toEndWith(
+      "\n## 2026-12-09 09:05 What? A/B\n\nText\n\n## 2026-12-18 23:00 Last day\n",
+    );
+  });
+
+  it("keeps every entry of parallel calls", async () => {
+    const { api, files } = logs();
+    await Promise.all(["A", "B", "C"].map((title) => api.createEntity("log", { title })));
+    expect(files.get(LOG)?.match(/^## /gm)).toHaveLength(3);
+  });
+
+  it("takes a whole new body, but not a title, a stray text or a delete", async () => {
+    const { api, files } = logs();
+    await api.createEntity("log", { title: "A" });
+    const before = files.get(LOG);
+    const { revision } = (await api.getEntity("log", "LOG-1"))!;
+
+    const refused = (fields: Record<string, unknown>) =>
+      api.updateEntity("log", "LOG-1", fields).catch((error: Error) => error.message);
+    expect(await refused({ title: "B" })).toContain('"title" cannot change');
+    expect(await refused({ body: "No heading", revision })).toContain("above the first one");
+    expect(await refused({ body: "", revision })).toContain("there is no entry");
+    expect(await refused({ body: "## 2026-12-09 09:05 Fixed" })).toContain('"revision"');
+    expect(await api.deleteEntity("log", "LOG-1").catch((error: Error) => error.message)).toContain(
+      "cannot be deleted",
+    );
+    expect(files.get(LOG)).toBe(before!);
+
+    await api.updateEntity("log", "LOG-1", { body: "## 2026-12-09 09:05 Fixed", revision });
+    expect((await api.getEntity("log", "LOG-1"))?.body).toBe("## 2026-12-09 09:05 Fixed");
+  });
+
+  it("refuses an update made from a body that is no longer current", async () => {
+    const { api, files } = logs();
+    await api.createEntity("log", { title: "A" });
+    const { body, revision } = (await api.getEntity("log", "LOG-1"))!;
+    await api.createEntity("log", { title: "Added meanwhile" });
+
+    const update = api.updateEntity("log", "LOG-1", { body: body.replace("A", "B"), revision });
+    await expect(update).rejects.toThrow("has changed since you read it");
+    expect(files.get(LOG)).toContain("Added meanwhile");
+  });
+
+  it("is no link target and does not count as a note that links", async () => {
+    const { api } = logs();
+    await api.createEntity("log", { title: "A", body: "With [[PER-2 Lee]]" });
+    await Bun.sleep(10);
+
+    expect((await api.getEntity("person", "PER-2"))?.linkedFrom).toHaveLength(1);
+    const error = await api
+      .createEntity("note", { title: "N", related: ["LOG-1"] })
+      .catch((caught: Error) => caught.message);
+    expect(error).toContain('"related" must be');
+    expect(error).not.toContain("LOG-1 (");
+  });
+});
+
+describe("memos", () => {
+  it("needs a text only, which names the note and renames it later", async () => {
+    const { api, files } = setup(NOTES);
+
+    const created = await api.createEntity("memo", { body: "- Call [[PER-1 Kim]]\nsoon" });
+    expect(created).toMatchObject({ id: "MEMO-1", title: "Call PER-1 Kim", color: null });
+    expect("related" in created).toBe(false);
+    expect((await api.getEntity("person", "PER-1"))?.linkedFrom).toContainEqual({
+      type: "memo",
+      id: "MEMO-1",
+      title: "Call PER-1 Kim",
+      field: null,
+    });
+
+    const updated = await api.updateEntity("memo", "MEMO-1", { body: "Done", color: "sky" });
+    expect(updated).toMatchObject({ title: "Done", color: "sky", body: "Done" });
+    expect([...files.keys()]).toContain("minutiae/object/memo/MEMO-1 Done.md");
+  });
+
+  it("explains a missing or empty text", async () => {
+    const { api } = setup(NOTES);
+    const refused = (fields: Record<string, unknown>) =>
+      api.createEntity("memo", fields).catch((error: Error) => error.message);
+
+    expect(await refused({})).toContain('"body" is required');
+    expect(await refused({ body: " \n" })).toContain('"body" cannot be empty');
+    expect(await refused({ title: "A", body: "B" })).toContain('Unknown field "title"');
   });
 });

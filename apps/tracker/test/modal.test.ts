@@ -640,12 +640,13 @@ describe("Related links field", () => {
     { path: "Specs/API.md", basename: "API", parent: { path: "Specs" } },
   ];
 
-  function createFakeApp() {
+  function createFakeApp(types: Record<string, string> = {}) {
     const opened: unknown[][] = [];
     const linktextCalls: unknown[][] = [];
     const app = {
       vault: { getMarkdownFiles: () => noteFiles },
       metadataCache: {
+        getFileCache: (file: NoteFileLike) => ({ frontmatter: { mnt_object: types[file.path] } }),
         fileToLinktext: (file: NoteFileLike, sourcePath: string, omitMdExtension: boolean) => {
           linktextCalls.push([file.path, sourcePath, omitMdExtension]);
           return file.basename;
@@ -721,9 +722,9 @@ describe("Related links field", () => {
     ]);
   });
 
-  it("lists the note on screen and then the recently opened ones first", () => {
+  it("lists the note on screen and then the recently opened ones first, but no log", () => {
     createdSuggests = [];
-    const { app } = createFakeApp();
+    const { app } = createFakeApp({ "Notes/Payment revamp.md": "log" });
     app.workspace.getActiveFile = () => ({ path: "Specs/API.md" });
     app.workspace.getLastOpenFiles = () => ["PRJ-5.md"];
     new IssueModal(
@@ -735,7 +736,6 @@ describe("Related links field", () => {
     expect(noteSuggest.getSuggestions("").map((file) => file.path)).toEqual([
       "Specs/API.md",
       "PRJ-5.md",
-      "Notes/Payment revamp.md",
     ]);
   });
 

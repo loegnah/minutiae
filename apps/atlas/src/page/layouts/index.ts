@@ -7,6 +7,7 @@ import { keyLayout } from "./key";
 import { meetingLayout } from "./meeting";
 import { noteLayout } from "./note";
 import { personLayout } from "./person";
+import { plainLayout } from "./plain";
 import { projectLayout } from "./project";
 import { teamLayout } from "./team";
 
@@ -14,6 +15,8 @@ const LAYOUTS: Record<ObjectType, AtlasLayout> = {
   decision: decisionLayout,
   meeting: meetingLayout,
   note: noteLayout,
+  memo: plainLayout,
+  log: plainLayout,
   tool: noteLayout,
   key: keyLayout,
   issue: issueLayout,

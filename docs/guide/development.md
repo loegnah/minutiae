@@ -45,14 +45,17 @@ bun run deploy       # 빌드 후 플러그인·테마·CLI·스킬 배포
 
 Tracker와 Atlas는 `minutiae/object/<type>/`의 노트를 함께 쓴다. 폴더와 `mnt_object`가 둘 다 맞을 때만 읽는다. 파일 이름 `<ID> <제목>.md`가 ID와 제목을 담고 ID 접두사는 각 타입 폴더 `object.json`의 `idPrefix`다. 관계 키(`mnt_team`, `mnt_initiative`, `mnt_project`)는 wikilink로 저장한다.
 
+- **log**: 한 문서에 여러 항목을 쌓는다. 항목은 `## YYYY-MM-DD HH:mm 소제목`과 그 아래 본문이다. 새 항목은 가장 최근 문서의 생성일부터 10일 안이면 그 문서 끝에 붙고, 아니면 새 문서가 생긴다. 다른 객체의 연결 목록과 선택 창에는 나오지 않는다.
+- **memo**: 본문이 내용 전부이고 제목은 첫 줄에서 만든다. frontmatter에는 색(`mnt_color`)만 더한다. 보드 위치는 `minutiae/object/memo/board.json`에 `{"MEMO-1": [x, y]}` 형태로 저장한다.
+
 ## 플러그인 공개 API
 
-| 플러그인 | 접근                                            | 타입                                  | 계약                                       |
-| :------- | :---------------------------------------------- | :------------------------------------ | :----------------------------------------- |
-| Tracker  | `app.plugins.getPlugin("minutiae-tracker").api` | team, initiative, project, issue      | `@minutiae/shared/trackerApi` `TrackerApi` |
-| Atlas    | `app.plugins.getPlugin("minutiae-atlas").api`   | decision, meeting, note, tool, person | `@minutiae/shared/atlasApi` `AtlasApi`     |
+| 플러그인 | 접근                                            | 타입                                             | 계약                                       |
+| :------- | :---------------------------------------------- | :----------------------------------------------- | :----------------------------------------- |
+| Tracker  | `app.plugins.getPlugin("minutiae-tracker").api` | team, initiative, project, issue                 | `@minutiae/shared/trackerApi` `TrackerApi` |
+| Atlas    | `app.plugins.getPlugin("minutiae-atlas").api`   | decision, meeting, note, memo, log, tool, person | `@minutiae/shared/atlasApi` `AtlasApi`     |
 
-두 API 모두 `secrets/` 폴더의 노트는 없는 것으로 다룬다. Atlas API는 볼트 색인이 끝나기 전에는 `null`이다.
+두 API 모두 `secrets/` 폴더의 노트는 없는 것으로 다룬다. Atlas API는 볼트 색인이 끝나기 전에는 `null`이다. `log`의 `create`는 노트가 아니라 항목 하나를 추가하고 그 항목을 `entry`로 돌려준다. `log`의 제목 변경과 삭제는 거부한다. `log`의 `update`는 `get`이 준 `revision`을 함께 받아, 그 뒤 문서가 바뀌었으면 거부한다.
 
 ## Minutiae Server
 

@@ -10,6 +10,8 @@ export const MINUTIAE_OBJECT_TYPES = {
   decision: { atlas: true, tracker: false, api: true },
   meeting: { atlas: true, tracker: false, api: true },
   note: { atlas: true, tracker: false, api: true },
+  memo: { atlas: true, tracker: false, api: true },
+  log: { atlas: true, tracker: false, api: true },
   tool: { atlas: true, tracker: false, api: true },
   key: { atlas: true, tracker: false, api: false },
   issue: { atlas: true, tracker: true, api: true },

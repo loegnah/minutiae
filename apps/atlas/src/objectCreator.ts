@@ -13,6 +13,7 @@ import {
   planRetype,
 } from "./create";
 import { chooseOne, promptTitle } from "./dialogs";
+import { isOwnScreenType } from "./home/types";
 import type { ObjectIndex, ObjectRef } from "./objectIndex";
 import { createObjectVault } from "./obsidianVault";
 import { renderPickerRow } from "./page/linkPicker";
@@ -72,7 +73,7 @@ export async function setObjectType(app: App, objects: ObjectIndex, file: TFile)
   const current = objects.get(file.path);
   const type = await chooseOne<ObjectType>(
     app,
-    OBJECT_TYPES.filter((candidate) => candidate !== current?.type),
+    OBJECT_TYPES.filter((candidate) => candidate !== current?.type && !isOwnScreenType(candidate)),
     {
       placeholder: "Set object type",
       text: (candidate) => TYPE_LOOKS[candidate].label,

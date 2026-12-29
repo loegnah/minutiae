@@ -324,7 +324,9 @@ class RelatedNoteSuggest extends AbstractInputSuggest<RelatedRow> {
   }
 
   protected getSuggestions(query: string): RelatedRow[] {
-    const files = this.app.vault.getMarkdownFiles().filter((file) => file.path !== this.sourcePath);
+    const files = this.app.vault
+      .getMarkdownFiles()
+      .filter((file) => file.path !== this.sourcePath && this.typeOf(file) !== "log");
     const typeQuery = typeQueryOf(query);
     if (typeQuery !== null) {
       const counts = new Map<MinutiaeObjectType, number>();

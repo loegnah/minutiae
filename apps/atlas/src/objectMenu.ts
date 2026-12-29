@@ -32,7 +32,9 @@ export function buildObjectMenuItems(object: AtlasObject, deps: ObjectMenuDeps):
       onClick: () => deps.openObject(object.path, false),
     },
   ];
-  if (!deps.isPhone) {
+  // A memo opens in a modal, and its first line is its name.
+  const isMemo = object.type === "memo";
+  if (!deps.isPhone && !isMemo) {
     items.push({
       title: "Open in new tab",
       icon: "app-window",
@@ -46,16 +48,19 @@ export function buildObjectMenuItems(object: AtlasObject, deps: ObjectMenuDeps):
       onClick: () => deps.openInTracker(),
     });
   }
-  items.push(
-    {
+  if (!isMemo) {
+    items.push({
       title: "Rename",
       icon: "pencil",
       separatorBefore: true,
       onClick: () => deps.renameObject(object),
-    },
+    });
+  }
+  items.push(
     {
       title: favorite ? "Remove from favorites" : "Add to favorites",
       icon: favorite ? "star-off" : "star",
+      separatorBefore: isMemo,
       onClick: () => deps.toggleFavorite(object.path),
     },
     {

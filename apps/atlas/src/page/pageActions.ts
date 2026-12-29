@@ -40,6 +40,7 @@ export function createPageActions(
   openObject: PageActions["openObject"],
   favorites: FavoriteActions,
   recentObjects: () => readonly AtlasObject[] = () => [],
+  composeMemo: () => void = () => {},
 ): PageActions {
   const { vault, workspace, metadataCache, fileManager } = app;
   let bodyWriteChain: Promise<void> = Promise.resolve();
@@ -242,6 +243,10 @@ export function createPageActions(
     },
 
     async createObject(plan) {
+      if (plan.type === "memo") {
+        composeMemo();
+        return null;
+      }
       const created = await createFromPlan(app, plan);
       if (created) openObject(created.path, false);
       return created;

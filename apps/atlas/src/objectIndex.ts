@@ -2,7 +2,7 @@ import { SHARED_FRONTMATTER_KEYS } from "@minutiae/shared/frontmatterKeys";
 import { isInObjectTypeFolder } from "@minutiae/shared/objectFolders";
 import { parseObjectFileName } from "@minutiae/shared/objectIds";
 
-import { type ObjectType, isObjectType } from "./schema";
+import { type ObjectType, isLinkableType, isObjectType } from "./schema";
 
 /** A markdown note as the index sees it; paths are vault-relative. */
 export interface IndexedFile {
@@ -91,6 +91,11 @@ export class ObjectIndex {
   list(type?: ObjectType): readonly AtlasObject[] {
     this.sorted ??= [...this.objects.values()].sort(compareObjects);
     return type ? this.sorted.filter((object) => object.type === type) : this.sorted;
+  }
+
+  /** What a picker or a search over all objects offers. */
+  linkable(): readonly AtlasObject[] {
+    return this.list().filter((object) => isLinkableType(object.type));
   }
 
   subscribe(listener: () => void): () => void {

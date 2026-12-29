@@ -19,11 +19,20 @@ import { parseObjectFileName, sanitizeFileName } from "@minutiae/shared/objectId
 import { MINUTIAE_OBJECT_TYPES } from "@minutiae/shared/objectTypes";
 
 import { type FrontmatterValue, type ObjectVault, createObject } from "./create";
+import { isoDay } from "./home/time";
+import {
+  appendLogEntry,
+  currentLogDocument,
+  formatLogEntry,
+  logRevision,
+  parseLogDocument,
+} from "./log/logDocument";
+import { memoTitle } from "./memo/memoText";
 import type { LinkResolver, ObjectGraph } from "./objectGraph";
 import { type AtlasObject, type ObjectIndex, refOf } from "./objectIndex";
 import { titleRenamePath } from "./page/fieldEditors";
 import { parseWikilink, toValueList, toWikilink } from "./page/wikilink";
-import { type FieldSpec, fieldsOfType } from "./schema";
+import { type FieldSpec, fieldsOfType, isLinkableType } from "./schema";
 
 const INDEX_TIMEOUT_MS = 3000;
 
@@ -46,6 +55,7 @@ export interface AtlasApiOptions {
   vault: AtlasApiVault;
   resolveLink: LinkResolver;
   indexTimeoutMs?: number;
+  now?: () => number;
 }
 
 /** Undefined removes the key. */
@@ -96,12 +106,45 @@ function toEntityFieldSpec(field: FieldSpec): EntityFieldSpec {
   }
 }
 
+const LOG_SCHEMA: Record<string, EntityFieldSpec> = {
+  title: {
+    kind: "text",
+    description:
+      "Subheading of the entry; required on create, not accepted on update. Each create adds one entry " +
+      "with the current date and time, to the latest log document or, 10 days after that one started, to a new one.",
+  },
+  body: {
+    kind: "text",
+    description:
+      "On create, the Markdown of the entry. On update it replaces the whole document, where every " +
+      'entry starts with a line such as "## 2026-12-29 16:40 Subheading".',
+  },
+  revision: {
+    kind: "text",
+    description:
+      "Only for update, and required there: the revision that get returned with the body you " +
+      "changed. The update is refused when the document has changed since.",
+  },
+};
+
 function buildEntitySchema(type: AtlasEntityType): Record<string, EntityFieldSpec> {
+  if (type === "log") return LOG_SCHEMA;
+  const fields = Object.fromEntries(
+    editableFields(type).map((field) => [fieldName(field.key), toEntityFieldSpec(field)]),
+  );
+  if (type === "memo") {
+    return {
+      body: {
+        kind: "text",
+        description:
+          "A few lines of Markdown; required on create. The first line also names the note. On update it replaces the whole text.",
+      },
+      ...fields,
+    };
+  }
   return {
     title: { kind: "text", description: "Name; required on create." },
-    ...Object.fromEntries(
-      editableFields(type).map((field) => [fieldName(field.key), toEntityFieldSpec(field)]),
-    ),
+    ...fields,
     body: {
       kind: "text",
       description: "Markdown note body. On update it replaces the whole body.",
@@ -124,6 +167,7 @@ export function createAtlasApi({
   vault,
   resolveLink,
   indexTimeoutMs = INDEX_TIMEOUT_MS,
+  now = Date.now,
 }: AtlasApiOptions): AtlasApi {
   /** One write at a time: two creates at once would pick the same id. */
   let lastWrite: Promise<unknown> = Promise.resolve();
@@ -138,6 +182,9 @@ export function createAtlasApi({
 
   const visible = (type?: AtlasObject["type"]) => objects.list(type).filter(isApiVisible);
 
+  const linkable = (type?: AtlasObject["type"]) =>
+    visible(type).filter((object) => isLinkableType(object.type));
+
   const findUnique = (type: AtlasObject["type"] | undefined, id: string): AtlasObject | null => {
     const matches = visible(type).filter((object) => object.id === id);
     if (matches.length > 1) {
@@ -151,7 +198,7 @@ export function createAtlasApi({
     const linktext = parseWikilink(value)?.linktext;
     const path = linktext ? resolveLink(linktext, sourcePath) : null;
     const object = path ? objects.get(path) : null;
-    return object && isApiVisible(object) ? object : null;
+    return object && isApiVisible(object) && isLinkableType(object.type) ? object : null;
   };
 
   const validate = (
@@ -160,11 +207,39 @@ export function createAtlasApi({
     mode: "create" | "update",
   ) => {
     validateEntityFields(type, ENTITY_SCHEMAS[type], fields, mode, (target) =>
-      visible(target as AtlasObject["type"] | undefined),
+      linkable(target as AtlasObject["type"] | undefined),
     );
-    if (typeof fields.title === "string" && !sanitizeFileName(fields.title)) {
-      throw new Error('"title" has no character that a file name can hold; nothing was changed.');
+    const problem = checkContent(type, fields, mode);
+    if (problem) throw new Error(`${problem} Nothing was changed.`);
+  };
+
+  const checkContent = (
+    type: AtlasEntityType,
+    fields: Record<string, unknown>,
+    mode: "create" | "update",
+  ): string | null => {
+    const { title, body, revision } = fields;
+    if (type === "log") {
+      if (mode === "create") {
+        return revision === undefined ? null : '"revision" is only for update.';
+      }
+      if (title !== undefined) {
+        return 'A log document is named after its first day, so "title" cannot change; edit the subheadings in "body".';
+      }
+      if (typeof body !== "string" || typeof revision !== "string") {
+        return 'Send "body" together with the "revision" that get returned.';
+      }
+      const { preamble, entries } = parseLogDocument(body);
+      return preamble || entries.length === 0
+        ? 'In "body" there is no entry, or text above the first one. Every entry starts with a line such as "## 2026-12-29 16:40 Subheading".'
+        : null;
     }
+    if (type === "memo") {
+      return typeof body === "string" && body.trim() === "" ? '"body" cannot be empty.' : null;
+    }
+    return typeof title === "string" && !sanitizeFileName(title)
+      ? '"title" has no character that a file name can hold.'
+      : null;
   };
 
   const readLink = (value: unknown, sourcePath: string): AtlasEntityRef => {
@@ -273,14 +348,15 @@ export function createAtlasApi({
       return [{ type, id, title, field: edge.key === null ? null : fieldName(edge.key) }];
     });
 
-  const detail = async (
-    type: AtlasEntityType,
-    object: AtlasObject,
-  ): Promise<AtlasEntityDetail> => ({
-    ...summarize(type, object),
-    body: extractNoteBody(await vault.readNote(object.path)),
-    linkedFrom: incomingRefs(object.path),
-  });
+  const detail = async (type: AtlasEntityType, object: AtlasObject): Promise<AtlasEntityDetail> => {
+    const content = await vault.readNote(object.path);
+    return {
+      ...summarize(type, object),
+      ...(type === "log" ? { revision: logRevision(content) } : {}),
+      body: extractNoteBody(content),
+      linkedFrom: incomingRefs(object.path),
+    };
+  };
 
   /**
    * Obsidian indexes a note some time after it is written. Waiting lets the next call see this
@@ -316,6 +392,25 @@ export function createAtlasApi({
     });
   };
 
+  /** A memo has no title field: its text names the note. */
+  const titleGiven = (type: AtlasEntityType, fields: Record<string, unknown>): string | null => {
+    const source = type === "memo" ? fields.body : fields.title;
+    if (typeof source !== "string") return null;
+    return type === "memo" ? memoTitle(source) : source;
+  };
+
+  const addLogEntry = async (title: string, body: string): Promise<AtlasEntitySummary> => {
+    const time = now();
+    const entry = formatLogEntry(title, body, time);
+    const current = currentLogDocument(visible("log"), time);
+    if (current) {
+      await vault.processNote(current.path, (content) => appendLogEntry(content, entry));
+      return { ...summarize("log", current), entry };
+    }
+    const created = await createObject(vault, "log", isoDay(time), {}, time, entry);
+    return { ...summarize("log", await afterIndexing(created, {})), entry };
+  };
+
   return {
     version: 1,
     entitySchemas: ENTITY_SCHEMAS,
@@ -335,6 +430,7 @@ export function createAtlasApi({
     createEntity: (type, fields) =>
       inTurn(async () => {
         validate(type, fields, "create");
+        if (type === "log") return addLogEntry(fields.title as string, String(fields.body ?? ""));
         const changes = toFrontmatterChanges(type, fields, `${objectTypeFolder(type)}/`);
         const prefill = Object.fromEntries(
           Object.entries(changes).filter(([, value]) => value !== undefined),
@@ -343,9 +439,9 @@ export function createAtlasApi({
         const created = await createObject(
           vault,
           type,
-          fields.title as string,
+          titleGiven(type, fields)!,
           prefill,
-          Date.now(),
+          now(),
           body,
         );
         return detail(type, await afterIndexing(created, prefill));
@@ -357,8 +453,8 @@ export function createAtlasApi({
         if (!object) return null;
         validate(type, withoutKeptLinks(type, fields, object), "update");
         const changes = toFrontmatterChanges(type, fields, object.path, object.frontmatter);
-        const newPath =
-          typeof fields.title === "string" ? titleRenamePath(object, fields.title) : null;
+        const title = titleGiven(type, fields);
+        const newPath = title === null ? null : titleRenamePath(object, title);
         const path = newPath ?? object.path;
         if (newPath && vault.hasPath(newPath)) {
           throw new Error(`"${newPath}" already exists; nothing was changed.`);
@@ -375,17 +471,29 @@ export function createAtlasApi({
         }
         if (typeof fields.body === "string") {
           const body = fields.body;
-          await vault.processNote(path, (content) => replaceNoteBody(content, body));
+          await vault.processNote(path, (content) => {
+            if (type === "log" && logRevision(content) !== fields.revision) {
+              throw new Error(
+                `${id} has changed since you read it; nothing was changed. Run get again and repeat the edit on the new body.`,
+              );
+            }
+            return replaceNoteBody(content, body);
+          });
         }
         const basename = path.split("/").pop()!.replace(/\.md$/, "");
-        const title = parseObjectFileName(basename).title;
-        return detail(type, await afterIndexing({ ...object, path, basename, title }, changes));
+        const written = { ...object, path, basename, title: parseObjectFileName(basename).title };
+        return detail(type, await afterIndexing(written, changes));
       }),
 
     deleteEntity: (type, id) =>
       inTurn(async () => {
         const object = findUnique(type, id);
         if (!object) return false;
+        if (type === "log") {
+          throw new Error(
+            `${id} holds the log entries of several days, so it cannot be deleted. To remove an entry, update "body" without it.`,
+          );
+        }
         await vault.trashNote(object.path);
         return true;
       }),

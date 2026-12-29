@@ -83,7 +83,9 @@ function describeKind(spec: EntityFieldSpec): string {
 function describeFields(source: EntitySource): string[] {
   const schemas = source.lookup()?.entitySchemas;
   if (!schemas) return [];
-  return source.types.map((type) => {
+  // An older plugin with the same API version can lack a type this one knows.
+  const known = source.types.filter((type) => type in schemas);
+  return known.map((type) => {
     const fields = Object.entries(schemas[type]).map(
       ([name, spec]) => `  ${name}: ${describeKind(spec)}. ${spec.description}`,
     );
@@ -139,7 +141,9 @@ export function createEntityTools(
     enum: allTypes,
     description:
       "Work: team > initiative > project > issue, where an issue belongs to a project, and so on. " +
-      "Knowledge: decision, meeting, note, tool (a service, library or framework), person.",
+      "Knowledge: decision, meeting, note, tool (a service, library or framework), person. " +
+      "memo is a sticky note of a few lines. " +
+      "log is a running record of work done: each create adds one dated entry.",
   };
   const idProperty = { type: "string", description: "Entity id, for example ISS-12 or DEC-3." };
 
@@ -195,7 +199,8 @@ export function createEntityTools(
       name: "create",
       description:
         "Create a Minutiae entity and return it like get. " +
-        "fields must include title; omitted fields take their defaults. " +
+        "fields must include title, or body for a memo; omitted fields take their defaults. " +
+        "For a log it adds an entry with the current time and returns that entry, not the whole document. " +
         "Every field is checked first, and one error lists everything wrong, so nothing is created on a bad call. " +
         fieldsHelp(),
       inputSchema: {
@@ -245,7 +250,8 @@ export function createEntityTools(
       description:
         "Delete one Minutiae entity by id. The note goes to the vault's trash, so the " +
         "user can restore it. Deleting a team, initiative or project only unlinks what was " +
-        "under it; those notes stay. Links to a deleted knowledge note stay as they were written.",
+        "under it; those notes stay. Links to a deleted knowledge note stay as they were written. " +
+        "A log cannot be deleted, because one document holds the entries of several days.",
       inputSchema: {
         type: "object",
         properties: { type: typeProperty, id: idProperty },

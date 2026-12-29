@@ -12,11 +12,13 @@ import {
 import { TRACKER_ENTITY_TYPES } from "../src/trackerApi";
 
 describe("MINUTIAE_OBJECT_TYPES", () => {
-  it("lists the ten Atlas-supported types in UI order", () => {
+  it("lists the Atlas-supported types in UI order", () => {
     expect(ATLAS_OBJECT_TYPES).toEqual([
       "decision",
       "meeting",
       "note",
+      "memo",
+      "log",
       "tool",
       "key",
       "issue",
@@ -28,7 +30,15 @@ describe("MINUTIAE_OBJECT_TYPES", () => {
   });
 
   it("excludes private non-API types like key from ATLAS_ENTITY_TYPES", () => {
-    expect(ATLAS_ENTITY_TYPES).toEqual(["decision", "meeting", "note", "tool", "person"]);
+    expect(ATLAS_ENTITY_TYPES).toEqual([
+      "decision",
+      "meeting",
+      "note",
+      "memo",
+      "log",
+      "tool",
+      "person",
+    ]);
     expect(ATLAS_ENTITY_TYPES).not.toContain("key");
   });
 

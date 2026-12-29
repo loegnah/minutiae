@@ -5,6 +5,10 @@ import { ItemView, Platform, Scope } from "obsidian";
 import type { ViewStateResult, WorkspaceLeaf } from "obsidian";
 
 import { ATLAS_LEAF_ICON, ATLAS_LEAF_TITLE } from "../leafHeader";
+import { LogScreen } from "../log/logScreen";
+import type { MemoBoard } from "../memo/memoBoard";
+import type { MemoDesk } from "../memo/memoDesk";
+import { MemoScreen, type MemoViewState } from "../memo/memoScreen";
 import type { ObjectGraph } from "../objectGraph";
 import type { ObjectIndex } from "../objectIndex";
 import type { PageActions } from "../page/context";
@@ -20,7 +24,8 @@ import {
 } from "../tabs";
 import { createAtlasTabBar } from "../tabStrip";
 import { AtlasScreens, type ScreenSnapshot } from "./atlasScreens";
-import { type AtlasScreen, HOME_SCREEN, isAtlasScreen } from "./types";
+import type { OwnScreen, RenderMarkdown } from "./ownScreen";
+import { type AtlasScreen, HOME_SCREEN, type OwnScreenType, isAtlasScreen } from "./types";
 
 export { ATLAS_VIEW_TYPE };
 export const OPEN_ATLAS_COMMAND = "open-atlas";
@@ -37,6 +42,16 @@ export interface AtlasViewDeps {
   tabs: AtlasTabs;
   /** Lets a view that comes back after a note continue where the last one stopped. */
   resume: { snapshot: ScreenSnapshot | null };
+  memos: {
+    desk: MemoDesk;
+    board: MemoBoard;
+    view: MemoViewState;
+    saveView(showsBoard: boolean): void;
+  };
+  renderMarkdown: RenderMarkdown;
+  /** Opens the note of a log, which `actions.openObject` shows on the log screen. */
+  openLogDocument(path: string): void;
+  composeLog(): void;
   openSidebar(): void;
 }
 
@@ -135,7 +150,8 @@ export class AtlasHomeView extends ItemView {
       }),
       actions,
       vaultName: vault.getName(),
-      go: (screen, newTab) => (newTab ? tabs.open(screen) : tabs.navigate(screen)),
+      go: (screen, newTab) => this.go(screen, newTab),
+      buildOwnScreen: (type, scroller) => this.buildOwnScreen(type, scroller),
     });
     this.screens = screens;
     const screen = currentScreen(tabs.getState());
@@ -169,12 +185,44 @@ export class AtlasHomeView extends ItemView {
     this.register(noteLines.subscribe(redraw));
   }
 
+  private go(screen: AtlasScreen, newTab: boolean): void {
+    const { tabs } = this.deps;
+    if (newTab) tabs.open(screen);
+    else tabs.navigate(screen);
+  }
+
+  private buildOwnScreen(type: OwnScreenType, scroller: HTMLElement): OwnScreen {
+    const { actions, composeLog, memos, openLogDocument, renderMarkdown } = this.deps;
+    const onHome = (newTab: boolean) => this.go(HOME_SCREEN, newTab);
+    if (type === "log") {
+      return new LogScreen(scroller, {
+        onHome,
+        openDocument: openLogDocument,
+        compose: composeLog,
+        openLink: actions.openLink,
+        renderMarkdown,
+      });
+    }
+    return new MemoScreen(scroller, {
+      board: memos.board,
+      view: memos.view,
+      saveView: memos.saveView,
+      actions,
+      renderMarkdown,
+      compose: (at) => memos.desk.compose(at),
+      onHome,
+      enterStage: (stage) => memos.desk.enterStage(stage),
+      leaveStage: (stage) => memos.desk.leaveStage(stage),
+    });
+  }
+
   async onClose(): Promise<void> {
     if (this.redrawTimer !== null) window.clearTimeout(this.redrawTimer);
     this.redrawTimer = null;
     this.scope = null;
     this.tabBar?.destroy();
     this.tabBar = null;
+    this.screens?.destroy();
     this.screens = null;
   }
 

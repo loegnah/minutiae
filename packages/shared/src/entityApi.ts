@@ -142,7 +142,10 @@ export function validateEntityFields(
       : `Unknown field "${name}". Valid fields for ${type}: ${validNames}.`;
     if (problem) problems.push(problem);
   }
-  if (mode === "create" && !("title" in fields)) problems.push('"title" is required.');
+  const requiredField = "title" in schema ? "title" : "body";
+  if (mode === "create" && !(requiredField in fields)) {
+    problems.push(`"${requiredField}" is required.`);
+  }
   if (mode === "update" && Object.keys(fields).length === 0) {
     problems.push(`No fields given. Valid fields for ${type}: ${validNames}.`);
   }

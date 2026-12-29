@@ -3,7 +3,7 @@ export const USAGE = `Read and edit Minutiae notes through the Minutiae Server p
 Usage:
   minutiae list <type> [--status <status>|all]
   minutiae get <type> <id>
-  minutiae create <type> title=<text> [field...]
+  minutiae create <type> title=<text> [field...]   (memo: body=<text>)
   minutiae update <type> <id> <field...>
   minutiae delete <type> <id>
   minutiae help [command]
@@ -14,6 +14,8 @@ Options:
 Types:
   team, initiative, project, issue                             work, kept by Minutiae Tracker
   decision, meeting, note, tool, person                        knowledge, kept by Minutiae Atlas
+  memo                                                         sticky note: body=<text>, no title
+  log                                                          each create adds one dated entry
 
 Fields:
   name=text       text value

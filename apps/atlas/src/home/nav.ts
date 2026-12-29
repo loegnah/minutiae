@@ -22,7 +22,7 @@ export const RECORD_TYPES: readonly ObjectType[] = ["note", "meeting", "decision
 
 /** The sections of the sidebar and the home tiles, in display order. */
 export const TYPE_GROUPS: readonly { label: string; types: readonly ObjectType[] }[] = [
-  { label: "Records", types: RECORD_TYPES },
+  { label: "Records", types: [...RECORD_TYPES, "memo", "log"] },
   { label: "Work", types: ["initiative", "project", "issue"] },
   { label: "Directory", types: ["person", "team", "tool", "key"] },
 ];

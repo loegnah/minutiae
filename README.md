@@ -54,6 +54,8 @@ bun run deploy ~/my-vault
 - 노트에서 `@`를 입력하면 객체를 찾아 링크한다.
 - `related` 같은 연결 칸, `@` 목록, Tracker의 `Related` 칸은 최근에 연 것부터 20개를 보여준다. `#`을 입력하면 타입을 먼저 골라 그 안에서 검색한다. Tracker의 `Project`·`Labels` 목록과 객체 선택 창도 20개까지 보여주며, 즐겨찾기 추가 창도 `#`을 받는다.
 - `Set object type`은 기존 노트를 객체로 바꾼다.
+- `Memos`는 짧은 스티커 메모다. 메모는 항상 창으로 열리고 창을 닫으면 저장된다. 색은 그 창에서 바꾸고 `[[`로 링크를 넣는다. 보드에서는 빈 곳을 더블클릭해 만들고, 끌어서 옮기고, 휠로 확대·축소한다. `그리드`로 바꿀 수 있으며 모바일은 항상 그리드다.
+- `Log`는 AI나 CLI가 쓴 작업 로그를 시간순으로 보여준다. 최신 로그가 맨 아래에 있고 화면도 거기서 열린다. 최근 10일보다 오래된 문서는 접혀 있으며 눌러서 펼친다. 직접 쓰려면 맨 아래 `+ 새 로그`나 명령 `New log`로 제목과 내용만 적는다. 날짜와 시간은 자동으로 들어간다.
 - `Cmd/Ctrl`+클릭하면 새 탭으로 연다. `Cmd/Ctrl+[` `]`로 뒤로·앞으로 가고 `Cmd/Ctrl+Shift+[` `]`로 탭을 바꾼다. `Cmd/Ctrl+1`~`8`은 그 순서의 탭, `Cmd/Ctrl+9`는 마지막 탭으로 간다. 탭을 끌면 순서가 바뀐다.
 
 ### Explorer
@@ -77,7 +79,7 @@ bun run deploy ~/my-vault
 
 ## AI 에이전트와 CLI
 
-Minutiae Server를 켜면 Obsidian이 열려 있는 동안 AI 에이전트와 셸에서 노트를 읽고 쓸 수 있다. team·initiative·project·issue는 Tracker가, decision·meeting·note·tool·person은 Atlas가 켜져 있어야 한다.
+Minutiae Server를 켜면 Obsidian이 열려 있는 동안 AI 에이전트와 셸에서 노트를 읽고 쓸 수 있다. team·initiative·project·issue는 Tracker가, decision·meeting·note·memo·log·tool·person은 Atlas가 켜져 있어야 한다.
 
 ### MCP
 
@@ -104,6 +106,8 @@ minutiae list issue --status todo
 minutiae get issue ISS-12
 minutiae create issue title="로그인 수정" project=PRJ-12
 minutiae update issue ISS-12 status=done
+minutiae create log title="배포 스크립트 수정" body="두 볼트에 복사하도록 바꿈"
+minutiae create memo body="회의실 예약은 금요일 오전에"
 minutiae help create   # 타입별 필드와 허용 값
 ```
 

@@ -1,5 +1,5 @@
 import type { AtlasObject, IndexedFile, ObjectIndex } from "./objectIndex";
-import type { ObjectType } from "./schema";
+import { type ObjectType, isLinkableType } from "./schema";
 
 /** A note as the graph sees it: the metadata cache entries it needs, as plain data. */
 export interface GraphFile extends IndexedFile {
@@ -105,13 +105,19 @@ export class ObjectGraph {
     };
   }
 
+  private isIsolated(path: string): boolean {
+    const object = this.index.get(path);
+    return object !== null && !isLinkableType(object.type);
+  }
+
   private add(file: GraphFile): void {
+    if (this.isIsolated(file.path)) return;
     const seen = new Set<string>();
     const edges: LinkEdge[] = [];
     const addEdge = (key: string | null, link: string): void => {
       const linkpath = linkpathOf(link);
       const to = linkpath ? this.resolve(linkpath, file.path) : null;
-      if (!to || to === file.path) return;
+      if (!to || to === file.path || this.isIsolated(to)) return;
       const id = JSON.stringify([key, to]);
       if (seen.has(id)) return;
       seen.add(id);

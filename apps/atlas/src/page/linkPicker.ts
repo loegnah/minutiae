@@ -51,7 +51,7 @@ export class ObjectPicker extends AbstractInputSuggest<PickerRow> {
   }
 
   protected getSuggestions(query: string): PickerRow[] {
-    const objects = this.objects.list().filter((object) => object.path !== this.excludedPath);
+    const objects = this.objects.linkable().filter((object) => object.path !== this.excludedPath);
     return pickerRows(objects, this.target, query, this.recent());
   }
 

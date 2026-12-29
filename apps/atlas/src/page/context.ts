@@ -37,7 +37,10 @@ export interface PageActions {
   openInTracker(): void;
   linktextFor(path: string, sourcePath: string): string;
   resolveObject(linktext: string, sourcePath: string): AtlasObject | null;
-  /** Asks for the title when the plan has none, makes the note and opens it; null when the user cancels or it fails. */
+  /**
+   * Asks for the title when the plan has none, makes the note and opens it; null when the user
+   * cancels or it fails. A memo opens as an empty sheet, so there is no note to return yet.
+   */
   createObject(plan: CreatePlan): Promise<CreatedObject | null>;
   /** Lets the user pick one of `choices`; null when the user cancels. */
   /** A popup over `choices`, recent ones first; `byType` adds the `#type` filter. */
