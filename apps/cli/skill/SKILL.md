@@ -14,13 +14,13 @@ minutiae create issue title="Fix login" project=PRJ-3 body=@- <<'EOF'
 Markdown body
 EOF
 minutiae create meeting title="Weekly" date=2026-12-22T10:30 attendees:='["PER-1"]'
-minutiae create log title="Deploy fixed" body="Cause and fix in Markdown"   # adds one entry, time is set for you
+minutiae log title="Deploy fixed" body="Cause and fix in Markdown"          # adds one entry, time is set for you
 minutiae create memo body="Return the book to [[PER-1 Kim]]"                # no title
 minutiae update issue ISS-12 status=done labels:='["ui"]' project:=null
 ```
 
 - Types: team, initiative, project, issue (work) and decision, meeting, note, memo, log, tool, person (knowledge). A tool is a service, library or framework: `description` says what it is, the body says when it was used.
-- `log` is the user's running work log. Each `create log` adds one entry with the current date and time: `title` is a short subheading, `body` is Markdown. Do not write the time yourself, and do not run `get` first. The plugin picks the document, and starts a new one 10 days after the last one started.
+- `log` is the user's running work log. Each `minutiae log` adds one entry with the current date and time: `title` is a short subheading, `body` is Markdown. Do not write the time yourself, and do not run `get` first. The plugin picks the document, and starts a new one 10 days after the last one started.
 - To correct a log entry, `get` the document, change only that entry in `body` and `update` it with the `revision` that `get` returned. When the update is refused because the document changed, `get` it again and repeat the edit. Every entry starts with `## YYYY-MM-DD HH:mm subheading`. A log document cannot be deleted.
 - `memo` is a sticky note: a few lines at most, `color` is optional. Use `note` for longer text.
 - Run `minutiae help create` for the fields and allowed values of each type before the first write.

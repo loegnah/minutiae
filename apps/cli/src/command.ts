@@ -6,6 +6,7 @@ Usage:
   minutiae create <type> title=<text> [field...]   (memo: body=<text>)
   minutiae update <type> <id> <field...>
   minutiae delete <type> <id>
+  minutiae log title=<text> [body=<text>]          adds one dated entry to the work log
   minutiae help [command]
 
 Options:
@@ -15,7 +16,7 @@ Types:
   team, initiative, project, issue                             work, kept by Minutiae Tracker
   decision, meeting, note, tool, person                        knowledge, kept by Minutiae Atlas
   memo                                                         sticky note: body=<text>, no title
-  log                                                          each create adds one dated entry
+  log                                                          add entries with "minutiae log"
 
 Fields:
   name=text       text value
@@ -26,7 +27,7 @@ Fields:
 "list issue" shows progressing issues only, unless --status is given.
 Results are JSON on stdout. Errors go to stderr with exit code 1.`;
 
-export const TOOL_NAMES = ["list", "get", "create", "update", "delete"] as const;
+export const TOOL_NAMES = ["list", "get", "create", "update", "delete", "log"] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
 export type Command =
@@ -126,6 +127,8 @@ export async function parseCommand(
   if (args.includes("--help") || args.includes("-h")) return { kind: "describe", tool: name };
 
   switch (name) {
+    case "log":
+      return { kind: "call", tool: name, args: await parseFields(args, readText) };
     case "list": {
       const positionals = requirePositionals(name, args, ["type"]);
       return {

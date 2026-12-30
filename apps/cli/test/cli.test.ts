@@ -114,7 +114,10 @@ beforeEach(async () => {
     getToken: () => TOKEN,
     handle: createRpcHandler({ name: "minutiae", version: "0.1.0" }, () =>
       createEntityTools(
-        [{ pluginName: "Tracker", types: TRACKER_ENTITY_TYPES, lookup: () => fakeTracker }],
+        [
+          { pluginName: "Tracker", types: TRACKER_ENTITY_TYPES, lookup: () => fakeTracker },
+          { pluginName: "Atlas", types: ["log"], lookup: () => fakeTracker },
+        ],
         (path) => `/vault/${path}`,
       ),
     ),
@@ -169,6 +172,15 @@ describe("minutiae commands", () => {
         id: "ISS-1",
         fields: { labels: ["ui"], project: null, body: "from file" },
       },
+    ]);
+  });
+
+  it("adds a log entry from fields", async () => {
+    const { exitCode } = await minutiae(["log", "title=Fix", "body=@-"], { stdin: "done\n" });
+
+    expect(exitCode).toBe(0);
+    expect(calls).toEqual([
+      { op: "create", type: "log", fields: { title: "Fix", body: "done\n" } },
     ]);
   });
 

@@ -106,7 +106,7 @@ minutiae list issue --status todo
 minutiae get issue ISS-12
 minutiae create issue title="로그인 수정" project=PRJ-12
 minutiae update issue ISS-12 status=done
-minutiae create log title="배포 스크립트 수정" body="두 볼트에 복사하도록 바꿈"
+minutiae log title="배포 스크립트 수정" body="두 볼트에 복사하도록 바꿈"
 minutiae create memo body="회의실 예약은 금요일 오전에"
 minutiae help create   # 타입별 필드와 허용 값
 ```

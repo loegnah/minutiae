@@ -80,11 +80,11 @@ function describeKind(spec: EntityFieldSpec): string {
   }
 }
 
-function describeFields(source: EntitySource): string[] {
+function describeFields(source: EntitySource, included: readonly string[]): string[] {
   const schemas = source.lookup()?.entitySchemas;
   if (!schemas) return [];
   // An older plugin with the same API version can lack a type this one knows.
-  const known = source.types.filter((type) => type in schemas);
+  const known = source.types.filter((type) => included.includes(type) && type in schemas);
   return known.map((type) => {
     const fields = Object.entries(schemas[type]).map(
       ([name, spec]) => `  ${name}: ${describeKind(spec)}. ${spec.description}`,
@@ -132,10 +132,11 @@ export function createEntityTools(
     );
   };
 
-  const fieldsHelp = () => {
-    const types = sources.flatMap(describeFields);
+  const fieldsHelp = (included: readonly string[]) => {
+    const types = sources.flatMap((source) => describeFields(source, included));
     return types.length > 0 ? `Fields by type:\n${types.join("\n")}` : "";
   };
+  const createTypes = allTypes.filter((type) => type !== "log");
   const typeProperty = {
     type: "string",
     enum: allTypes,
@@ -143,7 +144,7 @@ export function createEntityTools(
       "Work: team > initiative > project > issue, where an issue belongs to a project, and so on. " +
       "Knowledge: decision, meeting, note, tool (a service, library or framework), person. " +
       "memo is a sticky note of a few lines. " +
-      "log is a running record of work done: each create adds one dated entry.",
+      "log is a running record of work done; add entries with the log tool.",
   };
   const idProperty = { type: "string", description: "Entity id, for example ISS-12 or DEC-3." };
 
@@ -200,19 +201,19 @@ export function createEntityTools(
       description:
         "Create a Minutiae entity and return it like get. " +
         "fields must include title, or body for a memo; omitted fields take their defaults. " +
-        "For a log it adds an entry with the current time and returns that entry, not the whole document. " +
         "Every field is checked first, and one error lists everything wrong, so nothing is created on a bad call. " +
-        fieldsHelp(),
+        fieldsHelp(createTypes),
       inputSchema: {
         type: "object",
         properties: {
-          type: typeProperty,
+          type: { ...typeProperty, enum: createTypes },
           fields: { type: "object", description: 'Field values, e.g. {"title": "Fix login"}.' },
         },
         required: ["type", "fields"],
       },
       async call(args) {
         const { type, api } = parseType(args.type);
+        if (type === "log") throw new Error("Add a log entry with the log tool, not create.");
         const created = await api.createEntity(type, parseFields(api, type, args.fields));
         return textResult(toJsonText(withAbsolutePath(created)));
       },
@@ -224,7 +225,7 @@ export function createEntityTools(
         "Fields not in fields stay unchanged. " +
         "body replaces the whole note body, so start from get's body to keep the rest. " +
         "Every field is checked first, and one error lists everything wrong, so nothing changes on a bad call. " +
-        fieldsHelp(),
+        fieldsHelp(allTypes),
       inputSchema: {
         type: "object",
         properties: {
@@ -262,6 +263,25 @@ export function createEntityTools(
         const id = parseId(args.id, type);
         if (!(await api.deleteEntity(type, id))) throw notFound(type, id);
         return textResult(`Deleted ${type} ${id}.`);
+      },
+    },
+    {
+      name: "log",
+      description:
+        "Add one entry to the user's running work log and return that entry, not the whole document. " +
+        "The current date and time are added for you, so do not write them, and there is no need to read the log first. " +
+        "To read or correct entries, use list, get and update with type log.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          title: { type: "string", description: "Short subheading of the entry." },
+          body: { type: "string", description: "What was done, as free-form Markdown." },
+        },
+        required: ["title"],
+      },
+      async call(args) {
+        const { api } = parseType("log");
+        return textResult(toJsonText(withAbsolutePath(await api.createEntity("log", args))));
       },
     },
   ];

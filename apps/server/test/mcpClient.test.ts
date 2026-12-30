@@ -152,12 +152,19 @@ async function callError(name: string, args: Record<string, unknown>): Promise<s
 }
 
 describe("MCP server with the official SDK client", () => {
-  it("initializes and lists the five generic tools with the field help", async () => {
+  it("initializes and lists the generic tools and log, with the field help", async () => {
     expect(client.getServerVersion()).toEqual({ name: "minutiae", version: "0.1.0" });
 
     const { tools } = await client.listTools();
 
-    expect(tools.map((tool) => tool.name)).toEqual(["list", "get", "create", "update", "delete"]);
+    expect(tools.map((tool) => tool.name)).toEqual([
+      "list",
+      "get",
+      "create",
+      "update",
+      "delete",
+      "log",
+    ]);
     expect(tools[0].inputSchema.properties?.type).toMatchObject({
       enum: [...TRACKER_ENTITY_TYPES, ...ATLAS_ENTITY_TYPES],
     });
@@ -166,6 +173,29 @@ describe("MCP server with the official SDK client", () => {
     expect(create.description).toContain("project: project id. Id of a project; null unlinks.");
     expect(create.description).toContain("attendees: array of person ids. Replaces all.");
     expect(create.description).toContain("related: array of any ids. Replaces all.");
+    expect(create.inputSchema.properties?.type).toMatchObject({
+      enum: [...TRACKER_ENTITY_TYPES, ...ATLAS_ENTITY_TYPES].filter((type) => type !== "log"),
+    });
+  });
+
+  it("adds a log entry with log, and refuses it on create", async () => {
+    atlas = {
+      ...fakeAtlas,
+      createEntity: async (type, fields) => {
+        calls.push({ op: "atlas create", type, fields });
+        return { ...decision, body: "", linkedFrom: [] };
+      },
+    };
+
+    const added = await client.callTool({ name: "log", arguments: { title: "Fix", body: "Done" } });
+
+    expect(added.isError).toBeUndefined();
+    expect(await callError("create", { type: "log", fields: { title: "Fix" } })).toContain(
+      "with the log tool",
+    );
+    expect(calls).toEqual([
+      { op: "atlas create", type: "log", fields: { title: "Fix", body: "Done" } },
+    ]);
   });
 
   it("lists with the given type and status", async () => {
@@ -284,7 +314,7 @@ describe("MCP tool errors tell the model how to fix the call", () => {
       .catch((caught: Error) => caught);
 
     expect((error as Error).message).toContain(
-      "Available tools: list, get, create, update, delete.",
+      "Available tools: list, get, create, update, delete, log.",
     );
   });
 
