@@ -1,6 +1,7 @@
 import {
   type KeyedItem,
   KeyedElements,
+  type OwnPosition,
   type OwnScreen,
   type RenderMarkdown,
   followLink,
@@ -38,6 +39,8 @@ export class LogScreen implements OwnScreen {
   private model: LogModel | null = null;
   private followsEnd = true;
   private lastScrollTop = 0;
+  /** A restored position that the content is not yet tall enough to reach. */
+  private pendingTop: number | null = null;
 
   constructor(
     private readonly scroller: HTMLElement,
@@ -72,6 +75,19 @@ export class LogScreen implements OwnScreen {
   refresh(env: HomeEnv): void {
     this.model = logModel(env);
     this.draw(this.model);
+  }
+
+  position(): OwnPosition {
+    const scrollTop = this.followsEnd ? null : (this.pendingTop ?? this.scroller.scrollTop);
+    return { scrollTop, folds: [...this.openFolds] };
+  }
+
+  restorePosition({ scrollTop, folds }: OwnPosition): void {
+    this.openFolds.clear();
+    for (const fold of folds) this.openFolds.add(fold);
+    this.followsEnd = scrollTop === null;
+    this.pendingTop = scrollTop;
+    if (this.model) this.draw(this.model);
   }
 
   destroy(): void {
@@ -172,8 +188,12 @@ export class LogScreen implements OwnScreen {
   /** Text that grows below also leaves the end behind, so only a move up counts as leaving it. */
   private readonly onScroll = (): void => {
     const { scrollTop } = this.scroller;
-    if (this.distanceToEnd() < END_DISTANCE) this.followsEnd = true;
-    else if (scrollTop < this.lastScrollTop) this.followsEnd = false;
+    if (scrollTop < this.lastScrollTop) this.pendingTop = null;
+    // A clamped restore sits at the end without the user having gone there.
+    if (this.pendingTop === null) {
+      if (this.distanceToEnd() < END_DISTANCE) this.followsEnd = true;
+      else if (scrollTop < this.lastScrollTop) this.followsEnd = false;
+    }
     this.lastScrollTop = scrollTop;
     this.updateToEnd();
   };
@@ -184,12 +204,18 @@ export class LogScreen implements OwnScreen {
   }
 
   private keepEnd(): void {
-    if (this.followsEnd) this.scrollToEnd();
-    else this.updateToEnd();
+    if (this.followsEnd) return this.scrollToEnd();
+    if (this.pendingTop !== null) {
+      this.scroller.scrollTop = this.pendingTop;
+      this.lastScrollTop = this.scroller.scrollTop;
+      if (this.lastScrollTop >= this.pendingTop - 1) this.pendingTop = null;
+    }
+    this.updateToEnd();
   }
 
   private scrollToEnd(): void {
     this.followsEnd = true;
+    this.pendingTop = null;
     this.scroller.scrollTop = this.scroller.scrollHeight;
     this.updateToEnd();
   }

@@ -5,7 +5,7 @@ import {
   resolveTabShortcut,
 } from "@minutiae/shared/keyboard";
 import { bindMiddleClick } from "@minutiae/shared/middleClick";
-import type { TabHistoryDirection } from "@minutiae/shared/tabs";
+import { type TabHistoryDirection, type TabsState, forgetClosedTabs } from "@minutiae/shared/tabs";
 
 import { type BoardViewSource, createMemoryBoardViewSource } from "./boardView";
 import {
@@ -166,6 +166,8 @@ export interface TrackerWorkspaceOptions {
   getLabelColors: () => Record<string, string>;
   renderIcon?: (el: HTMLElement, icon: string) => void;
   getScope?: () => TrackerScope;
+  /** Each tab keeps its own scroll position; without it there is only one. */
+  getTabs?: () => TabsState<TrackerScope>;
   onScopeChange?: (scope: TrackerScope) => void;
   subscribeScope?: (listener: () => void) => () => void;
   /** Cmd/Ctrl-click on a drilldown target calls this instead of replacing the scope. */
@@ -186,6 +188,14 @@ export interface TrackerWorkspaceOptions {
   onError?: (error: unknown) => void;
   bindDocumentKeydown?: boolean;
   doc?: Document;
+}
+
+interface BodyScroll {
+  scopeKey: string;
+  left: number;
+  top: number;
+  kanban: { left: number; top: number };
+  columns: Map<string, number>;
 }
 
 interface DropIndicator {
@@ -321,6 +331,7 @@ export class TrackerWorkspace {
   private readonly getLabelColors: () => Record<string, string>;
   private readonly renderIcon?: (el: HTMLElement, icon: string) => void;
   private readonly externalGetScope?: () => TrackerScope;
+  private readonly getTabs?: () => TabsState<TrackerScope>;
   private readonly externalOnScopeChange?: (scope: TrackerScope) => void;
   private readonly externalSubscribeScope?: (listener: () => void) => () => void;
   private readonly openScopeInNewTab?: (scope: TrackerScope) => void;
@@ -336,6 +347,8 @@ export class TrackerWorkspace {
 
   private internalScope: TrackerScope = { kind: "all" };
   private lastRenderedScopeKey = "all";
+  private lastRenderedTabId = "";
+  private readonly scrollByTab = new Map<string, BodyScroll>();
   private readonly collapsedProjectGroups = new Set<string>();
   private readonly collapsedLanes = new Set<string>();
   private mobileIssueStatus: KanbanStatus | null = null;
@@ -368,6 +381,7 @@ export class TrackerWorkspace {
     this.getLabelColors = options.getLabelColors;
     this.renderIcon = options.renderIcon;
     this.externalGetScope = options.getScope;
+    this.getTabs = options.getTabs;
     this.externalOnScopeChange = options.onScopeChange;
     this.externalSubscribeScope = options.subscribeScope;
     this.openScopeInNewTab = options.onOpenScopeInNewTab;
@@ -2008,31 +2022,22 @@ export class TrackerWorkspace {
 
   private renderBody(snapshot: TrackerSnapshot): void {
     const currentScopeKey = trackerScopeKey(this.scope);
-    const sameScope = currentScopeKey === this.lastRenderedScopeKey;
-    this.lastRenderedScopeKey = currentScopeKey;
-    if (!sameScope) {
+    if (currentScopeKey !== this.lastRenderedScopeKey) {
       this.selectedItem = null;
     }
 
-    const prevScrollLeft = sameScope ? this.bodyEl.scrollLeft : 0;
-    const prevScrollTop = sameScope ? this.bodyEl.scrollTop : 0;
-    const prevKanban = sameScope
-      ? (this.bodyEl.querySelector(".minutiae-tracker-kanban") as HTMLElement | null)
-      : null;
-    const prevKanbanScroll = {
-      left: prevKanban?.scrollLeft ?? 0,
-      top: prevKanban?.scrollTop ?? 0,
-    };
-    const prevColumnScrollTops = new Map<string, number>();
-    if (sameScope) {
-      for (const colBody of Array.from(
-        this.bodyEl.querySelectorAll(".minutiae-tracker-column-body"),
-      )) {
-        const el = colBody as HTMLElement;
-        const status = el.dataset.status;
-        if (status) prevColumnScrollTops.set(status, el.scrollTop);
-      }
-    }
+    this.scrollByTab.set(this.lastRenderedTabId, this.captureBodyScroll());
+    const tabs = this.getTabs?.();
+    if (tabs) forgetClosedTabs(this.scrollByTab, tabs);
+    const tabId = tabs?.activeTabId ?? "";
+    this.lastRenderedTabId = tabId;
+    this.lastRenderedScopeKey = currentScopeKey;
+    const saved = this.scrollByTab.get(tabId);
+    const prev = saved?.scopeKey === currentScopeKey ? saved : null;
+    const prevScrollLeft = prev?.left ?? 0;
+    const prevScrollTop = prev?.top ?? 0;
+    const prevKanbanScroll = prev?.kanban ?? { left: 0, top: 0 };
+    const prevColumnScrollTops = prev?.columns ?? new Map<string, number>();
     this.bodyEl.innerHTML = "";
     this.selectionLayout = { kind: "list", items: [] };
 
@@ -2065,6 +2070,25 @@ export class TrackerWorkspace {
       this.selectedItem = null;
     }
     this.syncSelectionDom(false);
+  }
+
+  private captureBodyScroll(): BodyScroll {
+    const kanban = this.bodyEl.querySelector(".minutiae-tracker-kanban") as HTMLElement | null;
+    const columns = new Map<string, number>();
+    for (const colBody of Array.from(
+      this.bodyEl.querySelectorAll(".minutiae-tracker-column-body"),
+    )) {
+      const el = colBody as HTMLElement;
+      const status = el.dataset.status;
+      if (status) columns.set(status, el.scrollTop);
+    }
+    return {
+      scopeKey: this.lastRenderedScopeKey,
+      left: this.bodyEl.scrollLeft,
+      top: this.bodyEl.scrollTop,
+      kanban: { left: kanban?.scrollLeft ?? 0, top: kanban?.scrollTop ?? 0 },
+      columns,
+    };
   }
 
   private renderInitiativesOverview(snapshot: TrackerSnapshot): void {

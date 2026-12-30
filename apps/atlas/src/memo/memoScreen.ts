@@ -159,6 +159,14 @@ export class MemoScreen implements OwnScreen, MemoStage {
     this.layOut();
   }
 
+  position() {
+    return { scrollTop: this.scroller.scrollTop, folds: [] };
+  }
+
+  restorePosition({ scrollTop }: { scrollTop: number | null }): void {
+    this.scroller.scrollTop = scrollTop ?? 0;
+  }
+
   destroy(): void {
     this.deps.leaveStage(this);
     this.sizes.disconnect();

@@ -1,10 +1,19 @@
 import type { PageActions } from "../page/context";
 import { HOME_GLYPH, type HomeEnv } from "./types";
 
+/** Where the user left a screen that scrolls by its own rules. */
+export interface OwnPosition {
+  /** Null while the screen follows its end. */
+  scrollTop: number | null;
+  folds: readonly string[];
+}
+
 /** A screen that keeps its own elements; `refresh` draws what changed. */
 export interface OwnScreen {
   refresh(env: HomeEnv): void;
   destroy(): void;
+  position?(): OwnPosition;
+  restorePosition?(position: OwnPosition): void;
 }
 
 /** Draws Markdown into `element`; the returned function lets go of what it loaded. */

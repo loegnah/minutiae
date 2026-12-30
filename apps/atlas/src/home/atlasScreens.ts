@@ -6,7 +6,7 @@ import { type ScreenFrame, buildFrame } from "./frame";
 import { toolbarChip } from "./homeBlocks";
 import { homeDescription, homeModel, renderHome, renderQuickCreate } from "./homePage";
 import { indexFor } from "./indexes";
-import type { OwnScreen } from "./ownScreen";
+import type { OwnPosition, OwnScreen } from "./ownScreen";
 import {
   type AtlasScreen,
   HOME_GLYPH,
@@ -29,12 +29,13 @@ export interface ScreensDeps {
   buildOwnScreen(type: OwnScreenType, scroller: HTMLElement): OwnScreen;
 }
 
-/** What the user set on a screen, kept while a note takes the place of the view. */
+/** What the user set on a screen, kept while another tab or a note takes its place. */
 export interface ScreenSnapshot {
   screen: AtlasScreen;
   query: string;
   chips: readonly string[];
   scrollTop: number;
+  own?: OwnPosition;
 }
 
 /** The content of the active Atlas tab: one screen, home or the index of a type; the explorer draws the nav. */
@@ -60,16 +61,18 @@ export class AtlasScreens {
 
   snapshot(): ScreenSnapshot {
     const { screen, query, chips, main } = this;
-    return { screen, query, chips: [...chips], scrollTop: main.scrollTop };
+    const own = this.ownScreen?.position?.();
+    return { screen, query, chips: [...chips], scrollTop: main.scrollTop, own };
   }
 
-  restore({ screen, query, chips, scrollTop }: ScreenSnapshot): void {
+  restore({ screen, query, chips, scrollTop, own }: ScreenSnapshot): void {
     this.show(screen);
     this.query = query;
     this.chips = new Set(chips);
     if (this.frame) this.frame.search.value = query;
     this.refresh();
     if (!this.ownScreen) this.main.scrollTop = scrollTop;
+    else if (own) this.ownScreen.restorePosition?.(own);
   }
 
   destroy(): void {

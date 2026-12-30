@@ -563,6 +563,7 @@ export class TrackerView extends ItemView {
       store: this.plugin.store,
       getLabelColors: () => this.plugin.settings.labelColors,
       getScope: () => this.plugin.getScope(),
+      getTabs: () => tabs.getState(),
       onScopeChange: (scope) => this.plugin.setScope(scope),
       subscribeScope: (listener) => this.plugin.subscribeScope(listener),
       onOpenScopeInNewTab: (scope) => tabs.open(scope),

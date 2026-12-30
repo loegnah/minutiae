@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import { TabBar } from "@minutiae/shared/tabBar";
-import { TabsController, createTabsState } from "@minutiae/shared/tabs";
+import { TabsController, type TabsState, createTabsState } from "@minutiae/shared/tabs";
 
 import {
   type BoardViewSource,
@@ -389,6 +389,7 @@ function createWorkspaceHarness(
   extraActions: Partial<TrackerWorkspaceActions> = {},
   viewSource?: BoardViewSource,
   renderMarkdown?: MarkdownRenderFn,
+  getTabs?: () => TabsState<TrackerScope>,
 ) {
   const doc = new MockDocument();
   const container = doc.createElement("div");
@@ -473,6 +474,7 @@ function createWorkspaceHarness(
     store,
     viewSource,
     renderMarkdown,
+    getTabs,
     getLabelColors: () => ({}),
     onError: (error) => errors.push(error),
     doc: doc as unknown as Document,
@@ -699,6 +701,35 @@ describe("TrackerWorkspace DOM rendering and interactions", () => {
     )!;
     expect(nextBoard.scrollLeft).toBe(420);
     expect(nextTodoBody.scrollTop).toBe(140);
+  });
+
+  it("keeps the scroll position of each tab", () => {
+    let ids = ["TAB-1", "TAB-2"];
+    let tabId = "TAB-1";
+    const harness = createWorkspaceHarness({}, undefined, undefined, () => ({
+      tabs: ids.map((id) => ({ id, scope: { kind: "all" } })),
+      activeTabId: tabId,
+    }));
+    const column = () =>
+      harness.container.querySelector('.minutiae-tracker-column-body[data-status="todo"]')!;
+
+    column().scrollTop = 140;
+    tabId = "TAB-2";
+    harness.workspace.render();
+    expect(column().scrollTop).toBe(0);
+
+    column().scrollTop = 30;
+    tabId = "TAB-1";
+    harness.workspace.render();
+    expect(column().scrollTop).toBe(140);
+
+    // A new tab that reuses a closed tab's id starts at the top.
+    ids = ["TAB-1"];
+    harness.workspace.render();
+    ids = ["TAB-1", "TAB-2"];
+    tabId = "TAB-2";
+    harness.workspace.render();
+    expect(column().scrollTop).toBe(0);
   });
 
   it("prunes stale label and deleted project filters when the snapshot changes", async () => {

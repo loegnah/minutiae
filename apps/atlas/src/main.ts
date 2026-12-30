@@ -4,7 +4,7 @@ import { loadLocalState } from "@minutiae/shared/localState";
 import { isInObjectTypeFolder } from "@minutiae/shared/objectFolders";
 import { isAtlasObjectType } from "@minutiae/shared/objectTypes";
 import { SingleTabController } from "@minutiae/shared/singleTab";
-import { createLocalTabs } from "@minutiae/shared/tabs";
+import { createLocalTabs, forgetClosedTabs } from "@minutiae/shared/tabs";
 import {
   Component,
   MarkdownRenderer,
@@ -116,6 +116,8 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
   /** The last leaf the user was on that showed something. */
   private lastFilledLeaf: WorkspaceLeaf | null = null;
   private atlasLeaf!: AtlasLeafSync<WorkspaceLeaf>;
+  /** Where each tab left its note, by tab id. */
+  private readonly noteScrolls = new Map<string, { path: string; scroll: number }>();
   private sidebar!: AtlasSidebar;
   private sidebarPanel!: ReturnType<typeof connectExplorerPanel>;
 
@@ -144,8 +146,26 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
     if (Object.keys(legacy).length > 0) await this.saveData(favorites ? { favorites } : {});
     this.atlasLeaf = this.createLeafSync();
     let syncingRename = false;
+    let shownTabId = this.tabs.getState().activeTabId;
+    let shownPath = objectPathOf(this.tabs.getScope());
     this.register(
       this.tabs.subscribe(() => {
+        const state = this.tabs.getState();
+        // Only a switch keeps the position: a tab that moved on opens its next note at the top.
+        if (state.activeTabId === shownTabId) this.noteScrolls.delete(shownTabId);
+        else {
+          // The leaf still shows what the tabs showed before this change.
+          const view = this.atlasLeaf.current()?.view;
+          if (view instanceof MarkdownView && view.file && view.file.path === shownPath) {
+            this.noteScrolls.set(shownTabId, {
+              path: shownPath,
+              scroll: view.currentMode.getScroll(),
+            });
+          }
+        }
+        forgetClosedTabs(this.noteScrolls, state);
+        shownTabId = state.activeTabId;
+        shownPath = objectPathOf(this.tabs.getScope());
         if (!syncingRename) void this.atlasLeaf.showActive();
       }),
     );
@@ -242,7 +262,7 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
       memo: () => this.memoDesk.compose(),
       log: () => this.composeLog(),
     });
-    const resume = { snapshot: null };
+    const resume = new Map();
     this.registerView(
       ATLAS_VIEW_TYPE,
       (leaf) =>
@@ -486,7 +506,9 @@ export default class MinutiaeAtlasPlugin extends Plugin implements AtlasPlugin {
           return true;
         }
         const file = vault.getFileByPath(path);
-        if (file) await leaf.openFile(file, { active });
+        const kept = this.noteScrolls.get(this.tabs.getState().activeTabId);
+        const eState = kept?.path === path ? { scroll: kept.scroll } : undefined;
+        if (file) await leaf.openFile(file, { active, eState });
         return file !== null;
       },
       onSettled: () => {

@@ -57,6 +57,14 @@ function replaceTab<Scope>(state: TabsState<Scope>, tab: Tab<Scope>): TabsState<
   };
 }
 
+/** A new tab reuses the id of a closed one, so what was kept by id must go with the tab. */
+export function forgetClosedTabs<Scope>(
+  kept: Map<string, unknown>,
+  { tabs }: TabsState<Scope>,
+): void {
+  for (const id of kept.keys()) if (!tabs.some((tab) => tab.id === id)) kept.delete(id);
+}
+
 export function createTabsState<Scope>({ initial }: TabScopes<Scope>): TabsState<Scope> {
   const id = nextObjectId(TAB_ID_PREFIX, []);
   return { tabs: [{ id, scope: initial }], activeTabId: id };

@@ -1,6 +1,7 @@
 import { ATLAS_VIEW_TYPE } from "@minutiae/shared/atlasApi";
 import { LeafScopeHistory } from "@minutiae/shared/singleTab";
 import type { TabBar } from "@minutiae/shared/tabBar";
+import { forgetClosedTabs } from "@minutiae/shared/tabs";
 import { ItemView, Platform, Scope } from "obsidian";
 import type { ViewStateResult, WorkspaceLeaf } from "obsidian";
 
@@ -41,7 +42,8 @@ export interface AtlasViewDeps {
   /** Shared by every Atlas view, and saved with the plugin's data. */
   tabs: AtlasTabs;
   /** Lets a view that comes back after a note continue where the last one stopped. */
-  resume: { snapshot: ScreenSnapshot | null };
+  /** By tab id; outlives the view, which a note replaces. */
+  resume: Map<string, ScreenSnapshot>;
   memos: {
     desk: MemoDesk;
     board: MemoBoard;
@@ -155,15 +157,28 @@ export class AtlasHomeView extends ItemView {
     });
     this.screens = screens;
     const screen = currentScreen(tabs.getState());
-    if (resume.snapshot?.screen === screen) screens.restore(resume.snapshot);
+    const { activeTabId } = tabs.getState();
+    const saved = resume.get(activeTabId);
+    if (saved?.screen === screen) screens.restore(saved);
     else screens.show(screen);
-    resume.snapshot = null;
+    /** The tab whose screen is drawn; null while a note is what the active tab shows. */
+    let shownTabId = typeof tabs.getScope() === "string" ? activeTabId : null;
     this.register(
       tabs.subscribe(() => {
         const scope = tabs.getScope();
+        const tabId = tabs.getState().activeTabId;
+        if (shownTabId !== null) resume.set(shownTabId, screens.snapshot());
+        forgetClosedTabs(resume, tabs.getState());
         // The note of an object replaces this view, so its screen stays as it is until then.
-        if (typeof scope === "string") screens.show(scope);
-        else resume.snapshot = screens.snapshot();
+        if (typeof scope !== "string") shownTabId = null;
+        else if (tabId === shownTabId) screens.show(scope);
+        else {
+          const kept = resume.get(tabId);
+          screens.restore(
+            kept?.screen === scope ? kept : { screen: scope, query: "", chips: [], scrollTop: 0 },
+          );
+          shownTabId = tabId;
+        }
       }),
     );
 
