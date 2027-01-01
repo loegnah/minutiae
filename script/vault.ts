@@ -85,7 +85,54 @@ export async function readSavedVaults(
   }
 }
 
-function formatVaultLine(vault: VaultEntry): string {
+export async function saveVaults(
+  vaults: readonly VaultEntry[],
+  configPath = DEPLOY_CONFIG_PATH,
+): Promise<void> {
+  await Bun.write(configPath, `${JSON.stringify({ vaults }, null, 2)}\n`);
+}
+
+export function findVaultIndex(vaults: readonly VaultEntry[], input: string): number {
+  const trimmed = input.trim();
+  if (!trimmed) return -1;
+  if (/^\d+$/.test(trimmed)) {
+    const index = Number(trimmed) - 1;
+    return index >= 0 && index < vaults.length ? index : -1;
+  }
+  const byName = vaults
+    .map((vault, index) => ({ vault, index }))
+    .filter(({ vault }) => isSameText(vaultName(vault), trimmed));
+  if (byName.length === 1) return byName[0].index;
+  return vaults.findIndex((vault) => isSameText(vault.path, trimmed));
+}
+
+export function upsertVault(vaults: readonly VaultEntry[], entry: VaultEntry): VaultEntry[] {
+  const normalized: VaultEntry = {
+    path: entry.path,
+    ...(entry.description?.trim() ? { description: entry.description.trim() } : {}),
+  };
+  const index = vaults.findIndex((vault) => isSameText(vault.path, normalized.path));
+  if (index === -1) return [...vaults, normalized];
+  return vaults.map((vault, i) => (i === index ? normalized : vault));
+}
+
+export function updateVaultDescription(
+  vaults: readonly VaultEntry[],
+  index: number,
+  description: string,
+): VaultEntry[] {
+  const trimmed = description.trim();
+  return vaults.map((vault, i) => {
+    if (i !== index) return vault;
+    return trimmed ? { path: vault.path, description: trimmed } : { path: vault.path };
+  });
+}
+
+export function removeVaultAt(vaults: readonly VaultEntry[], index: number): VaultEntry[] {
+  return vaults.filter((_, i) => i !== index);
+}
+
+export function formatVaultLine(vault: VaultEntry): string {
   const summary = vault.description ? ` - ${vault.description}` : "";
   return `${vaultName(vault)} (${vault.path})${summary}`;
 }

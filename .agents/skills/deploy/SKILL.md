@@ -5,11 +5,13 @@ description: "Deploy Minutiae plugin artifacts to target Obsidian vaults. Use wh
 
 # Deploy Plugins to Obsidian Vault
 
-The repo builds one plugin per `apps/<name>/` into `dist/<id>/` (`main.js`, `manifest.json`, `styles.css`). The `minutiae` CLI is compiled to `dist/minutiae`. `bun run deploy` builds first, copies every `dist/<id>/` folder plus `theme/` into the chosen vault(s), then installs the CLI to `~/.local/bin/minutiae`, its skill to `~/.agents/skills/minutiae`, and updates the `<!-- MINUTIAE_START -->` block in `~/.agents/AGENTS.md` with the vaults registered in `.deploy.json`. To install only the CLI, skill, and `AGENTS.md` block, run `bun run setup`.
+The repo builds one plugin per `apps/<name>/` into `dist/<id>/` (`main.js`, `manifest.json`, `styles.css`). The `minutiae` CLI is compiled to `dist/minutiae`. `bun run setup` interactively manages the vaults registered in `.deploy.json`. `bun run deploy` builds first, copies every `dist/<id>/` folder plus `theme/` into the chosen vault(s), then installs the CLI to `~/.local/bin/minutiae`, its skill to `~/.agents/skills/minutiae`, and updates the `<!-- MINUTIAE_START -->` block in `~/.agents/AGENTS.md` with the registered vaults.
 
 The build empties `dist/` and recreates one folder per app, so renamed or removed apps never get deployed.
 
 ## 1. Register Vaults (`.deploy.json`)
+
+Run `bun run setup` to add, edit, or remove vaults interactively, or edit `.deploy.json` directly:
 
 ```json
 {
@@ -51,5 +53,5 @@ Result in the vault:
 
 ## 2. Post-Deployment (Obsidian)
 
-1. Settings -> Community plugins: reload or toggle **Minutiae Pack** and **Minutiae Explorer** (plugin code changes need Cmd+R or a toggle; theme-only changes apply immediately).
+1. `bun run deploy` reloads the enabled plugins of each open target vault through the Obsidian CLI (`script/reload.ts`). If it reports that it could not, restart Obsidian. Theme changes apply immediately.
 2. Vaults that still have the old single plugin: disable **Minutiae** and delete `.obsidian/plugins/minutiae/`, otherwise every feature registers twice.

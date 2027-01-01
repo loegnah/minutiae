@@ -3,6 +3,7 @@ import { copyFile, mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import { installCli } from "./cli";
+import { reloadPlugins } from "./reload";
 import { readSavedVaults, resolveDeployTargets } from "./vault";
 
 const distDir = "dist";
@@ -67,6 +68,7 @@ if (pluginDirs.length === 0) {
 
 for (const baseDir of targets) {
   await deployToVault(baseDir, pluginDirs);
+  await reloadPlugins(baseDir, pluginDirs);
 }
 
 await installCli(undefined, savedVaults);

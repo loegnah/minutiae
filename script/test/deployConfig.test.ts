@@ -12,9 +12,13 @@ import {
 } from "../cli";
 import {
   type VaultEntry,
+  findVaultIndex,
   parseDeployConfig,
   parseSelectionInput,
+  removeVaultAt,
   resolveDeployTargets,
+  updateVaultDescription,
+  upsertVault,
 } from "../vault";
 
 const HOME = "/Users/tester";
@@ -150,6 +154,42 @@ describe("parseSelectionInput", () => {
     ]);
     expect(parseSelectionInput("3", vaults)).toBeNull();
     expect(parseSelectionInput("unknown", vaults)).toBeNull();
+  });
+});
+
+describe("vault registry helpers", () => {
+  const initial: VaultEntry[] = [
+    { path: "/Users/tester/note/brain", description: "Personal" },
+    { path: "/Users/tester/note/work" },
+  ];
+
+  it("finds vaults by 1-based index, name, or path", () => {
+    expect(findVaultIndex(initial, "1")).toBe(0);
+    expect(findVaultIndex(initial, "work")).toBe(1);
+    expect(findVaultIndex(initial, "/Users/tester/note/brain")).toBe(0);
+    expect(findVaultIndex(initial, "99")).toBe(-1);
+  });
+
+  it("upserts, updates description, and removes vaults", () => {
+    const added = upsertVault(initial, { path: "/Users/tester/note/lab", description: "  Lab  " });
+    expect(added).toHaveLength(3);
+    expect(added[2]).toEqual({ path: "/Users/tester/note/lab", description: "Lab" });
+
+    const replaced = upsertVault(added, {
+      path: "/Users/tester/note/brain",
+      description: "Updated",
+    });
+    expect(replaced).toHaveLength(3);
+    expect(replaced[0]).toEqual({ path: "/Users/tester/note/brain", description: "Updated" });
+
+    const cleared = updateVaultDescription(replaced, 0, "  ");
+    expect(cleared[0]).toEqual({ path: "/Users/tester/note/brain" });
+
+    const removed = removeVaultAt(cleared, 1);
+    expect(removed.map((v) => v.path)).toEqual([
+      "/Users/tester/note/brain",
+      "/Users/tester/note/lab",
+    ]);
   });
 });
 

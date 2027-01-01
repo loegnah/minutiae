@@ -19,7 +19,7 @@ Obsidian에서 할 일, 회의, 결정, 사람을 노트로 관리하는 플러�
 bun run deploy ~/my-vault
 ```
 
-`설정 → 커뮤니티 플러그인`에서 쓸 플러그인을 켠다. 업데이트할 때도 같은 명령을 실행하고 Obsidian을 다시 시작한다. Minutiae 테마와 아래의 `minutiae` CLI도 함께 설치된다.
+`설정 → 커뮤니티 플러그인`에서 쓸 플러그인을 켠다. 업데이트할 때도 같은 명령을 실행한다. Obsidian CLI를 켜 두고 볼트가 열려 있으면 켜진 플러그인이 자동으로 다시 로드되고, 아니면 Obsidian을 다시 시작한다. Minutiae 테마와 아래의 `minutiae` CLI도 함께 설치된다.
 
 ## 사용법
 
