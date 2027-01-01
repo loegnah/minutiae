@@ -100,7 +100,7 @@ class SidebarPainter {
     }
   }
 
-  private defaultView({ favorites, recents, counts }: DefaultViewModel): void {
+  private defaultView({ favorites, recents }: DefaultViewModel): void {
     const favoriteSection = this.section("즐겨찾기");
     createIconButton(favoriteSection.head, "plus", {
       key: "add-favorite",
@@ -120,7 +120,6 @@ class SidebarPainter {
           icon,
           color,
           title: label,
-          detail: String(counts[screen]),
           isActive: this.current.screen === screen,
           onOpen: (newTab) => this.deps.openScreen(screen, newTab),
         });
@@ -162,13 +161,13 @@ class SidebarPainter {
 
     if (selected) {
       this.section(selected.title, {
-        count: selected.team,
+        caption: selected.team,
         onOpen: (newTab) => this.deps.openObject(selected.path, newTab),
         onContextMenu: (event) => this.deps.showObjectMenu(selected.path, event),
       }).root.classList.add("is-title");
     }
     for (const { type, label, items } of sections) {
-      const { root, head } = this.section(label, { count: String(items.length) });
+      const { root, head } = this.section(label);
       createIconButton(head, "plus", {
         key: `add:${type}`,
         label: `New ${type}`,
@@ -187,7 +186,6 @@ class SidebarPainter {
       ...projects,
       key: "projects",
       title: projects.label,
-      detail: String(selected.projectCount),
       isActive: false,
       onOpen: (newTab) => this.deps.openObject(selected.path, newTab),
     });
@@ -204,11 +202,11 @@ class SidebarPainter {
   private section(
     label: string,
     {
-      count,
+      caption,
       onOpen,
       onContextMenu,
     }: {
-      count?: string;
+      caption?: string;
       onOpen?: (newTab: boolean) => void;
       onContextMenu?: ContextMenuHandler;
     } = {},
@@ -223,7 +221,7 @@ class SidebarPainter {
         onContextMenu,
       });
     } else createEl(head, "span", "minutiae-atlas-nav-heading-label", label);
-    if (count) createEl(head, "span", "minutiae-atlas-nav-heading-count", count);
+    if (caption) createEl(head, "span", "minutiae-atlas-nav-heading-caption", caption);
     return { root, head };
   }
 
@@ -254,7 +252,7 @@ class SidebarPainter {
       icon: string;
       color: string | null;
       title: string;
-      detail: string;
+      detail?: string;
       isActive: boolean;
       onOpen: (newTab: boolean) => void;
     },

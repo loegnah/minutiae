@@ -60,7 +60,7 @@ describe("initiative view", () => {
 
   it("lists the records of the chosen initiative by type, newest first", () => {
     const { selected, sections } = show("INI-2");
-    expect(selected).toMatchObject({ title: "Trader", team: "Loegnah", projectCount: 1 });
+    expect(selected).toMatchObject({ title: "Trader", team: "Loegnah" });
     expect(sections.map(({ label, items }) => [label, titles(items)])).toEqual([
       ["Notes", ["New", "Old"]],
       ["Meetings", ["Weekly"]],
@@ -110,7 +110,6 @@ describe("default view", () => {
         { title: "New", isFavorite: true },
         { title: "Trader", isFavorite: true },
       ],
-      counts: { note: 3, decision: 0 },
     });
   });
 

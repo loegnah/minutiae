@@ -4,11 +4,11 @@ import { TYPE_LOOKS } from "@minutiae/shared/typeLooks";
 
 import { RECORD_TYPES } from "./home/nav";
 import { TYPE_PLURALS } from "./home/types";
-import { type ObjectGraph, linkedFrom, linkedTo, stringField } from "./objectGraph";
+import { type ObjectGraph, linkedTo, stringField } from "./objectGraph";
 import type { AtlasObject } from "./objectIndex";
 import { type ObjectKeys, objectKeyOf } from "./objectKeys";
 import { objectSwatch } from "./page/header";
-import { OBJECT_TYPES, type ObjectType } from "./schema";
+import type { ObjectType } from "./schema";
 
 /** The views of the rail, in display order. */
 export const SIDEBAR_VIEWS = [
@@ -55,7 +55,6 @@ export interface DefaultViewModel {
   view: "default";
   favorites: ObjectItem[];
   recents: ObjectItem[];
-  counts: Record<ObjectType, number>;
 }
 
 export interface TeamViewModel {
@@ -70,7 +69,7 @@ export interface InitiativeViewModel {
   choices: { key: string; path: string | null; title: string; color: string | null }[];
   selectedKey: string;
   /** Null while the records without an initiative are shown. */
-  selected: { path: string; title: string; team: string; projectCount: number } | null;
+  selected: { path: string; title: string; team: string } | null;
   sections: { type: ObjectType; label: string; items: ObjectItem[] }[];
 }
 
@@ -125,9 +124,6 @@ function teamOf(graph: ObjectGraph, initiative: AtlasObject): AtlasObject | null
 
 function defaultView({ graph, favorites, recents }: SidebarSources): DefaultViewModel {
   const plainItem = (object: AtlasObject) => toItem(object, favorites, "");
-  const counts = Object.fromEntries(
-    OBJECT_TYPES.map((type) => [type, graph.index.list(type).length]),
-  ) as Record<ObjectType, number>;
   return {
     view: "default",
     favorites: favorites.resolve(graph.index).map(plainItem),
@@ -136,7 +132,6 @@ function defaultView({ graph, favorites, recents }: SidebarSources): DefaultView
       .filter(({ path }) => !favorites.has(path))
       .slice(0, SHOWN_RECENTS)
       .map(plainItem),
-    counts,
   };
 }
 
@@ -192,7 +187,6 @@ function initiativeView(
       path: selected.path,
       title: selected.title,
       team: teamOf(graph, selected)?.title ?? "",
-      projectCount: linkedFrom(graph, selected.path, "project", ["mnt_initiative"]).length,
     },
     sections: RECORD_TYPES.map((type) => ({
       type,

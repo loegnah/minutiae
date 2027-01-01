@@ -2065,7 +2065,7 @@
   margin-left: auto;
 }
 
-.minutiae-atlas-sidebar-view .minutiae-atlas-nav-heading-count {
+.minutiae-atlas-sidebar-view .minutiae-atlas-nav-heading-caption {
   flex: none;
   font-weight: 400;
 }
@@ -2095,7 +2095,7 @@
   font-size: var(--font-ui-medium);
 }
 
-.minutiae-atlas-sidebar-view .is-title .minutiae-atlas-nav-heading-count {
+.minutiae-atlas-sidebar-view .is-title .minutiae-atlas-nav-heading-caption {
   font-size: var(--font-ui-smaller);
 }
 
