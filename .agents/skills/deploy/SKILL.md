@@ -5,20 +5,36 @@ description: "Deploy Minutiae plugin artifacts to target Obsidian vaults. Use wh
 
 # Deploy Plugins to Obsidian Vault
 
-The repo builds one plugin per `apps/<name>/` into `dist/<id>/` (`main.js`, `manifest.json`, `styles.css`). The `minutiae` CLI is compiled to `dist/minutiae`. `bun run deploy` builds first, copies every `dist/<id>/` folder plus `theme/` into a vault, then installs the CLI to `~/.local/bin/minutiae` and its skill to `~/.agents/skills/minutiae`. To install only the CLI and the skill, run `bun run setup`.
+The repo builds one plugin per `apps/<name>/` into `dist/<id>/` (`main.js`, `manifest.json`, `styles.css`). The `minutiae` CLI is compiled to `dist/minutiae`. `bun run deploy` builds first, copies every `dist/<id>/` folder plus `theme/` into the chosen vault(s), then installs the CLI to `~/.local/bin/minutiae`, its skill to `~/.agents/skills/minutiae`, and updates the `<!-- MINUTIAE_START -->` block in `~/.agents/AGENTS.md` with the vaults registered in `.deploy.json`. To install only the CLI, skill, and `AGENTS.md` block, run `bun run setup`.
 
 The build empties `dist/` and recreates one folder per app, so renamed or removed apps never get deployed.
 
-## 1. Deploy
+## 1. Register Vaults (`.deploy.json`)
 
-Always pass the **vault root**. Paths containing `.obsidian` are rejected.
+```json
+{
+  "vaults": [
+    { "path": "/Users/you/note/brain", "description": "Personal knowledge and tracker" },
+    { "path": "/Users/you/note/work", "description": "Work issues, meetings, decisions" }
+  ]
+}
+```
+
+Legacy `{ "targetDir": "..." }` is still accepted.
+
+## 2. Deploy
+
+Always pass the **vault root** (or a saved vault's folder name). Paths containing `.obsidian` are rejected.
 
 ```bash
-# Saved target from .deploy.json (asked once in a terminal; without one, pass the vault)
+# 1 saved vault -> deploys directly; 2+ saved vaults -> interactive picker
 bun run deploy
 
-# Name without "/" -> ~/note/<name>
-bun run deploy dev
+# Deploy to all saved vaults
+bun run deploy --all
+
+# Saved vault name (or ~/note/<name> if not in .deploy.json)
+bun run deploy brain
 
 # ~ or absolute path to a vault root
 bun run deploy ~/my-notes

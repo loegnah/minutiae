@@ -13,10 +13,13 @@ Options:
   --vault <name or path>   needed only when several vaults are open
 
 Types:
-  team, initiative, project, issue                             work, kept by Minutiae Tracker
-  decision, meeting, note, tool, person                        knowledge, kept by Minutiae Atlas
-  memo                                                         sticky note: body=<text>, no title
-  log                                                          add entries with "minutiae log"
+  team, initiative, project, issue   work, kept by Minutiae Tracker
+  decision                           important judgment and its reason (update existing instead of duplicating)
+  meeting, person                    meetings and people, kept by Minutiae Atlas
+  note                               guides and content worth keeping (update existing instead of duplicating)
+  tool                               service, library or framework
+  memo                               short reminder / sticky note: body=<text>, no title
+  log                                running work log; add entries with "minutiae log"
 
 Fields:
   name=text       text value

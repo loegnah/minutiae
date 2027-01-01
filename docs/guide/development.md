@@ -27,8 +27,8 @@ bun run typecheck    # 타입 검사
 bun run dev          # 빌드 (Watch)
 bun run build        # 프로덕션 빌드
 bun run cli list issue   # 빌드 없이 CLI 소스 실행 (열려 있는 실제 볼트에 접속)
-bun run setup        # CLI와 에이전트 스킬만 설치
-bun run deploy       # 빌드 후 플러그인·테마·CLI·스킬 배포
+bun run setup        # CLI·에이전트 스킬·~/.agents/AGENTS.md 블록 설치
+bun run deploy       # 빌드 후 플러그인·테마·CLI·스킬·AGENTS.md 배포 (볼트 2개 이상이면 선택, --all로 전체 배포)
 ```
 
 배포 대상 지정과 배포 후 확인은 [`deploy` 스킬](../../.agents/skills/deploy/SKILL.md)을 따른다. CLI 실행 파일은 `bun compile --trim`으로 만들며 저장소와 Bun 없이 동작한다.

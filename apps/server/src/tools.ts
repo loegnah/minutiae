@@ -142,8 +142,9 @@ export function createEntityTools(
     enum: allTypes,
     description:
       "Work: team > initiative > project > issue, where an issue belongs to a project, and so on. " +
-      "Knowledge: decision, meeting, note, tool (a service, library or framework), person. " +
-      "memo is a sticky note of a few lines. " +
+      "Knowledge: decision (important judgment and its reason), meeting, note (guides and content worth keeping), " +
+      "tool (a service, library or framework), person. " +
+      "memo is a short reminder or sticky note of a few lines. " +
       "log is a running record of work done; add entries with the log tool.",
   };
   const idProperty = { type: "string", description: "Entity id, for example ISS-12 or DEC-3." };
@@ -200,6 +201,7 @@ export function createEntityTools(
       name: "create",
       description:
         "Create a Minutiae entity and return it like get. " +
+        "Update an existing decision or note instead of duplicating it. " +
         "fields must include title, or body for a memo; omitted fields take their defaults. " +
         "Every field is checked first, and one error lists everything wrong, so nothing is created on a bad call. " +
         fieldsHelp(createTypes),

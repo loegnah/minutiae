@@ -19,14 +19,18 @@ minutiae create memo body="Return the book to [[PER-1 Kim]]"                # no
 minutiae update issue ISS-12 status=done labels:='["ui"]' project:=null
 ```
 
-- Types: team, initiative, project, issue (work) and decision, meeting, note, memo, log, tool, person (knowledge). A tool is a service, library or framework: `description` says what it is, the body says when it was used.
-- `log` is the user's running work log. Each `minutiae log` adds one entry with the current date and time: `title` is a short subheading, `body` is Markdown. Do not write the time yourself, and do not run `get` first. The plugin picks the document, and starts a new one 10 days after the last one started.
+- Types:
+  - Work (Tracker): `team`, `initiative`, `project`, `issue`.
+  - Knowledge (Atlas): `decision` (important judgment and its reason), `meeting`, `note` (guides and content worth keeping), `tool` (a service, library or framework: `description` says what it is, the body says when it was used), `person`.
+  - `memo`: short reminder / sticky note (a few lines at most, `color` is optional; use `note` for longer text).
+  - `log`: running work log (leave an entry after tasks with work).
+- Update an existing `decision` or `note` instead of duplicating it.
+- Each `minutiae log` adds one entry with the current date and time: `title` is a short subheading, `body` is Markdown. Do not write the time yourself, and do not run `get` first. The plugin picks the document, and starts a new one 10 days after the last one started.
 - To correct a log entry, `get` the document, change only that entry in `body` and `update` it with the `revision` that `get` returned. When the update is refused because the document changed, `get` it again and repeat the edit. Every entry starts with `## YYYY-MM-DD HH:mm subheading`. A log document cannot be deleted.
-- `memo` is a sticky note: a few lines at most, `color` is optional. Use `note` for longer text.
 - Run `minutiae help create` for the fields and allowed values of each type before the first write.
 - `body` and list fields replace the whole value. To add to them, run `get` first and send back everything.
 - Links take ids, not titles. Find the id with `minutiae list <type>`. A link whose `type` is null has no usable id: send back its `link` text to keep it.
-- Change a note only when the user asks for it. Run `minutiae delete` only when they ask to delete that item.
+- Run `minutiae delete` only when the user asks to delete that item.
 - Change notes with this CLI, not by editing the files: the plugins assign ids and keep links and times correct.
 - If no server is running or it cannot be reached, ask the user to open Obsidian. Do not fall back to editing files.
 - If several vaults are open, add `--vault <name>`. Ask the user which vault when the request does not make it clear.

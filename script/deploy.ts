@@ -3,23 +3,53 @@ import { copyFile, mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import { installCli } from "./cli";
-import { findDeployVault, resolveDeployPath } from "./vault";
-
-const arg = process.argv[2]?.trim();
-const baseDir = arg ? resolveDeployPath(arg) : await findDeployVault();
-
-if (!baseDir) {
-  console.error("❌ No vault is saved. Pass one: bun run deploy <vault>");
-  process.exit(1);
-}
-
-if (baseDir.includes(".obsidian")) {
-  console.error("❌ Pass the vault root, not a path inside .obsidian/.");
-  process.exit(1);
-}
+import { readSavedVaults, resolveDeployTargets } from "./vault";
 
 const distDir = "dist";
 const themeDir = "theme";
+
+async function deployToVault(baseDir: string, pluginDirs: readonly string[]): Promise<void> {
+  for (const pluginDir of pluginDirs) {
+    const pluginTargetDir = join(baseDir, ".obsidian/plugins", pluginDir);
+    await mkdir(pluginTargetDir, { recursive: true });
+    const files = await readdir(join(distDir, pluginDir));
+    await Promise.all(
+      files.map((file) => copyFile(join(distDir, pluginDir, file), join(pluginTargetDir, file))),
+    );
+    console.log(`✔ Deployed plugin: ${join(distDir, pluginDir)}/ -> ${pluginTargetDir}`);
+  }
+
+  const themeTargetDir = join(baseDir, ".obsidian/themes/minutiae");
+  if (existsSync(themeDir)) {
+    const themeFiles = await readdir(themeDir);
+    await mkdir(themeTargetDir, { recursive: true });
+    await Promise.all(
+      themeFiles.map((file) => copyFile(join(themeDir, file), join(themeTargetDir, file))),
+    );
+    console.log(`✔ Deployed theme:  ${themeDir}/ -> ${themeTargetDir}`);
+  }
+}
+
+let targets: string[];
+let savedVaults: Awaited<ReturnType<typeof readSavedVaults>>;
+try {
+  const result = await resolveDeployTargets({
+    arg: process.argv[2],
+    vaults: await readSavedVaults(),
+  });
+  targets = result.targets;
+  savedVaults = result.savedVaults;
+} catch (error) {
+  console.error(`❌ ${error instanceof Error ? error.message : String(error)}`);
+  process.exit(1);
+}
+
+for (const baseDir of targets) {
+  if (baseDir.includes(".obsidian")) {
+    console.error(`❌ Pass the vault root, not a path inside .obsidian/: ${baseDir}`);
+    process.exit(1);
+  }
+}
 
 let pluginDirs: string[];
 try {
@@ -35,24 +65,8 @@ if (pluginDirs.length === 0) {
   process.exit(1);
 }
 
-for (const pluginDir of pluginDirs) {
-  const pluginTargetDir = join(baseDir, ".obsidian/plugins", pluginDir);
-  await mkdir(pluginTargetDir, { recursive: true });
-  const files = await readdir(join(distDir, pluginDir));
-  await Promise.all(
-    files.map((file) => copyFile(join(distDir, pluginDir, file), join(pluginTargetDir, file))),
-  );
-  console.log(`✔ Deployed plugin: ${join(distDir, pluginDir)}/ -> ${pluginTargetDir}`);
+for (const baseDir of targets) {
+  await deployToVault(baseDir, pluginDirs);
 }
 
-const themeTargetDir = join(baseDir, ".obsidian/themes/minutiae");
-if (existsSync(themeDir)) {
-  const themeFiles = await readdir(themeDir);
-  await mkdir(themeTargetDir, { recursive: true });
-  await Promise.all(
-    themeFiles.map((file) => copyFile(join(themeDir, file), join(themeTargetDir, file))),
-  );
-  console.log(`✔ Deployed theme:  ${themeDir}/ -> ${themeTargetDir}`);
-}
-
-await installCli();
+await installCli(undefined, savedVaults);
